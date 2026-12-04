@@ -286,9 +286,19 @@
   ];
   const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
+  // 암기카드 32장 (cards.js) · 망각곡선 간격
+  const CARDS = Array.isArray(window.FX_CARDS) ? window.FX_CARDS : [];
+  const GRADES = [
+    { g: 0, key: "1", label: "다시", sub: "1일", days: 1,  cls: "again" },
+    { g: 1, key: "2", label: "애매", sub: "3일", days: 3,  cls: "hard"  },
+    { g: 2, key: "3", label: "알겠음", sub: "7일", days: 7,  cls: "good"  },
+    { g: 3, key: "4", label: "완벽", sub: "14일", days: 14, cls: "easy"  }
+  ];
+  const NOTIFY_DEFAULT = "07:30";
+
   /* ================= 2. 상태 · 저장 ================= */
 
-  const S = { nftc: {}, tape: {}, exam: {} };
+  const S = { nftc: {}, tape: {}, exam: {}, cards: {} };
   let lastSaved = null;
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -324,6 +334,7 @@
   function save(k, obj) {
     if (lsSet(k, JSON.stringify(obj))) lastSaved = new Date();
     paintSaved();
+    if (k !== "fx27_meta") scheduleSync();
   }
   function readJSON(k) {
     try { const raw = lsGet(k); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
@@ -351,6 +362,21 @@
       }
       S.tape[t.id] = s;
     });
+    CARDS.forEach(c => { S.cards[c.id] = null; });
+    const co = readJSON("fx27_cards");
+    if (co && typeof co === "object") {
+      Object.keys(co).forEach(id => {
+        const v = co[id];
+        if (!S.cards.hasOwnProperty(id) || !v || typeof v !== "object") return;
+        S.cards[id] = {
+          nextReview: v.nextReview ? String(v.nextReview) : null,
+          interval: Number(v.interval) || 0,
+          reps: Number(v.reps) || 0,
+          last: v.last ? String(v.last) : null,
+          grade: typeof v.grade === "number" ? v.grade : null
+        };
+      });
+    }
     SUBJECTS.forEach(sub => {
       const o = readJSON("fx27_exam_" + sub.id);
       const arr = sub.units.map((u, i) => {
@@ -436,11 +462,15 @@
   const TITLES = {
     overview: ["전체 대시보드", "2027년 제27회 소방시설관리사 — 오늘 할 것부터."],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
+    cards: ["암기카드", "32장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
   };
   let view = "overview";
   let kitTab = "tape";
+  let cardFilter = "today";
+  let cardPos = 0;
+  let cardStep = 0;   // 0 = 문제 · 1 = 두문자 · 2 = 정본 조문
   let nftcFilter = "all";
   let nftcQuery = "";
   let nftcSort = "order";
@@ -486,6 +516,7 @@
     $("#topDday").textContent = left > 0 ? "D-" + left : "D-DAY";
     $("#navOv").textContent = reviewCodes().length;
     $("#navNftc").textContent = nftcDoneItems() + "/34";
+    if ($("#navCards")) $("#navCards").textContent = dueCards().length;
     const e = examPct("1차");
     $("#navExam").textContent = e.pct + "%";
     $("#navKit").textContent = tapeDoneCount() + "/" + TAPES.length;
@@ -520,6 +551,7 @@
     renderChrome();
     if (view === "overview") renderOverview();
     else if (view === "nftc") renderNftc();
+    else if (view === "cards") renderCards();
     else if (view === "exam") renderExam();
     else if (view === "kit") renderKit();
   }
@@ -539,6 +571,9 @@
     const weak1 = weakestSubject("1차"), weak2 = weakestSubject("2차");
 
     let h = "";
+
+    /* 오늘 복습 배너 — 진도표 +3/+7/+14일 + 암기카드 오늘 분량 */
+    h += reviewBanner();
 
     /* 마일스톤 */
     h += '<div class="sec"><div class="sec-head"><h2>D-Day & 마일스톤</h2><span class="sub">오늘 ' + dateLabel(t) + '</span></div><div class="grid g4">';
@@ -574,6 +609,11 @@
 
     /* 오늘 할 일 */
     h += '<div class="sec"><div class="sec-head"><h2>오늘 할 일</h2><span class="sub">지금 상태에서 자동으로 뽑았습니다</span></div><div class="panel todo">';
+
+    h += '<div class="todo-i"><span class="ti">🃏</span><span class="tk">암기카드</span><span class="tv">' +
+      (dueCards().length ? '오늘 복습할 카드 <b>' + dueCards().length + '장</b> — 두문자 힌트로 먼저 떠올리고 정본 조문으로 확인'
+                          : '오늘 복습할 카드가 없습니다. 전체 카드를 훑어보세요.') +
+      '</span><button class="ta" type="button" data-act="go-cards-today">복습</button></div>';
 
     h += '<div class="todo-i"><span class="ti">🔁</span><span class="tk">복습</span><span class="tv">' +
       (rv.length ? '<b>' + rv.length + '개</b> 단원이 복습 기한을 지났습니다 — ' + esc(rv.slice(0, 3).map(x => x.code + ' ' + x.name).join(', ')) + (rv.length > 3 ? ' 외' : '')
@@ -875,7 +915,8 @@
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && (k.indexOf("nftc_") === 0 || k.indexOf("fx27") === 0)) out.push(k);
+        if (!k || k === "fx27_sync") continue;
+        if (k.indexOf("nftc_") === 0 || k.indexOf("fx27") === 0) out.push(k);
       }
     } catch (e) { }
     return out;
@@ -892,12 +933,18 @@
     const st = storageStats();
     let h = "";
     h += '<div class="bk">';
-    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 42 · 과목 체크리스트)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
+    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 42 · 과목 체크리스트 · 암기카드 32장 복습 기록)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
       '<div class="btns"><button class="btn primary" type="button" data-act="export">⬇ JSON 내보내기</button></div>' +
       '<div class="bkinfo"><div><span>저장된 키</span><span>' + st.keys + '개</span></div>' +
       '<div><span>NFTC 1회독</span><span>' + nftcDoneItems() + '/34 · ' + nftcDoneTopics() + '/179</span></div>' +
+      '<div><span>암기카드</span><span>' + cardsSeen() + '/32 훑음 · 오늘 ' + cardsTodayCount() + '장</span></div>' +
       '<div><span>용량</span><span>' + (st.bytes / 1024).toFixed(1) + ' KB</span></div>' +
       '<div><span>마지막 저장</span><span>' + ($("#footSaved") ? $("#footSaved").textContent : "–") + '</span></div></div></div>';
+
+    h += '<div class="bkcard"><h3>PC ↔ 폰 동기화</h3><p>진도와 암기카드 복습 기록을 GitHub <b>비공개 Gist</b>에 자동 저장합니다. 토큰은 이 브라우저에만 보관됩니다.</p>' +
+      '<div class="btns"><button class="btn blue" type="button" data-act="sync-open">☁ 동기화 설정</button></div>' +
+      '<div class="bkinfo"><div><span>상태</span><span id="syncStateText">' + (sync.token ? "연결됨" : "로컬 전용") + '</span></div>' +
+      '<div><span>마지막 동기화</span><span>' + (sync.lastPushAt ? esc(timeText(sync.lastPushAt)) : "–") + '</span></div></div></div>';
 
     h += '<div class="bkcard"><h3>불러오기(복원)</h3><p>내보낸 JSON 파일을 고르면 무엇이 들어 있는지 먼저 보여 줍니다. <b>적용</b>을 눌러야 실제로 덮어씁니다.</p>' +
       '<div class="btns"><button class="btn blue" type="button" data-act="import">⬆ 파일 고르기</button>' +
@@ -910,10 +957,713 @@
       '<b>주의</b> · 브라우저 방문 기록·사이트 데이터를 지우면 함께 사라집니다. 시험 전에는 한 번씩 내보내 두세요.</div>';
 
     h += '<div class="sec"><div class="sec-head"><h2>초기화</h2><span class="sub">이 브라우저의 기록만 지웁니다</span></div>' +
-      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 42개, 과목 체크리스트, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
+      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 42개, 과목 체크리스트, 암기카드 복습 기록, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
       '<button class="btn danger" type="button" data-act="reset">' + (resetArmed ? "정말 지우려면 한 번 더 누르세요" : "모든 기록 지우기") + '</button></div></div>';
 
     return h;
+  }
+
+  /* ================= 5.5 암기카드 · 복습 알림 ================= */
+
+  function cardState(id) { return S.cards[id] || null; }
+  function cardDue(c) {
+    const st = S.cards[c.id];
+    if (!st || !st.nextReview) return true;
+    return diffDays(today(), st.nextReview) >= 0;
+  }
+  function dueCards() { return CARDS.filter(cardDue); }
+  function cardsSeen() { return CARDS.filter(c => { const s = S.cards[c.id]; return s && s.reps > 0; }).length; }
+  function cardsTodayCount() { return CARDS.filter(c => { const s = S.cards[c.id]; return s && s.last === today(); }).length; }
+
+  function cardDeck() {
+    let arr = CARDS.filter(c => {
+      if (cardFilter === "all") return true;
+      if (cardFilter === "today") return cardDue(c);
+      return c.code === cardFilter;
+    });
+    if (cardFilter === "today") {
+      arr = arr.slice().sort((a, b) => {
+        const ka = S.cards[a.id] && S.cards[a.id].nextReview ? S.cards[a.id].nextReview : today();
+        const kb = S.cards[b.id] && S.cards[b.id].nextReview ? S.cards[b.id].nextReview : today();
+        return ka < kb ? -1 : ka > kb ? 1 : 0;
+      });
+    }
+    return arr;
+  }
+
+  /* ---------- 대시보드 배너 ---------- */
+  function reviewBanner() {
+    const rv = reviewCodes();
+    const due = dueCards();
+    const newN = due.filter(c => { const s = S.cards[c.id]; return !s || !s.reps; }).length;
+    const hot = (due.length + rv.length) > 0;
+    const unitTxt = rv.length
+      ? "진도 복습 " + rv.length + "개 단원 — " + rv.slice(0, 3).map(x => x.code).join(" · ") + (rv.length > 3 ? " 외" : "")
+      : "진도 복습 예정 없음 (+3/+7/+14일)";
+    return '<button class="revbanner' + (hot ? " hot" : "") + '" type="button" data-act="go-cards-today">' +
+      '<span class="rb-l"><span class="rb-k">오늘 복습</span><span class="rb-v">' + due.length + '<small>장</small></span></span>' +
+      '<span class="rb-m">' +
+        '<b>암기카드 ' + due.length + '장' + (newN ? ' <span class="rb-new">새 카드 ' + newN + '</span>' : '') + '</b>' +
+        '<span>' + esc(unitTxt) + '</span>' +
+        '<span class="rb-s">' + (cardsTodayCount() ? '오늘 ' + cardsTodayCount() + '장 처리함 · ' : '') + '1·3·7·14일 망각곡선 · 복습 알림 설정' + '</span>' +
+      '</span>' +
+      '<span class="rb-go">복습 시작 →</span>' +
+      '</button>';
+  }
+
+  /* ---------- 암기카드 화면 ---------- */
+  function renderCards() {
+    const dueN = dueCards().length;
+    const n102 = CARDS.filter(c => c.code === "102").length;
+    const n103 = CARDS.filter(c => c.code === "103").length;
+    const tabBtn = (f, label, n) => '<button class="tab' + (cardFilter === f ? " on" : "") + '" type="button" data-act="card-filter" data-filter="' + f + '">' + label + ' <b>' + n + '</b></button>';
+
+    let h = "";
+    h += '<div class="toolbar"><div class="tabs" id="cardTabs">' +
+      tabBtn("today", "오늘 복습", dueN) +
+      tabBtn("all", "전체", CARDS.length) +
+      tabBtn("102", "NFTC 102", n102) +
+      tabBtn("103", "NFTC 103", n103) +
+      '</div><span class="spacer" style="flex:1"></span>' +
+      '<span class="xs muted kbonly">Space 단계 넘기기 · 1~4 난이도 · ←→ 카드 이동</span></div>';
+
+    h += '<div class="deckbar"><div class="db-l"><b id="deckCount">–</b><span id="deckSub">–</span></div>' +
+      '<div class="db-track"><i id="deckBar"></i></div>' +
+      '<div class="db-r" id="deckToday">–</div></div>';
+
+    h += '<div id="cardStage" class="cstage"></div>';
+    h += notifySection();
+
+    h += '<div class="sec"><div class="sec-head"><h2>카드 목록</h2><span class="sub">누르면 그 카드로 이동합니다</span><span class="spacer"></span><span class="xs muted">두문자 · 정본 조문 · 다음 복습일</span></div>' +
+      '<div class="clist" id="deckList"></div></div>';
+
+    $("#view-cards").innerHTML = h;
+    paintStage();
+  }
+
+  function paintDeckMeta(deck) {
+    const n = deck.length;
+    const seen = deck.filter(c => { const s = S.cards[c.id]; return s && s.reps > 0; }).length;
+    const el = $("#deckCount");
+    if (el) el.textContent = "이 덱 " + n + "장";
+    const sub = $("#deckSub");
+    if (sub) sub.textContent = "훑은 카드 " + seen + "/" + n + " · 전체 " + cardsSeen() + "/" + CARDS.length;
+    const bar = $("#deckBar");
+    if (bar) bar.style.width = (n ? Math.round(seen / n * 100) : 0) + "%";
+    const td = $("#deckToday");
+    if (td) td.textContent = "오늘 " + cardsTodayCount() + "장 완료";
+  }
+
+  function paintStage() {
+    const box = $("#cardStage");
+    if (!box) return;
+    const deck = cardDeck();
+    paintDeckMeta(deck);
+
+    if (!deck.length) {
+      box.innerHTML = '<div class="cempty">' +
+        '<b>' + (cardFilter === "today" ? "오늘 복습할 카드가 없습니다." : "이 덱에 카드가 없습니다.") + '</b>' +
+        '<span>' + (cardFilter === "today" ? "오늘 몫을 끝냈거나 다음 복습일이 아직 오지 않았습니다." : "필터를 바꿔 보세요.") + '</span>' +
+        '<div class="btns" style="justify-content:center"><button class="btn" type="button" data-act="card-filter" data-filter="all">전체 ' + CARDS.length + '장 보기</button></div></div>';
+      paintDeckList(deck);
+      return;
+    }
+    if (cardPos >= deck.length) cardPos = 0;
+    if (cardPos < 0) cardPos = deck.length - 1;
+
+    const c = deck[cardPos];
+    const st = cardState(c.id);
+    let dueTag;
+    if (!st || !st.nextReview) dueTag = '<span class="cdue new">새 카드</span>';
+    else if (cardDue(c)) dueTag = '<span class="cdue">오늘 복습</span>';
+    else dueTag = '<span class="cdue next">' + esc(md(st.nextReview)) + ' 예정</span>';
+
+    const stepDots = '<span class="stepdots" title="' + (cardStep + 1) + '/3 단계">' +
+      '<i class="' + (cardStep >= 0 ? "on" : "") + '"></i>' +
+      '<i class="' + (cardStep >= 1 ? "on" : "") + '"></i>' +
+      '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
+
+    const head = '<div class="scard-top">' +
+      '<span class="badge ' + (c.code === "102" ? "c102" : "c103") + '">NFTC ' + esc(c.code) + '</span>' +
+      '<span class="sunit">' + esc(c.unit) + '</span>' +
+      '<span class="strack">트랙 ' + c.track + '</span>' +
+      stepDots +
+      '<span class="spacer"></span>' + dueTag +
+      '<span class="spos">' + (cardPos + 1) + ' / ' + deck.length + '</span></div>';
+
+    let h = "";
+    if (cardStep === 0) {
+      h += '<article class="scard front" data-act="card-flip">' + head +
+        '<div class="sq">' + esc(c.q) + '</div>' +
+        '<div class="stepnote"><b>① 문제</b> — 먼저 답의 항목을 떠올려 보세요. 두문자는 다음 단계에서 나옵니다.</div>' +
+        '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>② 두문자</b> 보기</div>' +
+        '</article>';
+    } else if (cardStep === 1) {
+      h += '<article class="scard mid" data-act="card-flip">' + head +
+        '<div class="sq small">' + esc(c.q) + '</div>' +
+        (c.hint
+          ? '<div class="mnembig"><span>② 두문자</span><b>' + esc(c.hint) + '</b></div>' +
+            '<div class="stepnote">이 두문자로 항목을 떠올린 뒤 정본 조문으로 확인하세요.</div>'
+          : '<div class="mnembig none"><span>② 두문자</span><b>두문자 없음</b><em>표·숫자로 외우는 카드입니다</em></div>') +
+        '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>③ 정본 조문</b> 보기</div>' +
+        '</article>';
+    } else {
+      h += '<article class="scard back">' + head +
+        '<div class="mnem"><span>③ 두문자</span><b>' + esc(c.hint || "없음") + '</b></div>' +
+        '<div class="cbody">' + c.body + '</div>' +
+        (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
+        '<div class="grades">' +
+          GRADES.map(g => '<button class="gbtn ' + g.cls + '" type="button" data-act="card-grade" data-g="' + g.g + '">' +
+            '<b>' + g.label + '</b><small>' + g.sub + '</small><em>' + g.key + '</em></button>').join("") +
+        '</div>' +
+        '<div class="sflip">숫자 <kbd>1</kbd>~<kbd>4</kbd> 로 난이도 선택 — 자동으로 다음 카드</div>' +
+        '</article>';
+    }
+
+    const revealLabel = cardStep === 0 ? "② 두문자 보기 (Space)" : cardStep === 1 ? "③ 정본 조문 보기 (Space)" : "① 앞면부터 (Space)";
+    h += '<div class="cardnav">' +
+      '<button class="btn" type="button" data-act="card-prev">← 이전</button>' +
+      '<button class="btn" type="button" data-act="card-flip">' + revealLabel + '</button>' +
+      '<button class="btn" type="button" data-act="card-next">다음 카드 →</button>' +
+      '</div>';
+
+    box.innerHTML = h;
+    paintDeckList(deck);
+  }
+
+  function paintDeckList(deck) {
+    const box = $("#deckList");
+    if (!box) return;
+    if (!deck.length) { box.innerHTML = '<p class="empty">표시할 카드가 없습니다.</p>'; return; }
+    box.innerHTML = deck.map((c, i) => {
+      const st = cardState(c.id);
+      let s;
+      if (!st || !st.nextReview) s = '<span class="cs new">새 카드</span>';
+      else if (cardDue(c)) s = '<span class="cs due">오늘</span>';
+      else s = '<span class="cs">' + esc(md(st.nextReview)) + '</span>';
+      return '<button class="crow' + (i === cardPos ? " on" : "") + '" type="button" data-act="card-jump" data-pos="' + i + '">' +
+        '<span class="ccode">' + esc(c.code) + '</span>' +
+        '<span class="cq">' + esc(c.q) + '</span>' +
+        s + '</button>';
+    }).join("");
+  }
+
+  // 문제(0) → 두문자(1) → 정본 조문(2) 순차 공개
+  function advanceCard() {
+    const deck = cardDeck();
+    if (!deck.length) return;
+    const c = deck[cardPos];
+    if (cardStep === 0) cardStep = c.hint ? 1 : 2;
+    else if (cardStep === 1) cardStep = 2;
+    else cardStep = 0;
+    paintStage();
+  }
+
+  function stepBack() {
+    if (cardStep > 0) { cardStep -= 1; paintStage(); return; }
+    moveCard(-1);
+  }
+
+  function moveCard(delta) {
+    const deck = cardDeck();
+    if (!deck.length) return;
+    cardPos = (cardPos + delta + deck.length) % deck.length;
+    cardStep = 0;
+    paintStage();
+  }
+
+  function gradeCard(c, g) {
+    const gr = GRADES[g];
+    if (!c || !gr) return;
+    const st = S.cards[c.id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null };
+    st.interval = gr.days;
+    st.reps = (Number(st.reps) || 0) + 1;
+    st.nextReview = addDays(today(), gr.days);
+    st.last = today();
+    st.grade = g;
+    S.cards[c.id] = st;
+    save("fx27_cards", S.cards);
+
+    const deck = cardDeck();
+    const i = deck.findIndex(x => x.id === c.id);
+    cardPos = i < 0 ? Math.min(cardPos, Math.max(0, deck.length - 1)) : (i + 1) % deck.length;
+    cardStep = 0;
+    toast(gr.label + " · " + gr.days + "일 뒤(" + md(st.nextReview) + ")로 넘겼습니다");
+    paintStage();
+    renderChrome();
+  }
+
+  function gradeByKey(n) {
+    const deck = cardDeck();
+    if (!deck.length) return;
+    if (cardStep < 2) { toast("먼저 정본 조문까지 보세요 (Space)"); return; }
+    gradeCard(deck[cardPos], n - 1);
+  }
+
+  /* ---------- 알림 설정 ---------- */
+  function notifyTime() {
+    const t = lsGet("fx27_notify_time");
+    return /^\d{2}:\d{2}$/.test(t || "") ? t : NOTIFY_DEFAULT;
+  }
+  function notifyPerm() {
+    return (typeof Notification !== "undefined") ? Notification.permission : "unsupported";
+  }
+
+  function notifySection() {
+    const perm = notifyPerm();
+    const label = perm === "granted" ? "켜짐" : perm === "denied" ? "차단됨" : perm === "unsupported" ? "지원 안 함" : "꺼짐";
+    let h = '<div class="sec"><div class="sec-head"><h2>복습 알림</h2><span class="sub">브라우저 알림 + 캘린더(.ics)로 백그라운드 보완</span></div><div class="agrid">';
+
+    h += '<div class="acard"><div class="ac-h"><span>브라우저 알림</span><span class="pill' + (perm === "granted" ? " on" : "") + '">' + label + '</span></div>' +
+      '<p>복습할 카드가 있는 날, 정한 시각에 알림을 띄웁니다. 알림은 이 사이트를 열어 둔 동안 동작합니다.</p>' +
+      '<div class="btns">';
+    if (perm === "granted") {
+      h += '<button class="btn blue" type="button" data-act="notify-test">테스트 알림</button>';
+    } else if (perm === "denied") {
+      h += '<button class="btn" type="button" disabled>권한 차단됨</button>';
+    } else if (perm === "unsupported") {
+      h += '<button class="btn" type="button" disabled>이 브라우저는 지원 안 함</button>';
+    } else {
+      h += '<button class="btn blue" type="button" data-act="notify-request">알림 켜기</button>';
+    }
+    h += '</div>' +
+      (perm === "denied" ? '<div class="anote">주소창 왼쪽 자물쇠 → 알림 → 허용으로 바꾸면 켜집니다.</div>' : '') +
+      (perm === "granted" ? '<div class="anote">오늘 알림 발송: ' + (lsGet("fx27_notify_last") === today() ? "보냄" : "아직") + '</div>' : '') +
+      '</div>';
+
+    h += '<div class="acard"><div class="ac-h"><span>알림 시각</span></div>' +
+      '<p>매일 이 시각에 오늘 복습 분량을 알려 줍니다.</p>' +
+      '<div class="btns"><input class="timein" id="notifyTime" type="time" value="' + esc(notifyTime()) + '" aria-label="알림 시각">' +
+      '<button class="btn" type="button" data-act="notify-save">시각 저장</button></div>' +
+      '<div class="anote">아이폰은 홈 화면에 추가한 웹앱에서만 브라우저 알림이 됩니다.</div></div>';
+
+    h += '<div class="acard"><div class="ac-h"><span>캘린더 내보내기</span><span class="pill">.ics</span></div>' +
+      '<p>1회독한 단원의 +3/+7/+14일 복습과 암기카드 다음 복습일을 아이폰·PC 캘린더 일정으로 내려받습니다. 사이트를 닫아도 알림이 울립니다.</p>' +
+      '<div class="btns"><button class="btn primary" type="button" data-act="ics">복습 일정 .ics 내려받기</button></div>' +
+      '<div class="anote">받은 파일을 열면 캘린더에 바로 추가됩니다.</div></div>';
+
+    h += '</div>' +
+      '<div class="note">웹앱은 정적 사이트라 앱을 닫은 뒤의 푸시는 보내지 못합니다. 그래서 <b>캘린더(.ics)</b>를 함께 내보냅니다. 체크·복습 기록은 이 브라우저의 <code>localStorage</code>에만 저장됩니다.</div></div>';
+    return h;
+  }
+
+  function requestNotify() {
+    if (typeof Notification === "undefined") { toast("이 브라우저는 알림을 지원하지 않습니다."); return; }
+    try {
+      const p = Notification.requestPermission(function (res) { afterNotifyPermission(res); });
+      if (p && typeof p.then === "function") p.then(afterNotifyPermission);
+    } catch (e) {
+      toast("알림 권한을 요청하지 못했습니다: " + e.message);
+    }
+  }
+  function afterNotifyPermission(res) {
+    if (view === "cards") renderCards();
+    if (res === "granted") { toast("알림을 켰습니다 · 매일 " + notifyTime()); notifyTick(); }
+    else if (res === "denied") toast("알림이 차단되었습니다. 자물쇠 아이콘에서 허용으로 바꿔 주세요.");
+  }
+
+  function testNotify() {
+    const body = "지금 복습할 암기카드 " + dueCards().length + "장 · 진도 복습 " + reviewCodes().length + "개 단원";
+    try {
+      new Notification("복습 시간입니다", { body: body, tag: "fx27-test" });
+      toast("테스트 알림을 보냈습니다");
+    } catch (e) {
+      toast("알림을 띄우지 못했습니다: " + e.message);
+    }
+  }
+
+  function notifyTick() {
+    if (notifyPerm() !== "granted") return;
+    const now = new Date();
+    const parts = notifyTime().split(":");
+    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +parts[0], +parts[1], 0, 0);
+    if (now.getTime() < target.getTime()) return;
+    if (lsGet("fx27_notify_last") === today()) return;
+    const due = dueCards().length, units = reviewCodes().length;
+    if (!due && !units) return;
+    try {
+      new Notification("오늘 복습 " + due + "장 · 단원 " + units + "개", {
+        body: "암기카드 " + due + "장, 진도 복습 " + units + "개 단원이 기다립니다.",
+        tag: "fx27-" + today()
+      });
+    } catch (e) { return; }
+    lsSet("fx27_notify_last", today());
+  }
+
+  /* ---------- 캘린더 .ics ---------- */
+  function icsText(s) {
+    return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  }
+  function icsFold(line) {
+    const enc = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+    const bytesOf = ch => enc ? enc.encode(ch).length : 1;
+    const out = [];
+    let cur = "", used = 0, first = true;
+    for (const ch of line) {
+      const b = bytesOf(ch);
+      if (used + b > (first ? 74 : 73)) { out.push(cur); cur = ch; used = b; first = false; }
+      else { cur += ch; used += b; }
+    }
+    out.push(cur);
+    return out.join("\r\n ");
+  }
+  function icsStamp() {
+    const d = new Date();
+    return d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + "T" +
+      pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + "Z";
+  }
+
+  function buildIcs() {
+    const time = notifyTime().split(":");
+    const start = pad(+time[0]) + pad(+time[1]) + "00";
+    const endMin = (+time[0]) * 60 + (+time[1]) + 30;
+    const end = pad(Math.floor(endMin / 60) % 24) + pad(endMin % 60) + "00";
+    const stamp = icsStamp();
+    const events = [];
+
+    ITEMS.forEach(it => {
+      const s = S.nftc[it.code];
+      if (!s.first) return;
+      STAGES.forEach(stg => {
+        if (s[stg.k]) return;
+        const d = addDays(s.first, stg.d);
+        events.push({
+          uid: "fx27-nftc-" + it.code + "-" + stg.k + "-" + d.replace(/-/g, "") + "@fire-exam-2027",
+          date: d,
+          title: "[소방] " + it.code + " " + it.name + " " + stg.label + " 복습",
+          desc: "1회독(" + s.first + ") 후 " + stg.label + " 복습일입니다. 백지 인출 후 오답만 다시 보세요."
+        });
+      });
+    });
+
+    const byDate = {};
+    CARDS.forEach(c => {
+      const st = S.cards[c.id];
+      if (!st || !st.nextReview) return;
+      (byDate[st.nextReview] = byDate[st.nextReview] || []).push(c);
+    });
+    Object.keys(byDate).sort().forEach(d => {
+      if (diffDays(d, today()) < 0) return;
+      const list = byDate[d];
+      const codes = {};
+      list.forEach(c => { codes[c.code] = (codes[c.code] || 0) + 1; });
+      const parts = Object.keys(codes).sort().map(k => "NFTC " + k + " " + codes[k] + "장").join(" · ");
+      events.push({
+        uid: "fx27-cards-" + d.replace(/-/g, "") + "@fire-exam-2027",
+        date: d,
+        title: "[소방] 암기카드 복습 " + list.length + "장",
+        desc: parts + " — 웹앱 암기카드 탭에서 오늘 복습을 엽니다."
+      });
+    });
+
+    const lines = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//fire-exam-2027//review//KO",
+      "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+      "X-WR-CALNAME:소방시설관리사 2027 복습", "X-WR-TIMEZONE:Asia/Seoul"
+    ];
+    events.forEach(e => {
+      lines.push("BEGIN:VEVENT");
+      lines.push("UID:" + e.uid);
+      lines.push("DTSTAMP:" + stamp);
+      lines.push("DTSTART:" + e.date.replace(/-/g, "") + "T" + start);
+      lines.push("DTEND:" + e.date.replace(/-/g, "") + "T" + end);
+      lines.push("SUMMARY:" + icsText(e.title));
+      lines.push("DESCRIPTION:" + icsText(e.desc));
+      lines.push("BEGIN:VALARM", "TRIGGER:-PT0M", "ACTION:DISPLAY", "DESCRIPTION:" + icsText(e.title), "END:VALARM");
+      lines.push("END:VEVENT");
+    });
+    lines.push("END:VCALENDAR");
+    return { body: lines.map(icsFold).join("\r\n") + "\r\n", count: events.length };
+  }
+
+  function exportIcs() {
+    const built = buildIcs();
+    if (!built.count) { toast("내보낼 복습 일정이 없습니다. 먼저 1회독 체크나 카드 복습을 기록하세요."); return; }
+    const name = "소방시설관리사-복습알림-" + today() + ".ics";
+    try {
+      const blob = new Blob([built.body], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast(built.count + "개 일정을 담은 .ics를 내려받았습니다");
+    } catch (e) {
+      toast("내보내기에 실패했습니다: " + e.message);
+    }
+  }
+
+  /* ================= 5.6 GitHub Gist 동기화 (PC ↔ 폰) =================
+     토큰은 이 브라우저의 localStorage 에만 저장하고, Gist·코드·로그에는 절대 남기지 않는다. */
+
+  const SYNC_KEY = "fx27_sync";
+  const GIST_FILE = "fire-exam-2027-progress.json";
+  const GH_API = "https://api.github.com";
+  const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
+  const SYNC_EXACT = ["fx27_cards"];
+
+  let sync = loadSync();
+  let syncState = "local";   // local | syncing | ok | error
+  let syncMsg = "";
+  let syncTimer = null;
+
+  function loadSync() {
+    const o = readJSON(SYNC_KEY);
+    const s = { token: "", gistId: "", lastPushAt: 0, dirty: false };
+    if (o && typeof o === "object") {
+      if (typeof o.token === "string") s.token = o.token;
+      if (typeof o.gistId === "string") s.gistId = o.gistId;
+      s.lastPushAt = Number(o.lastPushAt) || 0;
+      s.dirty = !!o.dirty;
+    }
+    return s;
+  }
+  function saveSync() {
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) { }
+    paintSyncBadge();
+  }
+  function syncIsKey(k) {
+    if (!k || k === SYNC_KEY) return false;
+    return SYNC_EXACT.indexOf(k) >= 0 || SYNC_PREFIX.some(p => k.indexOf(p) === 0);
+  }
+  function syncKeys() {
+    const out = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (syncIsKey(k)) out.push(k);
+      }
+    } catch (e) { }
+    return out;
+  }
+  function buildPayload() {
+    const data = {};
+    syncKeys().forEach(k => {
+      const v = readJSON(k);
+      data[k] = v === null ? lsGet(k) : v;
+    });
+    return { app: "fire-exam-2027", version: 2, savedAt: Date.now(), data: data };
+  }
+  function applyRemote(remote) {
+    const data = remote && remote.data;
+    if (!data || typeof data !== "object") return 0;
+    let n = 0;
+    Object.keys(data).forEach(k => {
+      if (!syncIsKey(k)) return;
+      const v = data[k];
+      try {
+        if (typeof v === "string") { if (lsSet(k, v)) n++; }
+        else if (v && typeof v === "object") { if (lsSet(k, JSON.stringify(v))) n++; }
+      } catch (e) { }
+    });
+    return n;
+  }
+
+  function timeText(ms) {
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return "–";
+    const now = new Date();
+    const hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
+    return (d.toDateString() === now.toDateString()) ? hm : (d.getMonth() + 1) + "/" + d.getDate() + " " + hm;
+  }
+
+  function paintSyncBadge() {
+    const el = $("#syncBadge");
+    if (!el) return;
+    const connected = !!sync.token;
+    let cls = "sync-local", label = "로컬 전용", title = "이 브라우저에만 저장 중 — 눌러서 PC↔폰 동기화";
+    if (syncState === "syncing") { cls = "sync-busy"; label = "동기화 중"; title = "GitHub Gist에 저장하는 중"; }
+    else if (syncState === "error") { cls = "sync-err"; label = "동기화 오류"; title = syncMsg || "동기화에 실패했습니다"; }
+    else if (connected && syncState === "ok") {
+      cls = "sync-ok"; label = "동기화됨";
+      title = "마지막 동기화 " + (sync.lastPushAt ? timeText(sync.lastPushAt) : "–") + " · 비공개 Gist";
+    }
+    el.className = "syncbadge " + cls;
+    el.textContent = "☁ " + label;
+    el.title = title;
+  }
+
+  function scheduleSync() {
+    if (!sync.token) return;
+    sync.dirty = true;
+    try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) { }
+    paintSyncBadge();
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { pushGist(); }, 1500);
+  }
+
+  async function ghJson(url, opts) {
+    const o = opts || {};
+    const res = await fetch(url, {
+      method: o.method || "GET",
+      headers: {
+        "Authorization": "Bearer " + sync.token,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json"
+      },
+      body: o.body || undefined,
+      cache: "no-store"
+    });
+    if (!res.ok) {
+      let msg = "HTTP " + res.status;
+      try { const j = await res.json(); if (j && j.message) msg += " · " + j.message; } catch (e) { }
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
+  async function pushGist() {
+    if (!sync.token || !sync.gistId) return;
+    syncState = "syncing"; paintSyncBadge(); renderSyncModalIfOpen();
+    try {
+      const payload = buildPayload();
+      const body = { files: {} };
+      body.files[GIST_FILE] = { content: JSON.stringify(payload) };
+      await ghJson(GH_API + "/gists/" + encodeURIComponent(sync.gistId), { method: "PATCH", body: JSON.stringify(body) });
+      sync.lastPushAt = payload.savedAt;
+      sync.dirty = false;
+      syncState = "ok"; syncMsg = "";
+    } catch (e) {
+      syncState = "error"; syncMsg = e.message;
+    }
+    saveSync(); renderSyncModalIfOpen();
+  }
+
+  async function createGist() {
+    if (!sync.token) return;
+    syncState = "syncing"; paintSyncBadge(); renderSyncModalIfOpen();
+    try {
+      const payload = buildPayload();
+      const files = {};
+      files[GIST_FILE] = { content: JSON.stringify(payload) };
+      const r = await ghJson(GH_API + "/gists", {
+        method: "POST",
+        body: JSON.stringify({
+          description: "소방시설관리사 2027 진도 동기화 (fire-exam-2027)",
+          "public": false,
+          files: files
+        })
+      });
+      sync.gistId = r.id;
+      sync.lastPushAt = payload.savedAt;
+      sync.dirty = false;
+      syncState = "ok"; syncMsg = "";
+      toast("비공개 Gist를 만들었습니다 · " + String(r.id).slice(0, 8) + "…");
+    } catch (e) {
+      syncState = "error"; syncMsg = e.message;
+      toast("동기화 실패: " + e.message);
+    }
+    saveSync(); renderSyncModalIfOpen();
+  }
+
+  async function syncNow() {
+    if (!sync.token) { openSyncModal(); return; }
+    if (!sync.gistId) { await createGist(); return; }
+    syncState = "syncing"; syncMsg = ""; paintSyncBadge(); renderSyncModalIfOpen();
+    try {
+      const r = await ghJson(GH_API + "/gists/" + encodeURIComponent(sync.gistId));
+      const file = r && r.files ? r.files[GIST_FILE] : null;
+      let remote = null;
+      if (file && file.content) { try { remote = JSON.parse(file.content); } catch (e) { remote = null; } }
+      const remoteAt = remote && remote.savedAt ? Number(remote.savedAt) : 0;
+      const localAt = Number(sync.lastPushAt) || 0;
+
+      if (!remote || sync.dirty || localAt > remoteAt) {
+        await pushGist();
+      } else if (remoteAt > localAt) {
+        const n = applyRemote(remote);
+        sync.lastPushAt = remoteAt;
+        sync.dirty = false;
+        syncState = "ok";
+        saveSync();
+        loadAll(); renderView();
+        toast(n + "개 항목을 다른 기기 진도로 불러왔습니다");
+      } else {
+        sync.dirty = false;
+        syncState = "ok"; syncMsg = "";
+      }
+    } catch (e) {
+      syncState = "error"; syncMsg = e.message;
+    }
+    paintSyncBadge(); renderSyncModalIfOpen();
+  }
+
+  /* ---------- 동기화 모달 ---------- */
+  function renderSyncModalIfOpen() {
+    const box = $("#syncModal");
+    if (box && !box.hidden) renderSyncModal();
+  }
+  function renderSyncModal() {
+    const box = $("#syncModal");
+    if (!box) return;
+    const connected = !!sync.token;
+    const st = syncState === "error"
+      ? '<b class="m-err">' + esc(syncMsg || "오류") + '</b>'
+      : syncState === "syncing" ? '<b>동기화 중…</b>'
+        : connected ? '<b class="m-ok">연결됨</b>' : '<b>연결 안 됨</b>';
+
+    let h = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="syncTitle">';
+    h += '<div class="m-head"><h3 id="syncTitle">PC ↔ 폰 진도 동기화</h3>' +
+      '<button class="m-x" type="button" data-act="sync-close" aria-label="닫기">✕</button></div>';
+    h += '<p class="m-lead">진도 체크와 암기카드 복습 기록을 GitHub <b>비공개 Gist</b>에 자동 저장해, PC와 폰에서 같은 진도로 이어 갑니다. 따로 서버를 두지 않습니다.</p>';
+    h += '<div class="m-rows"><div class="m-row"><span>상태</span>' + st + '</div>' +
+      '<div class="m-row"><span>Gist</span><b>' + (sync.gistId ? esc(String(sync.gistId).slice(0, 10)) + "…" : "첫 저장 때 자동 생성") + '</b></div>';
+    if (sync.lastPushAt) h += '<div class="m-row"><span>마지막 동기화</span><b>' + esc(timeText(sync.lastPushAt)) + '</b></div>';
+    h += '</div>';
+    h += '<label class="m-field"><span>Personal access token <em>gist 권한만</em></span>' +
+      '<input id="syncToken" type="password" autocomplete="off" spellcheck="false" placeholder="' +
+      (connected ? "바꿀 때만 입력 (저장됨)" : "ghp_…") + '"></label>';
+    h += '<a class="m-link" href="https://github.com/settings/tokens/new?scopes=gist&description=fire-exam-2027-sync" target="_blank" rel="noopener noreferrer">① 토큰 만들기 — gist만 체크 →</a>';
+    h += '<label class="m-field"><span>Gist ID <em>비우면 자동 생성 · 기존 ID를 넣으면 그 진도를 불러옵니다</em></span>' +
+      '<input id="syncGist" type="text" autocomplete="off" spellcheck="false" placeholder="예: 3f9a1c2d…" value="' + esc(sync.gistId || "") + '"></label>';
+    h += '<div class="m-btns">' +
+      '<button class="btn primary" type="button" data-act="sync-connect">' + (connected ? "저장하고 동기화" : "② 연결하고 동기화") + '</button>' +
+      (connected ? '<button class="btn" type="button" data-act="sync-now">지금 동기화</button>' +
+        '<button class="btn danger" type="button" data-act="sync-off">연결 해제</button>' : '') +
+      '</div>';
+    h += '<div class="m-note">토큰은 <b>이 브라우저의 localStorage에만</b> 저장되고 사이트·리포지토리·Gist에는 올라가지 않습니다. 공용 PC에서는 쓰지 말고, 다 쓰면 <b>연결 해제</b>로 지우세요. 동기화 파일은 <b>비공개(public: false)</b> Gist 하나(<code>' + GIST_FILE + '</code>)입니다.</div>';
+    h += '</div>';
+    box.innerHTML = h;
+  }
+
+  function openSyncModal() {
+    const box = $("#syncModal");
+    if (!box) return;
+    box.hidden = false;
+    renderSyncModal();
+    const f = $("#syncToken");
+    if (f) setTimeout(function () { try { f.focus(); } catch (e) { } }, 30);
+  }
+  function closeSyncModal() {
+    const box = $("#syncModal");
+    if (box) { box.hidden = true; box.innerHTML = ""; }
+  }
+
+  async function syncConnect() {
+    const tokEl = $("#syncToken"), gidEl = $("#syncGist");
+    const tok = tokEl ? tokEl.value.trim() : "";
+    const gid = gidEl ? gidEl.value.trim() : "";
+    if (tok) {
+      if (/\s/.test(tok)) { toast("토큰에 공백이 있습니다. 다시 붙여넣어 주세요."); return; }
+      if (!/^(gh[pousr]_|github_pat_)/.test(tok)) { toast("GitHub 토큰 형식이 아닙니다 (ghp_…)"); return; }
+      sync.token = tok;
+    }
+    if (!sync.token) { toast("먼저 토큰을 입력하세요."); return; }
+    if (gid && gid !== sync.gistId) { sync.gistId = gid; sync.lastPushAt = 0; }
+    sync.dirty = false;
+    saveSync();
+    renderSyncModal();
+    if (!sync.gistId) await createGist();
+    else await syncNow();
+  }
+
+  function syncOff() {
+    sync = { token: "", gistId: "", lastPushAt: 0, dirty: false };
+    try { localStorage.removeItem(SYNC_KEY); } catch (e) { }
+    syncState = "local"; syncMsg = "";
+    paintSyncBadge(); renderSyncModal();
+    toast("동기화를 해제하고 토큰을 지웠습니다. Gist는 GitHub에서 직접 지울 수 있습니다.");
   }
 
   /* ================= 6. 동작 ================= */
@@ -1001,6 +1751,7 @@
     const data = importPayload.data;
     let n = 0;
     Object.keys(data).forEach(k => {
+      if (k === "fx27_sync") return;
       if (!/^(nftc_[\w]+|fx27[\w:._-]*)$/.test(k)) return;
       const v = data[k];
       if (typeof v === "string") { if (lsSet(k, v)) n++; }
@@ -1043,6 +1794,46 @@
     if (act === "go-tape") { kitTab = "tape"; show("kit"); return; }
     if (act === "go-nftc") { nftcFilter = "all"; show("nftc"); return; }
     if (act === "go-exam") { show("exam"); return; }
+    if (act === "go-cards-today") {
+      cardFilter = "today"; cardPos = 0; cardStep = 0;
+      if (view !== "cards") show("cards"); else { paintStage(); }
+      return;
+    }
+
+    if (act === "card-filter") {
+      cardFilter = btn.getAttribute("data-filter");
+      cardPos = 0; cardStep = 0;
+      if (view !== "cards") { show("cards"); return; }
+      $$("#cardTabs .tab").forEach(b => b.classList.toggle("on", b.getAttribute("data-filter") === cardFilter));
+      paintStage();
+      return;
+    }
+    if (act === "card-flip") { advanceCard(); return; }
+    if (act === "card-prev") { stepBack(); return; }
+    if (act === "card-next") { moveCard(1); return; }
+    if (act === "card-jump") {
+      cardPos = +btn.getAttribute("data-pos"); cardStep = 0;
+      paintStage();
+      return;
+    }
+    if (act === "card-grade") {
+      const deck = cardDeck();
+      gradeCard(deck[cardPos], +btn.getAttribute("data-g"));
+      return;
+    }
+    if (act === "notify-request") { requestNotify(); return; }
+    if (act === "notify-test") { testNotify(); return; }
+    if (act === "notify-save") {
+      const el = $("#notifyTime");
+      if (el && el.value) { lsSet("fx27_notify_time", el.value); toast("알림 시각을 " + el.value + "로 저장했습니다"); }
+      return;
+    }
+    if (act === "ics") { exportIcs(); return; }
+    if (act === "sync-open") { openSyncModal(); return; }
+    if (act === "sync-close") { closeSyncModal(); return; }
+    if (act === "sync-connect") { syncConnect(); return; }
+    if (act === "sync-now") { syncNow(); return; }
+    if (act === "sync-off") { syncOff(); return; }
 
     if (act === "theme") {
       const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
@@ -1181,6 +1972,20 @@
     }
   });
 
+  // 암기카드 단축키 — Space·Enter 뒤집기 / 1~4 난이도 / ←→ 카드 이동
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeSyncModal();
+    if (view !== "cards") return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.key === " " || e.key === "Enter") { e.preventDefault(); advanceCard(); return; }
+    if (e.key === "ArrowRight") { e.preventDefault(); moveCard(1); return; }
+    if (e.key === "ArrowLeft") { e.preventDefault(); stepBack(); return; }
+    if (/^[1-4]$/.test(e.key)) { e.preventDefault(); gradeByKey(+e.key); }
+  });
+
   /* ================= 8. 시작 ================= */
 
   function initTheme() {
@@ -1202,6 +2007,12 @@
   loadAll();
   renderChrome();
   route();
+  notifyTick();
+  setInterval(notifyTick, 60000);
+  paintSyncBadge();
+  if (sync.token) syncNow();
+  const mback = $("#syncModal");
+  if (mback) mback.addEventListener("click", function (e) { if (e.target === mback) closeSyncModal(); });
   window.addEventListener("hashchange", function () {
     const h = (location.hash || "").replace("#", "");
     if (TITLES[h] && h !== view) show(h);
