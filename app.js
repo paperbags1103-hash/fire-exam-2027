@@ -298,7 +298,7 @@
 
   /* ================= 2. 상태 · 저장 ================= */
 
-  const S = { nftc: {}, tape: {}, exam: {}, cards: {} };
+  const S = { nftc: {}, tape: {}, exam: {}, cards: {}, sub: {} };
   let lastSaved = null;
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -362,7 +362,18 @@
       }
       S.tape[t.id] = s;
     });
-    CARDS.forEach(c => { S.cards[c.id] = null; });
+    CARDS.forEach(c => { S.cards[c.id] = null; S.sub[c.id] = null; });
+    const so = readJSON("fx27_sub");
+    if (so && typeof so === "object") {
+      Object.keys(so).forEach(id => {
+        const v = so[id];
+        if (!S.sub.hasOwnProperty(id) || !v || typeof v !== "object") return;
+        const b = { first: null, r3: null, r7: null, r14: null };
+        if (v.first) b.first = String(v.first);
+        STAGES.forEach(st => { if (v[st.k]) b[st.k] = String(v[st.k]); });
+        S.sub[id] = b;
+      });
+    }
     const co = readJSON("fx27_cards");
     if (co && typeof co === "object") {
       Object.keys(co).forEach(id => {
@@ -470,6 +481,7 @@
   let kitTab = "tape";
   let cardFilter = "today";
   let cardPos = 0;
+  let subOpen = {};
   let cardStep = 0;   // 0 = 문제 · 1 = 두문자 · 2 = 정본 조문
   let nftcFilter = "all";
   let nftcQuery = "";
@@ -701,13 +713,57 @@
 
   function epOf(code) { const t = TAPES.find(x => x.code === code && !x.alt); return t ? t.ep : null; }
 
+  /* ---------- 단원별 세부 문제 (암기카드와 1:1) ---------- */
+  function subCardsOf(code) { return CARDS.filter(c => c.code === code); }
+  function subDone(code) { return subCardsOf(code).filter(c => S.sub[c.id] && S.sub[c.id].first).length; }
+  function subDueCount() {
+    let n = 0;
+    CARDS.forEach(c => {
+      const s = S.sub[c.id];
+      if (!s || !s.first) return;
+      if (STAGES.some(st => !s[st.k] && diffDays(today(), addDays(s.first, st.d)) >= 0)) n++;
+    });
+    return n;
+  }
+
+  function subPanel(it) {
+    const list = subCardsOf(it.code);
+    if (!list.length) return "";
+    const done = subDone(it.code), total = list.length;
+    const open = !!subOpen[it.code];    let h = '<button class="subtoggle' + (open ? " open" : "") + '" type="button" data-act="sub-toggle" data-code="' + esc(it.code) + '" aria-expanded="' + (open ? "true" : "false") + '" aria-controls="sub-' + esc(it.code) + '">' +
+      '<span class="chev" aria-hidden="true">▸</span>' +
+      '<span class="stl">세부 문제 (' + total + ')</span>' +
+      '<span class="stp"><span class="stbar"><i style="width:' + Math.round(done / total * 100) + '%"></i></span><b>' + done + ' / ' + total + ' 완료</b></span>' +
+      '</button>';
+    if (!open) return h;
+    h += '<div class="sublist" id="sub-' + esc(it.code) + '">';
+    list.forEach((c, i) => {
+      const s = S.sub[c.id];
+      const isDone = !!(s && s.first);
+      h += '<div class="subrow' + (isDone ? " done" : "") + '">' +
+        '<button class="scheck' + (isDone ? " on" : "") + '" type="button" data-act="sub-first" data-id="' + esc(c.id) + '" aria-pressed="' + (isDone ? "true" : "false") + '" aria-label="' + esc(c.q) + ' 1회독 완료">✓</button>' +
+        '<div class="sq2"><span class="sqt"><b class="snum">' + (i + 1) + '</b>' + esc(c.q) + '</span>' +
+        '<span class="smeta">' + (isDone ? '1회독 ' + md(s.first) + ' · ' : '') + '두문자 ' + esc(c.hint || "없음") + '</span></div>' +
+        '<div class="srev">' +
+        STAGES.map(stg => {
+          const checked = !!(s && s[stg.k]);
+          const due = isDone ? addDays(s.first, stg.d) : null;
+          const late = isDone && !checked && diffDays(today(), due) >= 0;
+          return '<button class="srb' + (checked ? " on" : "") + (late ? " late" : "") + '" type="button" data-act="sub-stage" data-id="' + esc(c.id) + '" data-stage="' + stg.k + '"' + (isDone ? "" : " disabled") + ' aria-pressed="' + (checked ? "true" : "false") + '">' +
+            '<em>' + stg.label + '</em><b>' + (checked ? md(s[stg.k]) : (due ? md(due) : "–")) + '</b></button>';
+        }).join("") + '</div></div>';
+    });
+    h += '</div>';
+    return h;
+  }
+
   function nftcCard(it) {
     const s = S.nftc[it.code];
     const isDone = !!s.first;
     const late = needsReview(it.code);
     const idx = ITEMS.indexOf(it) + 1;
     const ep = epOf(it.code);
-    let h = '<article class="nitem' + (isDone ? " done" : "") + '" data-code="' + esc(it.code) + '">';
+    let h = '<article class="nitem' + (isDone ? " done" : "") + (subOpen[it.code] ? " open" : "") + '" data-code="' + esc(it.code) + '">';
     h += '<div class="nh"><span class="idx">' + idx + '</span><span class="code">' + esc(it.code) + '</span>' +
       '<span class="name">' + esc(it.name) + '</span>' +
       (late ? '<span class="dotdue" title="오늘 복습 기한"></span>' : '') +
@@ -716,6 +772,7 @@
     h += '<div class="nb2">';
     if (it.tags.indexOf("top7") >= 0) h += '<span class="badge top7">2차 TOP7</span>';
     if (it.tags.indexOf("no1") >= 0) h += '<span class="badge no1">1차 기출 0</span>';
+    if (subCardsOf(it.code).length) h += '<span class="badge sub">세부 ' + subDone(it.code) + '/' + subCardsOf(it.code).length + '</span>';
     if (ep) h += '<button class="epchip" type="button" data-act="copy-ep" data-ep="' + esc(ep) + '" data-name="' + esc(it.name) + '" title="이 설비 암기테이프 요청 문장 복사">🎧 ' + esc(ep) + '</button>';
     h += '</div>';
 
@@ -736,6 +793,7 @@
         '<span class="sd">' + (checked ? md(s[st.k]) : (due ? (overdue ? "오늘까지" : md(due)) : "–")) + '</span></button>';
     });
     h += '</div>';
+    h += subPanel(it);
     h += '<input class="nmemo" type="text" maxlength="80" data-memo="' + esc(it.code) + '" placeholder="약점 · 메모" value="' + esc(s.memo) + '" aria-label="' + esc(it.name) + ' 메모">';
     h += '</article>';
     return h;
@@ -1000,11 +1058,12 @@
     const unitTxt = rv.length
       ? "진도 복습 " + rv.length + "개 단원 — " + rv.slice(0, 3).map(x => x.code).join(" · ") + (rv.length > 3 ? " 외" : "")
       : "진도 복습 예정 없음 (+3/+7/+14일)";
+    const subDue = subDueCount();
     return '<button class="revbanner' + (hot ? " hot" : "") + '" type="button" data-act="go-cards-today">' +
       '<span class="rb-l"><span class="rb-k">오늘 복습</span><span class="rb-v">' + due.length + '<small>장</small></span></span>' +
       '<span class="rb-m">' +
         '<b>암기카드 ' + due.length + '장' + (newN ? ' <span class="rb-new">새 카드 ' + newN + '</span>' : '') + '</b>' +
-        '<span>' + esc(unitTxt) + '</span>' +
+        '<span>' + esc(unitTxt) + (subDue ? ' · 세부 문제 복습 <b class="rb-sub">' + subDue + '개</b>' : '') + '</span>' +
         '<span class="rb-s">' + (cardsTodayCount() ? '오늘 ' + cardsTodayCount() + '장 처리함 · ' : '') + '1·3·7·14일 망각곡선 · 복습 알림 설정' + '</span>' +
       '</span>' +
       '<span class="rb-go">복습 시작 →</span>' +
@@ -1356,6 +1415,30 @@
       });
     });
 
+    const subByDate = {};
+    CARDS.forEach(c => {
+      const s = S.sub[c.id];
+      if (!s || !s.first) return;
+      STAGES.forEach(stg => {
+        if (s[stg.k]) return;
+        const d = addDays(s.first, stg.d);
+        (subByDate[d] = subByDate[d] || []).push(c.code);
+      });
+    });
+    Object.keys(subByDate).sort().forEach(d => {
+      if (diffDays(d, today()) < 0) return;
+      const list = subByDate[d];
+      const codes = {};
+      list.forEach(k => { codes[k] = (codes[k] || 0) + 1; });
+      const parts = Object.keys(codes).sort().map(k => "NFTC " + k + " " + codes[k] + "개").join(" · ");
+      events.push({
+        uid: "fx27-sub-" + d.replace(/-/g, "") + "@fire-exam-2027",
+        date: d,
+        title: "[소방] 세부 문제 복습 " + list.length + "개",
+        desc: parts + " — 암기 진도표에서 세부 문제를 펼쳐 체크하세요."
+      });
+    });
+
     const lines = [
       "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//fire-exam-2027//review//KO",
       "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
@@ -1400,7 +1483,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards"];
+  const SYNC_EXACT = ["fx27_cards", "fx27_sub"];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -1684,6 +1767,37 @@
     s[k] = s[k] ? null : today();
     saveNftc(code);
   }
+
+  function toggleSubFirst(id) {
+    const c = CARDS.find(x => x.id === id);
+    if (!c) return;
+    const s = S.sub[id] || { first: null, r3: null, r7: null, r14: null };
+    if (s.first) {
+      s.first = null;
+      STAGES.forEach(st => { s[st.k] = null; });
+    } else {
+      s.first = today();
+    }
+    S.sub[id] = s;
+    save("fx27_sub", S.sub);
+    const list = subCardsOf(c.code);
+    if (list.every(x => S.sub[x.id] && S.sub[x.id].first) && !S.nftc[c.code].first) {
+      S.nftc[c.code].first = today();
+      saveNftc(c.code);
+      toast("세부 문제 " + list.length + "개를 모두 마쳐 NFTC " + c.code + " 단원 1회독도 기록했습니다");
+    }
+    renderNftc();
+    renderChrome();
+  }
+
+  function toggleSubStage(id, k) {
+    const s = S.sub[id];
+    if (!s || !s.first) return;
+    s[k] = s[k] ? null : today();
+    save("fx27_sub", S.sub);
+    renderNftcList();
+    renderChrome();
+  }
   function toggleTape(id) {
     const s = S.tape[id];
     s.done = s.done ? null : today();
@@ -1861,6 +1975,15 @@
       renderNftcList();
       return;
     }
+
+    if (act === "sub-toggle") {
+      const code = btn.getAttribute("data-code");
+      subOpen[code] = !subOpen[code];
+      renderNftcList();
+      return;
+    }
+    if (act === "sub-first") { toggleSubFirst(btn.getAttribute("data-id")); return; }
+    if (act === "sub-stage") { toggleSubStage(btn.getAttribute("data-id"), btn.getAttribute("data-stage")); return; }
 
     if (act === "copy-ep") {
       const ep = btn.getAttribute("data-ep");
