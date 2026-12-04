@@ -1,0 +1,1209 @@
+/* =========================================================
+   소방시설관리사 2027 수험 관리 — app.js
+   데이터는 브라우저 localStorage 에만 저장됩니다. 외부 전송 없음.
+   ========================================================= */
+(function () {
+  "use strict";
+
+  /* ================= 1. 데이터 ================= */
+
+  // 자필 노트 34개 NFTC · 179개 주제 (순서 고정)
+  const ITEMS = [
+    { code: "102",  name: "옥내소화전설비",                        n: 19, g: "1", tags: ["top7"] },
+    { code: "103",  name: "스프링클러설비",                        n: 13, g: "1", tags: ["top7"] },
+    { code: "203",  name: "자동화재탐지설비",                      n: 13, g: "2", tags: ["top7"] },
+    { code: "501",  name: "제연설비",                              n: 7,  g: "5", tags: ["top7"] },
+    { code: "501A", name: "특별피난계단 제연설비",                  n: 11, g: "5", tags: ["top7"] },
+    { code: "106",  name: "이산화탄소소화설비",                    n: 8,  g: "1", tags: ["top7"] },
+    { code: "107",  name: "할론소화설비",                          n: 5,  g: "1", tags: [] },
+    { code: "107A", name: "청정소화약제소화설비",                  n: 5,  g: "1", tags: ["top7"] },
+    { code: "103A", name: "간이스프링클러설비",                    n: 1,  g: "1", tags: [] },
+    { code: "103B", name: "조기진압용 스프링클러설비",              n: 2,  g: "1", tags: ["no1"] },
+    { code: "101",  name: "소화기구 및 자동소화장치",               n: 8,  g: "1", tags: [] },
+    { code: "104",  name: "물분무소화설비",                        n: 2,  g: "1", tags: [] },
+    { code: "104A", name: "미분무소화설비",                        n: 12, g: "1", tags: [] },
+    { code: "105",  name: "포소화설비",                            n: 4,  g: "1", tags: [] },
+    { code: "108",  name: "분말소화설비",                          n: 2,  g: "1", tags: [] },
+    { code: "109",  name: "옥외소화전설비",                        n: 1,  g: "1", tags: [] },
+    { code: "110",  name: "고체에어로졸소화설비",                  n: 10, g: "1", tags: ["no1"] },
+    { code: "201",  name: "비상경보설비 및 단독경보형감지기",        n: 2,  g: "2", tags: [] },
+    { code: "202",  name: "비상방송설비",                          n: 1,  g: "2", tags: [] },
+    { code: "204",  name: "자동화재속보설비",                      n: 2,  g: "2", tags: [] },
+    { code: "205",  name: "누전경보기",                            n: 3,  g: "2", tags: [] },
+    { code: "206",  name: "가스누설경보기",                        n: 6,  g: "2", tags: [] },
+    { code: "301",  name: "피난기구",                              n: 3,  g: "3", tags: [] },
+    { code: "303",  name: "유도등 및 유도표지",                    n: 6,  g: "3", tags: [] },
+    { code: "401",  name: "상수도소화용수설비",                    n: 1,  g: "4", tags: ["no1"] },
+    { code: "502",  name: "연결송수관설비",                        n: 2,  g: "5", tags: [] },
+    { code: "503",  name: "연결살수설비",                          n: 2,  g: "5", tags: [] },
+    { code: "504",  name: "비상콘센트설비",                        n: 3,  g: "5", tags: [] },
+    { code: "505",  name: "무선통신보조설비",                      n: 5,  g: "5", tags: [] },
+    { code: "602",  name: "비상전원수전설비",                      n: 3,  g: "6", tags: ["no1"] },
+    { code: "603",  name: "도로터널",                              n: 7,  g: "6", tags: [] },
+    { code: "604",  name: "고층건축물",                            n: 1,  g: "6", tags: [] },
+    { code: "605",  name: "지하구",                                n: 7,  g: "6", tags: [] },
+    { code: "607",  name: "전기저장시설",                          n: 2,  g: "6", tags: ["no1"] }
+  ];
+  const TOTAL_TOPICS = 179;
+
+  // 출퇴근 암기테이프 41편 + 옥내소화전 자필노트 테이프
+  const TAPES = [
+    { id: "ep01", ep: "ep01", code: "102",  name: "옥내소화전설비" },
+    { id: "ep02", ep: "ep02", code: "103",  name: "스프링클러설비" },
+    { id: "ep03", ep: "ep03", code: "203",  name: "자동화재탐지설비" },
+    { id: "ep04", ep: "ep04", code: "501A", name: "특별피난계단 제연설비" },
+    { id: "ep05", ep: "ep05", code: "501",  name: "제연설비" },
+    { id: "ep06", ep: "ep06", code: "106",  name: "이산화탄소소화설비" },
+    { id: "ep07", ep: "ep07", code: "107",  name: "할론소화설비" },
+    { id: "ep08", ep: "ep08", code: "107A", name: "청정소화약제소화설비" },
+    { id: "ep09", ep: "ep09", code: "103A", name: "간이스프링클러설비" },
+    { id: "ep10", ep: "ep10", code: "103B", name: "조기진압용 스프링클러설비" },
+    { id: "ep11", ep: "ep11", code: "101",  name: "소화기구 및 자동소화장치" },
+    { id: "ep12", ep: "ep12", code: "104",  name: "물분무소화설비" },
+    { id: "ep13", ep: "ep13", code: "104A", name: "미분무소화설비" },
+    { id: "ep14", ep: "ep14", code: "105",  name: "포소화설비" },
+    { id: "ep15", ep: "ep15", code: "108",  name: "분말소화설비" },
+    { id: "ep16", ep: "ep16", code: "109",  name: "옥외소화전설비" },
+    { id: "ep17", ep: "ep17", code: "110",  name: "고체에어로졸소화설비" },
+    { id: "ep18", ep: "ep18", code: "201",  name: "비상경보설비 및 단독경보형감지기" },
+    { id: "ep19", ep: "ep19", code: "202",  name: "비상방송설비" },
+    { id: "ep20", ep: "ep20", code: "204",  name: "자동화재속보설비" },
+    { id: "ep21", ep: "ep21", code: "205",  name: "누전경보기" },
+    { id: "ep22", ep: "ep22", code: "206",  name: "가스누설경보기" },
+    { id: "ep23", ep: "ep23", code: "207",  name: "화재알림설비" },
+    { id: "ep24", ep: "ep24", code: "301",  name: "피난기구" },
+    { id: "ep25", ep: "ep25", code: "302",  name: "인명구조기구" },
+    { id: "ep26", ep: "ep26", code: "303",  name: "유도등 및 유도표지" },
+    { id: "ep27", ep: "ep27", code: "304",  name: "비상조명등" },
+    { id: "ep28", ep: "ep28", code: "401",  name: "상수도소화용수설비" },
+    { id: "ep29", ep: "ep29", code: "402",  name: "소화수조 및 저수조" },
+    { id: "ep30", ep: "ep30", code: "502",  name: "연결송수관설비" },
+    { id: "ep31", ep: "ep31", code: "503",  name: "연결살수설비" },
+    { id: "ep32", ep: "ep32", code: "504",  name: "비상콘센트설비" },
+    { id: "ep33", ep: "ep33", code: "505",  name: "무선통신보조설비" },
+    { id: "ep34", ep: "ep34", code: "602",  name: "소방시설용 비상전원수전설비" },
+    { id: "ep35", ep: "ep35", code: "603",  name: "도로터널" },
+    { id: "ep36", ep: "ep36", code: "604",  name: "고층건축물" },
+    { id: "ep37", ep: "ep37", code: "605",  name: "지하구" },
+    { id: "ep38", ep: "ep38", code: "606",  name: "건설현장" },
+    { id: "ep39", ep: "ep39", code: "607",  name: "전기저장시설" },
+    { id: "ep40", ep: "ep40", code: "608",  name: "공동주택" },
+    { id: "ep41", ep: "ep41", code: "609",  name: "창고시설" },
+    { id: "custom102", ep: "노트", code: "102", name: "옥내소화전 자필 노트 · 18트랙", alt: true }
+  ];
+  const TAPE_SEED = {
+    ep01: { done: "2026-11-25", memo: "트랙 2~20 청취" },
+    ep02: { done: "2026-11-26", memo: "트랙 11~20 완주 · 3회차 안내 문구 수정 필요" },
+    ep03: { done: "2026-11-28", memo: "21트랙 완주" },
+    ep04: { done: "2026-12-01", memo: "20트랙 완주(501A)" },
+    ep05: { done: "2026-12-04", memo: "트랙 18 성능확인·60% 판정까지" },
+    custom102: { done: "2026-12-02", memo: "18트랙 완주 후 1~2트랙 반복" }
+  };
+
+  // 2027 개편 기준 1·2차 과목 체크리스트
+  const SUBJECTS = [
+    {
+      id: "a1", exam: "1차", name: "소방안전관리론",
+      desc: "1차 최대 비중 · 위험물안전관리법이 전량 유입",
+      units: [
+        { t: "소방행정·소방조직 (소방청·시도)" },
+        { t: "소방기본법 — 화재예방·소방활동" },
+        { t: "화재예방법 — 특수가연물·불꽃놀이" },
+        { t: "위험물안전관리법 ① 지정수량·위험물 분류", hint: "1차 전량 유입 · 최대 증량" },
+        { t: "위험물안전관리법 ② 시설기준·예방규정·안전관리자" },
+        { t: "소방시설법 — 설치·관리 체계" },
+        { t: "자체점검·소방안전관리자·소방훈련" },
+        { t: "화재안전조사·이행강제·행정처분" }
+      ]
+    },
+    {
+      id: "a2", exam: "1차", name: "소방수리학·약제화학·소방전기",
+      desc: "계산·화학·전기의 기초. 산출형 계산의 바탕",
+      units: [
+        { t: "유체역학 기초 (압력·수두·베르누이)" },
+        { t: "펌프 — 송수량·양정·효율 계산" },
+        { t: "배관 — 마찰손실·관경·유속" },
+        { t: "연소이론·화재화학 (발화점·인화점·연소범위)" },
+        { t: "소화약제 화학 (가스계·분말·포소화약제)" },
+        { t: "전기회로 기초 (옴·키르히호프·전력)" },
+        { t: "경보·비상전원 설비의 전기 (배선·절연·축전지)" },
+        { t: "단위 환산·계산 문제 훈련" }
+      ]
+    },
+    {
+      id: "a3", exam: "1차", name: "소방관계법령",
+      desc: "벌칙·과태료 숫자와 2027 신설 영역",
+      units: [
+        { t: "소방기본법 벌칙·과태료", hint: "1차 법령의 약 17.3%" },
+        { t: "다중이용업소법", hint: "약 18.6% · 숫자 암기" },
+        { t: "화재예방법·소방시설법 벌칙" },
+        { t: "초고층 및 지하연계 복합건축물법" },
+        { t: "건축물의 설비기준 등에 관한 규칙", hint: "2027 신설 · 기출 0문항" },
+        { t: "법령 개정이력", hint: "2027 신설 · 기출 0문항" },
+        { t: "소방시설공사업법", hint: "기출 2.3% · 2027 제외 추정" },
+        { t: "서식·행정처분·과징금" }
+      ]
+    },
+    {
+      id: "a4", exam: "1차", name: "점검실무 (기계·전기 NFTC)",
+      desc: "41개 NFTC가 기계·전기 점검실무로 들어온다",
+      units: [
+        { t: "수계 소화설비 (102·103·103A·103B·104·104A·105·109·401·402)" },
+        { t: "가스계 소화설비 (106·107·107A·108·110)" },
+        { t: "제연설비 (501·501A·502·503)" },
+        { t: "경보설비 (201·202·204·205·206·207)" },
+        { t: "피난·구조설비 (301·302·303·304)" },
+        { t: "소화활동설비 (504·505)" },
+        { t: "특정대상물 (602~609)" },
+        { t: "기계 점검실무 산출형 계산" },
+        { t: "전기 점검실무 (경보·비상전원·배선)" }
+      ]
+    },
+    {
+      id: "b1", exam: "2차", name: "점검실무",
+      desc: "2차 73.7% · 1,621점. 계산 654점(29.7%)",
+      units: [
+        { t: "상위 7설비 ① 스프링클러(103)·자탐(203)·옥내소화전(102)", hint: "상위 7설비 = 2차 52.3%" },
+        { t: "상위 7설비 ② CO2(106)·청정(107A)·특별피난계단 제연(501A)·제연(501)" },
+        { t: "수계 기타 설비 (101·104·104A·105·108·109·110)" },
+        { t: "가스계·분말 설비 점검 항목" },
+        { t: "경보·피난·소화활동 설비" },
+        { t: "특정대상물 (603·604·605·606·607·608·609)" },
+        { t: "산출형 계산", hint: "계산 654점 중 91.4%가 산출형" },
+        { t: "고시 별지 4 점검표·도시기호", hint: "제26회 1교시 18점" },
+        { t: "건축법 12키워드", hint: "내화구조·마감재료·직통계단·비상용승강기·배연창은 0건" },
+        { t: "주관식 답안 작성 (40·30·30점 3문항)" }
+      ]
+    },
+    {
+      id: "b2", exam: "2차", name: "관리실무",
+      desc: "2차 17.2% · 378점. 서류 3종·행정",
+      units: [
+        { t: "소방계획서", hint: "서류 3종은 11년간 0점" },
+        { t: "재난예방 및 피해경감계획서" },
+        { t: "유지관리계획서" },
+        { t: "소방시설 점검·유지보수 관리" },
+        { t: "소방안전관리 업무 (교육·훈련·기록)" },
+        { t: "설계계산서 분석", hint: "시행규칙 세부항목에 잔존 · 계산 배제 금지" }
+      ]
+    }
+  ];
+  const STAGE4 = [
+    { k: "th", label: "이론" },
+    { k: "pt", label: "기출" },
+    { k: "bl", label: "백지 인출" },
+    { k: "ca", label: "산출형 계산" }
+  ];
+
+  // 정본 대조 주의노트
+  const NOTES = [
+    {
+      tag: "교재 오류", kind: "warn", code: "103B",
+      title: "K-240 최소방사압력 0.17 → 0.36",
+      body: "교재와 문제집 문 4가 0.17로 적혀 있으나 정본 표 2.2.1의 값은 0.36입니다(수원 약 32만 7,900 L).",
+      fix: ["교재·문제집", "0.17", "0.36"], foot: "상태: 교재·문제집 수정 여부 미정"
+    },
+    {
+      tag: "교재 오류", kind: "warn", code: "ep02",
+      title: "3회차 안내 문구가 103A·103B로 되어 있음",
+      body: "ep02 마지막 안내는 3회차를 간이(103A)·조기진압(103B)으로 안내하지만, 교재 순서상 3회차는 203 자동화재탐지설비입니다.",
+      fix: ["ep02 안내", "103A·103B", "203"], foot: "상태: 대본 수정 대기"
+    },
+    {
+      tag: "구판 함정", kind: "red", code: "103",
+      title: "교재 표의 '아파트 10' 행은 정본에 없음",
+      body: "2024-01-01 공동주택 분리(→ NFTC 608)로 삭제된 행입니다. 전달한 안키 덱 55장에도 같은 행이 남아 있습니다.",
+      fix: ["표 2.1.1.1", "\"아파트 10\" 행 유지", "삭제 · 608에서 확인"], foot: "상태: 안키 덱 수정 여부 미정"
+    },
+    {
+      tag: "구판 함정", kind: "red", code: "103·501A",
+      title: "2021년 판본에 남은 삭제 조문",
+      body: "2021년 발행 수험서에는 현행 정본에서 삭제된 조문이 남아 있습니다. 외우면 손해입니다.",
+      fix: ["103 2.7.3.3~4 · 2.12.1.14 / 501A 2.2.1.4", "그대로 수록", "현행 정본에 없음 — 암기 제외"], foot: "상태: 구판 주의"
+    },
+    {
+      tag: "구판 함정", kind: "red", code: "501A",
+      title: "두문자 '동부 비계'의 '비'는 구판 암기법",
+      body: "특별피난계단 제연의 두문자를 2021년 판본 방식으로 외우면 현행 항목과 어긋납니다. 항목 수와 함께 확인하세요.",
+      fix: ["두문자", "'동부 비계'", "현행 항목 기준 재확인"], foot: "상태: 구판 암기법 주의"
+    },
+    {
+      tag: "구판 함정", kind: "red", code: "107A",
+      title: "구 명칭 '청정소화약제소화설비'",
+      body: "현행 코드는 NFTC 107A입니다. 2차 공동 5위(119점)·1차 기계 1위 핵심 영역이라 이름부터 정확히 잡아야 합니다.",
+      fix: ["명칭", "청정소화약제소화설비", "NFTC 107A 청정소화약제소화설비"], foot: "상태: 명칭 확인 완료"
+    },
+    {
+      tag: "노트 교정", kind: "info", code: "102",
+      title: "배관 재질 — '압력 배관용 탄소 강관'",
+      body: "자필 노트의 '합격 배관용' 표기를 정본에 맞춰 고쳤습니다. 배관 표지 문구도 '옥내소화전소화설비용 배관'입니다.",
+      fix: ["노트 표기", "합격 배관용", "압력 배관용 탄소 강관"], foot: "상태: 노트 반영 완료"
+    },
+    {
+      tag: "노트 교정", kind: "info", code: "102",
+      title: "가압수조방식 20분 단서가 빠져 있었음",
+      body: "가압수조방식으로서 모든 기능이 20분 이상 유효하게 지속될 수 있으면 상용전원회로의 배선을 설치하지 않아도 됩니다. 이 단서가 노트에 없었습니다.",
+      fix: ["2.5.1 본문 단서", "누락", "20분 이상 지속 시 배선 생략"], foot: "상태: 노트 반영 완료"
+    },
+    {
+      tag: "노트 교정", kind: "info", code: "102",
+      title: "설치제외·기동스위치 표현 두 곳",
+      body: "트랙 3의 '2.5.2.1에 해당하지 않는' 전제가 빠져 있었고, 트랙 5는 '기동장치'가 아니라 '기동스위치'이며 옥상수조를 이미 설치한 대상은 제외됩니다.",
+      fix: ["트랙 3·5", "전제·표현 누락", "원문 문장으로 보강"], foot: "상태: 노트 반영 완료"
+    },
+    {
+      tag: "정본 일치", kind: "ok", code: "301",
+      title: "교재 두문자 역순(5→1) → 시험지 기준 1→5 정순",
+      body: "교재가 두문자 때문에 2.2.1.1을 역순으로 실었습니다. 답안은 1→5 정순으로 씁니다. 2.1.2·2.1.4·2.2.1.1은 정본과 100% 일치 확인.",
+      fix: ["2.2.1.1", "5→1 역순", "1→5 정순"], foot: "상태: 시행 2026-03-01 정본 대조 완료"
+    },
+    {
+      tag: "정본 일치", kind: "ok", code: "605·607",
+      title: "지하구·전기저장시설 최근 대조 100% 일치",
+      body: "605 2.5.1.2 지하구 연소방지재(시행 2026-07-01), 607 2.2.1~2.2.1.7 전기저장시설 스프링클러(시행 2024-07-01·성능기준 2026-05-04) 모두 일치.",
+      fix: [], foot: "상태: 추가 수정 없음"
+    },
+    {
+      tag: "대기", kind: "warn", code: "법령",
+      title: "입법예고안은 아직 공포 전",
+      body: "공장 스프링클러 의무화 같은 입법예고안은 공포되지 않았습니다. 현행 기준으로 암기하고, 공포되면 그때 반영합니다.",
+      fix: [], foot: "상태: 현행 기준 유지"
+    }
+  ];
+
+  const MILESTONES = [
+    { date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "별 3개 이상 1회독 마감", sub: "박호순 교재 별 3~5개 · 3·7·14일 복습 루프" },
+    { date: "2026-12-18", kind: "event", key: "발표",        title: "소방설비기사(전기) 실기 합격자 발표", sub: "09시 · 큐넷" },
+    { date: "2026-12-05", kind: "wait",  key: "공고 주시",   title: "2027 시행계획 사전공고 주시", sub: "전년도(26회) 12-05 사전공고 → 01-29 시행계획" },
+    { date: null,         kind: "tbd",   key: "미정",        title: "2027 시행계획·출제기준 공고", sub: "공고 후 1·2차 시험일 확정" }
+  ];
+
+  const TARGET = "2026-12-31";
+  const STAGES = [
+    { k: "r3", d: 3,  label: "+3일" },
+    { k: "r7", d: 7,  label: "+7일" },
+    { k: "r14", d: 14, label: "+14일" }
+  ];
+  const WD = ["일", "월", "화", "수", "목", "금", "토"];
+
+  /* ================= 2. 상태 · 저장 ================= */
+
+  const S = { nftc: {}, tape: {}, exam: {} };
+  let lastSaved = null;
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function isoOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function today() { return isoOf(new Date()); }
+  function addDays(iso, n) {
+    const p = iso.split("-").map(Number);
+    const d = new Date(p[0], p[1] - 1, p[2]);
+    d.setDate(d.getDate() + n);
+    return isoOf(d);
+  }
+  function diffDays(a, b) {
+    const pa = a.split("-").map(Number), pb = b.split("-").map(Number);
+    return Math.round((Date.UTC(pa[0], pa[1] - 1, pa[2]) - Date.UTC(pb[0], pb[1] - 1, pb[2])) / 86400000);
+  }
+  function md(iso) { const p = iso.split("-"); return (+p[1]) + "/" + (+p[2]); }
+  function dateLabel(iso) {
+    const p = iso.split("-").map(Number);
+    return iso + " (" + WD[new Date(p[0], p[1] - 1, p[2]).getDay()] + ")";
+  }
+  function ddayText(iso) {
+    const n = diffDays(iso, today());
+    if (n > 0) return "D-" + n;
+    if (n === 0) return "D-DAY";
+    return (-n) + "일 지남";
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function save(k, obj) {
+    if (lsSet(k, JSON.stringify(obj))) lastSaved = new Date();
+    paintSaved();
+  }
+  function readJSON(k) {
+    try { const raw = lsGet(k); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+
+  function blankNftc() { return { first: null, r3: null, r7: null, r14: null, memo: "" }; }
+
+  function loadAll() {
+    ITEMS.forEach(it => {
+      const o = readJSON("nftc_" + it.code);
+      const s = blankNftc();
+      if (o && typeof o === "object") {
+        if (o.first) s.first = String(o.first);
+        STAGES.forEach(st => { if (o[st.k]) s[st.k] = String(o[st.k]); });
+        if (typeof o.memo === "string") s.memo = o.memo;
+      }
+      S.nftc[it.code] = s;
+    });
+    TAPES.forEach(t => {
+      const o = readJSON("fx27_tape_" + t.id);
+      const s = { done: null, memo: "" };
+      if (o && typeof o === "object") {
+        if (o.done) s.done = String(o.done);
+        if (typeof o.memo === "string") s.memo = o.memo;
+      }
+      S.tape[t.id] = s;
+    });
+    SUBJECTS.forEach(sub => {
+      const o = readJSON("fx27_exam_" + sub.id);
+      const arr = sub.units.map((u, i) => {
+        const b = { th: null, pt: null, bl: null, ca: null, memo: "" };
+        const v = o && o[i];
+        if (v && typeof v === "object") {
+          STAGE4.forEach(st => { if (v[st.k]) b[st.k] = String(v[st.k]); });
+          if (typeof v.memo === "string") b.memo = v.memo;
+        }
+        return b;
+      });
+      S.exam[sub.id] = arr;
+    });
+  }
+
+  // 첫 실행에만: 102 1회독(12/4) · 테이프 ep01~ep05 + 노트 완료 상태를 심는다.
+  function seed() {
+    const meta = readJSON("fx27_meta");
+    if (meta && meta.seeded) return;
+    if (!lsGet("nftc_102")) {
+      S.nftc["102"] = { first: "2026-12-04", r3: null, r7: null, r14: null, memo: "1회독 마무리 단계" };
+      save("nftc_102", S.nftc["102"]);
+    }
+    Object.keys(TAPE_SEED).forEach(id => {
+      if (lsGet("fx27_tape_" + id)) return;
+      const seedV = TAPE_SEED[id];
+      S.tape[id] = { done: seedV.done, memo: seedV.memo };
+      save("fx27_tape_" + id, S.tape[id]);
+    });
+    save("fx27_meta", { seeded: true, v: 1, seededAt: today() });
+  }
+
+  /* ================= 3. 계산 ================= */
+
+  function nftcDoneItems() { return ITEMS.filter(it => S.nftc[it.code].first).length; }
+  function nftcDoneTopics() { return ITEMS.reduce((a, it) => a + (S.nftc[it.code].first ? it.n : 0), 0); }
+
+  function dueOf(code, days) {
+    const s = S.nftc[code];
+    return s.first ? addDays(s.first, days) : null;
+  }
+  function needsReview(code) {
+    const s = S.nftc[code];
+    if (!s.first) return false;
+    const t = today();
+    return STAGES.some(st => !s[st.k] && diffDays(t, addDays(s.first, st.d)) >= 0);
+  }
+  function reviewCodes() { return ITEMS.filter(it => needsReview(it.code)); }
+  function topicsDueReview() { return reviewCodes().reduce((a, it) => a + it.n, 0); }
+
+  function tapeDoneCount() { return TAPES.filter(t => S.tape[t.id].done).length; }
+  function nextTape() {
+    for (let i = 0; i < TAPES.length; i++) {
+      const t = TAPES[i];
+      if (!t.alt && !S.tape[t.id].done) return t;
+    }
+    return null;
+  }
+  function nextNftc() { return ITEMS.find(it => !S.nftc[it.code].first) || null; }
+
+  function examProgress(sub) {
+    const arr = S.exam[sub.id];
+    let done = 0;
+    arr.forEach(u => STAGE4.forEach(st => { if (u[st.k]) done++; }));
+    const total = arr.length * STAGE4.length;
+    return { done, total, pct: total ? Math.round(done / total * 100) : 0 };
+  }
+  function examPct(kind) {
+    let done = 0, total = 0;
+    SUBJECTS.filter(s => s.exam === kind).forEach(s => { const p = examProgress(s); done += p.done; total += p.total; });
+    return { done, total, pct: total ? Math.round(done / total * 100) : 0 };
+  }
+  function weakestSubject(kind) {
+    let best = null;
+    SUBJECTS.filter(s => s.exam === kind).forEach(s => {
+      const p = examProgress(s);
+      if (!best || p.pct < best.pct) best = { sub: s, pct: p.pct };
+    });
+    return best;
+  }
+
+  /* ================= 4. 화면 상태 ================= */
+  const TITLES = {
+    overview: ["전체 대시보드", "2027년 제27회 소방시설관리사 — 오늘 할 것부터."],
+    nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
+    exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
+    kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
+  };
+  let view = "overview";
+  let kitTab = "tape";
+  let nftcFilter = "all";
+  let nftcQuery = "";
+  let nftcSort = "order";
+  let noteFilter = "all";
+  let importPayload = null;
+  let resetArmed = false;
+
+  /* ================= 5. 렌더 ================= */
+
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
+
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 2400);
+  }
+
+  function paintSaved() {
+    const t = today();
+    $("#todayLabel").textContent = dateLabel(t);
+    const el = $("#footSaved");
+    if (!lastSaved) { el.textContent = "이번 방문에 변경 없음"; return; }
+    el.textContent = pad(lastSaved.getHours()) + ":" + pad(lastSaved.getMinutes()) + ":" + pad(lastSaved.getSeconds());
+  }
+
+  function renderChrome() {
+    const t = today();
+    const left = diffDays(TARGET, t);
+    const dd = $("#sideDday");
+    if (dd) {
+      dd.textContent = left > 0 ? "D-" + left : (left === 0 ? "D-DAY" : "마감");
+    }
+    const topics = nftcDoneTopics();
+    const pct = Math.round(topics / TOTAL_TOPICS * 100);
+    const bar = $("#sideBar");
+    if (bar) bar.style.width = pct + "%";
+    const sub = $("#sideSub");
+    if (sub) sub.textContent = "NFTC 179개 중 " + topics + "개 · " + pct + "%";
+
+    $("#topDday").textContent = left > 0 ? "D-" + left : "D-DAY";
+    $("#navOv").textContent = reviewCodes().length;
+    $("#navNftc").textContent = nftcDoneItems() + "/34";
+    const e = examPct("1차");
+    $("#navExam").textContent = e.pct + "%";
+    $("#navKit").textContent = tapeDoneCount() + "/" + TAPES.length;
+    $("#themeIcon").textContent = document.documentElement.dataset.theme === "dark" ? "☀️" : "🌙";
+    $("#themeLabel").textContent = document.documentElement.dataset.theme === "dark" ? "라이트 모드" : "다크 모드";
+    paintSaved();
+  }
+
+  function show(next) {
+    view = next;
+    Object.keys(TITLES).forEach(k => {
+      const v = $("#view-" + k);
+      if (v) v.hidden = (k !== next);
+      const n = $('.nav-i[data-view="' + k + '"]');
+      if (n) {
+        n.classList.toggle("on", k === next);
+        if (k === next) n.setAttribute("aria-current", "page");
+        else n.removeAttribute("aria-current");
+      }
+    });
+    const tt = TITLES[next];
+    $("#pageTitle").textContent = tt[0];
+    $("#pageLead").textContent = tt[1];
+    renderView();
+    if (location.hash !== "#" + next) {
+      try { history.replaceState(null, "", "#" + next); } catch (e) { }
+    }
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function renderView() {
+    renderChrome();
+    if (view === "overview") renderOverview();
+    else if (view === "nftc") renderNftc();
+    else if (view === "exam") renderExam();
+    else if (view === "kit") renderKit();
+  }
+
+  /* ---------- 5.1 overview ---------- */
+  function renderOverview() {
+    const t = today();
+    const topics = nftcDoneTopics();
+    const pct = Math.round(topics / TOTAL_TOPICS * 100);
+    const left = diffDays(TARGET, t);
+    const remain = TOTAL_TOPICS - topics;
+    const perDay = left > 0 ? Math.ceil(remain / left) : remain;
+    const rv = reviewCodes();
+    const e1 = examPct("1차"), e2 = examPct("2차");
+    const nt = nextTape();
+    const nn = nextNftc();
+    const weak1 = weakestSubject("1차"), weak2 = weakestSubject("2차");
+
+    let h = "";
+
+    /* 마일스톤 */
+    h += '<div class="sec"><div class="sec-head"><h2>D-Day & 마일스톤</h2><span class="sub">오늘 ' + dateLabel(t) + '</span></div><div class="grid g4">';
+    MILESTONES.forEach(m => {
+      const d = m.date ? ddayText(m.date) : "미정";
+      h += '<div class="ms ' + m.kind + '">' +
+        '<div class="ms-top"><span class="ms-k">' + esc(m.key) + '</span></div>' +
+        '<div class="ms-d">' + esc(d) + '</div>' +
+        '<div class="ms-t">' + esc(m.title) + '</div>' +
+        '<div class="ms-s">' + esc(m.sub) + (m.date ? ' · ' + esc(m.date) : '') + '</div>' +
+        '</div>';
+    });
+    h += '</div></div>';
+
+    /* 종합 진도 */
+    h += '<div class="sec"><div class="sec-head"><h2>종합 진도</h2><span class="sub">체크한 만큼 즉시 반영됩니다</span></div><div class="ov-grid">';
+
+    h += '<div class="panel"><div class="ringwrap">' +
+      '<div class="ring" style="--p:' + pct + '"><div class="in"><div class="pct">' + pct + '<small>%</small></div><div class="cap">1회독</div></div></div>' +
+      '<div class="ringinfo"><b>NFTC 179개 주제</b>' +
+      '<span>' + nftcDoneItems() + ' / 34개 NFTC 완료</span>' +
+      '<span>12/31까지 ' + (left > 0 ? 'D-' + left : '마감') + '</span>' +
+      '<span>하루 <b>' + (remain > 0 ? perDay : 0) + '개</b> 페이스</span>' +
+      '</div></div></div>';
+
+    h += '<div class="stats">';
+    h += '<div class="stat hot"><div class="k">오늘 복습 (3·7·14일)</div><div class="v">' + rv.length + '<small>개</small></div><div class="s">' + (rv.length ? rv.slice(0, 4).map(x => x.code).join(" · ") + (rv.length > 4 ? " 외" : "") : "밀린 복습 없음") + '</div></div>';
+    h += '<div class="stat amber"><div class="k">12/31 하루 필요</div><div class="v">' + (remain > 0 ? perDay : 0) + '<small>개</small></div><div class="s">남은 주제 ' + remain + '개</div></div>';
+    h += '<div class="stat blue"><div class="k">1차 준비도</div><div class="v">' + e1.pct + '<small>%</small></div><div class="s">' + e1.done + ' / ' + e1.total + ' 항목</div></div>';
+    h += '<div class="stat green"><div class="k">2차 준비도</div><div class="v">' + e2.pct + '<small>%</small></div><div class="s">' + e2.done + ' / ' + e2.total + ' 항목</div></div>';
+    h += '</div>';
+    h += '</div></div>';
+
+    /* 오늘 할 일 */
+    h += '<div class="sec"><div class="sec-head"><h2>오늘 할 일</h2><span class="sub">지금 상태에서 자동으로 뽑았습니다</span></div><div class="panel todo">';
+
+    h += '<div class="todo-i"><span class="ti">🔁</span><span class="tk">복습</span><span class="tv">' +
+      (rv.length ? '<b>' + rv.length + '개</b> 단원이 복습 기한을 지났습니다 — ' + esc(rv.slice(0, 3).map(x => x.code + ' ' + x.name).join(', ')) + (rv.length > 3 ? ' 외' : '')
+                 : '오늘 기한이 지난 복습이 없습니다. 1회독 체크를 이어가세요.') +
+      '</span>' + (rv.length ? '<button class="ta" type="button" data-act="go-review">복습 목록</button>' : '') + '</div>';
+
+    h += '<div class="todo-i"><span class="ti">🎧</span><span class="tk">다음 테이프</span><span class="tv">' +
+      (nt ? '<b>' + esc(nt.ep) + '</b> ' + esc(nt.name) + ' (NFTC ' + esc(nt.code) + ') — 트랙 1부터'
+          : '41편 모두 청취 완료 — 복습 낭독으로 돌리세요.') +
+      '</span><button class="ta" type="button" data-act="go-tape">테이프</button></div>';
+
+    h += '<div class="todo-i"><span class="ti">📚</span><span class="tk">다음 1회독</span><span class="tv">' +
+      (nn ? '<b>' + esc(nn.code) + '</b> ' + esc(nn.name) + ' · ' + nn.n + '주제'
+          : '34개 NFTC 1회독을 모두 체크했습니다.') +
+      '</span><button class="ta" type="button" data-act="go-nftc">진도표</button></div>';
+
+    h += '<div class="todo-i"><span class="ti">🎯</span><span class="tk">약한 과목</span><span class="tv">' +
+      (weak1 ? '1차 <b>' + esc(weak1.sub.name) + '</b> ' + weak1.pct + '%' : '1차 과목 없음') +
+      (weak2 ? ' · 2차 <b>' + esc(weak2.sub.name) + '</b> ' + weak2.pct + '%' : '') +
+      '</span><button class="ta" type="button" data-act="go-exam">과목 관리</button></div>';
+
+    h += '<div class="todo-i"><span class="ti">🔥</span><span class="tk">2차 주의</span><span class="tv">산출형 계산이 2차 계산 654점의 <b>91.4%</b> — 계산 문항을 매일 1개씩.</span><button class="ta" type="button" data-act="go-exam">근거</button></div>';
+    h += '</div></div>';
+
+    /* 핵심 수치 */
+    h += '<div class="sec"><div class="sec-head"><h2>기출이 말하는 우선순위</h2><span class="sub">제13~26회 1·2차 전수 분석</span></div><div class="facts">';
+    h += '<div class="fact"><div class="fk">2차 점검실무 비중</div><div class="fv">73.7%</div><div class="fs">2,200점 중 1,621점 · 관리실무 17.2% · 폐지·축소 9.1%</div></div>';
+    h += '<div class="fact"><div class="fk">2차 산출형 계산</div><div class="fv">29.7%</div><div class="fs">계산 654점 중 91.4%가 산출형 — 공식·단위 훈련</div></div>';
+    h += '<div class="fact"><div class="fk">상위 7개 설비</div><div class="fv">52.3%</div><div class="fs">103·203·102·106·107A·501A·501 — 먼저 끝내는 7개</div></div>';
+    h += '</div></div>';
+
+    $("#view-overview").innerHTML = h;
+  }
+
+  /* ---------- 5.2 NFTC ---------- */
+  function renderNftc() {
+    const done = nftcDoneItems(), topics = nftcDoneTopics(), pct = Math.round(topics / TOTAL_TOPICS * 100);
+    const rv = reviewCodes().length;
+    let h = "";
+    h += '<div class="toolbar">' +
+      '<div class="tabs" id="nftcTabs">' +
+      '<button class="tab on" type="button" data-act="nftc-filter" data-filter="all">전체 <b>' + ITEMS.length + '</b></button>' +
+      '<button class="tab" type="button" data-act="nftc-filter" data-filter="today">오늘 복습 <b>' + rv + '</b></button>' +
+      '<button class="tab" type="button" data-act="nftc-filter" data-filter="todo">미완료 <b>' + (ITEMS.length - done) + '</b></button>' +
+      '<button class="tab" type="button" data-act="nftc-filter" data-filter="done">완료 <b>' + done + '</b></button>' +
+      '</div>' +
+      '<label class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>' +
+      '<input id="nftcQ" type="search" placeholder="NFTC 코드 · 설비명 검색" autocomplete="off" aria-label="검색"></label>' +
+      '<select class="sort" id="nftcSort" aria-label="정렬">' +
+      '<option value="order">노트 순서</option><option value="desc">분량 많은 순</option><option value="asc">분량 적은 순</option>' +
+      '</select>' +
+      '</div>' +
+      '<div class="toolbar" style="gap:10px">' +
+      '<span class="badge top7">2차 TOP7</span><span class="xs muted">2차 52.3% 차지 · 먼저 1회독</span>' +
+      '<span class="badge no1">1차 기출 0</span><span class="xs muted">1차 미출제 8개 코드 중 이 표에 있는 것</span>' +
+      '<span class="spacer" style="flex:1"></span>' +
+      '<span class="xs muted">1회독 ' + done + '/34 · 주제 ' + topics + '/179 · ' + pct + '%</span>' +
+      '</div>' +
+      '<div class="nlist" id="nftcList"></div>';
+    $("#view-nftc").innerHTML = h;
+    $("#nftcQ").value = nftcQuery;
+    $("#nftcSort").value = nftcSort;
+    syncNftcTabs();
+    renderNftcList();
+  }
+
+  function syncNftcTabs() {
+    $$("#nftcTabs .tab").forEach(b => b.classList.toggle("on", b.getAttribute("data-filter") === nftcFilter));
+  }
+
+  function nftcVisible() {
+    const q = nftcQuery.trim().toLowerCase();
+    let arr = ITEMS.filter(it => {
+      const s = S.nftc[it.code];
+      if (nftcFilter === "today" && !needsReview(it.code)) return false;
+      if (nftcFilter === "todo" && s.first) return false;
+      if (nftcFilter === "done" && !s.first) return false;
+      if (q && it.code.toLowerCase().indexOf(q) < 0 && it.name.toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    if (nftcSort === "desc") arr = arr.slice().sort((a, b) => b.n - a.n);
+    if (nftcSort === "asc") arr = arr.slice().sort((a, b) => a.n - b.n);
+    return arr;
+  }
+
+  function epOf(code) { const t = TAPES.find(x => x.code === code && !x.alt); return t ? t.ep : null; }
+
+  function nftcCard(it) {
+    const s = S.nftc[it.code];
+    const isDone = !!s.first;
+    const late = needsReview(it.code);
+    const idx = ITEMS.indexOf(it) + 1;
+    const ep = epOf(it.code);
+    let h = '<article class="nitem' + (isDone ? " done" : "") + '" data-code="' + esc(it.code) + '">';
+    h += '<div class="nh"><span class="idx">' + idx + '</span><span class="code">' + esc(it.code) + '</span>' +
+      '<span class="name">' + esc(it.name) + '</span>' +
+      (late ? '<span class="dotdue" title="오늘 복습 기한"></span>' : '') +
+      '<span class="cnt">' + it.n + '주제</span></div>';
+
+    h += '<div class="nb2">';
+    if (it.tags.indexOf("top7") >= 0) h += '<span class="badge top7">2차 TOP7</span>';
+    if (it.tags.indexOf("no1") >= 0) h += '<span class="badge no1">1차 기출 0</span>';
+    if (ep) h += '<button class="epchip" type="button" data-act="copy-ep" data-ep="' + esc(ep) + '" data-name="' + esc(it.name) + '" title="이 설비 암기테이프 요청 문장 복사">🎧 ' + esc(ep) + '</button>';
+    h += '</div>';
+
+    h += '<div class="stages">';
+    h += '<button class="stg first' + (isDone ? " on" : "") + '" type="button" data-act="nftc-first" aria-pressed="' + (isDone ? "true" : "false") + '">' +
+      '<span class="sl"><span class="tk">✓</span>1회독</span><span class="sd">' + (isDone ? md(s.first) : "날짜 기록") + '</span></button>';
+    STAGES.forEach(st => {
+      const checked = !!s[st.k];
+      const due = isDone ? addDays(s.first, st.d) : null;
+      const overdue = isDone && !checked && diffDays(today(), due) >= 0;
+      let cls = "stg";
+      if (!isDone) cls += " first-off";
+      if (checked) cls += " on" + (st.k === "r14" ? " d14" : "");
+      else if (overdue) cls += " late";
+      h += '<button class="' + cls + '" type="button" data-act="nftc-stage" data-stage="' + st.k + '"' + (isDone ? "" : " disabled") +
+        ' aria-pressed="' + (checked ? "true" : "false") + '">' +
+        '<span class="sl"><span class="tk">✓</span>' + st.label + '</span>' +
+        '<span class="sd">' + (checked ? md(s[st.k]) : (due ? (overdue ? "오늘까지" : md(due)) : "–")) + '</span></button>';
+    });
+    h += '</div>';
+    h += '<input class="nmemo" type="text" maxlength="80" data-memo="' + esc(it.code) + '" placeholder="약점 · 메모" value="' + esc(s.memo) + '" aria-label="' + esc(it.name) + ' 메모">';
+    h += '</article>';
+    return h;
+  }
+
+  function renderNftcList() {
+    const box = $("#nftcList");
+    if (!box) return;
+    const arr = nftcVisible();
+    if (!arr.length) {
+      box.innerHTML = '<p class="empty">' +
+        (nftcFilter === "today" ? "오늘 복습할 단원이 없습니다. 1회독을 먼저 체크하세요."
+          : nftcFilter === "done" ? "아직 1회독 완료한 단원이 없습니다."
+            : nftcFilter === "todo" ? "34개 모두 1회독을 마쳤습니다."
+              : "검색 결과가 없습니다.") + '</p>';
+      return;
+    }
+    box.innerHTML = arr.map(nftcCard).join("");
+  }
+
+  /* ---------- 5.3 exam ---------- */
+  function renderExam() {
+    let h = "";
+    ["1차", "2차"].forEach(kind => {
+      const p = examPct(kind);
+      h += '<div class="sec"><div class="sec-head"><h2>' + kind + ' 과목</h2>' +
+        '<span class="sub">' + p.done + ' / ' + p.total + ' 항목 · ' + p.pct + '%</span>' +
+        '<span class="spacer" style="flex:1"></span>' +
+        '<span class="xs muted">이론 · 기출 · 백지 인출 · 산출형 계산</span></div>';
+      SUBJECTS.filter(s => s.exam === kind).forEach(sub => {
+        const sp = examProgress(sub);
+        h += '<div class="subj"><div class="subj-h">' +
+          '<span class="sj-k">' + kind + '</span><h3>' + esc(sub.name) + '</h3>' +
+          '<span class="sj-d">' + esc(sub.desc) + '</span>' +
+          '<span class="subj-p"><span class="pbar"><i style="width:' + sp.pct + '%"></i></span><span class="pv">' + sp.pct + '%</span></span>' +
+          '</div><div class="units">';
+        sub.units.forEach((u, i) => {
+          const st = S.exam[sub.id][i];
+          h += '<div class="unit"><div class="u-h"><div class="u-n">' + esc(u.t) + '</div>' +
+            (u.hint ? '<span class="u-hint">' + esc(u.hint) + '</span>' : '') +
+            '<div class="ust">';
+          STAGE4.forEach(s4 => {
+            const on = !!st[s4.k];
+            h += '<button class="sbtn' + (on ? " on" : "") + '" type="button" data-act="exam-toggle" data-sub="' + sub.id + '" data-unit="' + i + '" data-stage="' + s4.k + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+              '<span class="tick">✓</span>' + s4.label + '</button>';
+          });
+          h += '</div></div>' +
+            '<input class="umemo" type="text" maxlength="90" data-umemo="' + sub.id + '" data-unit="' + i + '" placeholder="메모 · 약점" value="' + esc(st.memo) + '" aria-label="' + esc(u.t) + ' 메모"></div>';
+        });
+        h += '</div></div>';
+      });
+      h += '</div>';
+    });
+
+    /* 인사이트 */
+    h += '<div class="sec"><div class="sec-head"><h2>기출 인사이트</h2><span class="sub">2027 별표 6 기준 재분류 추정치 · 출제기준 공고 전</span></div><div class="insight">';
+
+    h += '<div class="ibox"><h4>2차 배점 구조 (2,200점)</h4><div class="is">제16~26회 22교시 512소문항 전수</div><div class="rows">' +
+      barRow("점검실무", "73.7%", 73.7, "") +
+      barRow("관리실무", "17.2%", 17.2, "b") +
+      barRow("폐지·축소", "9.1%", 9.1, "a") +
+      '</div><div class="facts2">' +
+      '<div class="f2"><b>매 교시 40·30·30점 3문항</b><span>대문항 3개 체제 유지 — 부분점수 설계가 합격을 가른다.</span></div>' +
+      '<div class="f2"><b>관리실무 서류 3종 0점</b><span>소방계획서·재난예방 및 피해경감계획서·유지관리계획서는 11년간 0점.</span></div>' +
+      '</div></div>';
+
+    h += '<div class="ibox"><h4>1차 실측 비중 (1,250문항)</h4><div class="is">제13~26회 중 10개 회차 · 신 4과목 재분류</div><div class="rows">' +
+      barRow("소방안전관리론", "43.7%", 43.7, "") +
+      barRow("소방기계 점검실무", "23.4%", 23.4, "b") +
+      barRow("소방관계법령", "17.6%", 17.6, "g") +
+      barRow("소방전기 점검실무", "13.0%", 13.0, "b") +
+      barRow("제외(공사업법)", "2.3%", 2.3, "a") +
+      '</div><div class="facts2">' +
+      '<div class="f2"><b>1차 법령 36%는 1월 이후</b><span>소방기본법 17.3% + 다중이용업소법 18.6%는 2차와 겹치지 않는다.</span></div>' +
+      '<div class="f2"><b>2027 신설은 기출 0문항</b><span>건축물 설비기준 규칙·법령 개정이력 — 1월부터 따로.</span></div>' +
+      '</div></div>';
+
+    h += '<div class="ibox"><h4>2차 계산의 성격</h4><div class="is">계산 654점 = 2차의 29.7%</div><div class="rows">' +
+      barRow("산출형", "91.4%", 91.4, "") +
+      barRow("단순 암기형", "8.6%", 8.6, "a") +
+      '</div><div class="facts2">' +
+      '<div class="f2"><b>공식 + 단위 + 유효숫자</b><span>수원·양정·방사압력·약제량을 답안 형식으로 쓴다.</span></div>' +
+      '<div class="f2"><b>고시 별지 4 점검표</b><span>제26회 1교시에서 점검표·도시기호가 18점.</span></div>' +
+      '</div></div>';
+
+    h += '<div class="ibox"><h4>1차 미출제 8개 코드</h4><div class="is">기존 기출 0문항 — 2027 신설 영역과 함께 변수</div><div class="rows">' +
+      barRow("미출제 코드", "8개", 8, "a") +
+      '</div><div class="facts2">' +
+      '<div class="f2"><b>103B · 110 · 207 · 302 · 401 · 602 · 607 · 608</b><span>이번 1차에서 처음 나올 수 있는 코드. NFTC 대본으로 훑어 둔다.</span></div>' +
+      '<div class="f2"><b>건축법 12키워드 중 5개 0건</b><span>내화구조·마감재료·직통계단·비상용승강기·배연창은 2차에 나온 적 없음.</span></div>' +
+      '</div></div>';
+
+    h += '</div></div>';
+    $("#view-exam").innerHTML = h;
+  }
+
+  function barRow(label, valText, pct, cls) {
+    return '<div class="row"><span class="rl">' + esc(label) + '</span><span class="rb"><i class="' + cls + '" style="width:' + Math.max(2, pct) + '%"></i></span><span class="rv">' + esc(valText) + '</span></div>';
+  }
+
+  /* ---------- 5.4 kit ---------- */
+  function renderKit() {
+    let h = "";
+    h += '<div class="subnav">' +
+      '<button class="snav' + (kitTab === "tape" ? " on" : "") + '" type="button" data-act="kit-tab" data-tab="tape">🎧 암기테이프 <b>' + tapeDoneCount() + '/' + TAPES.length + '</b></button>' +
+      '<button class="snav' + (kitTab === "notes" ? " on" : "") + '" type="button" data-act="kit-tab" data-tab="notes">⚠️ 정본 주의노트 <b>' + NOTES.length + '</b></button>' +
+      '<button class="snav' + (kitTab === "backup" ? " on" : "") + '" type="button" data-act="kit-tab" data-tab="backup">💾 백업·복원</button>' +
+      '</div>';
+    h += '<div id="kitBody"></div>';
+    $("#view-kit").innerHTML = h;
+    renderKitBody();
+  }
+
+  function renderKitBody() {
+    const box = $("#kitBody");
+    if (!box) return;
+    if (kitTab === "tape") box.innerHTML = kitTape();
+    else if (kitTab === "notes") box.innerHTML = kitNotes();
+    else box.innerHTML = kitBackup();
+  }
+
+  function kitTape() {
+    const nt = nextTape();
+    const done = tapeDoneCount();
+    const pct = Math.round(done / TAPES.length * 100);
+    let h = "";
+    h += '<div class="nextbox"><span class="nk">다음 청취</span><span class="nv">' +
+      (nt ? esc(nt.ep) + ' · ' + esc(nt.name) + ' (NFTC ' + esc(nt.code) + ') — 트랙 1부터' : '41편 모두 완료') +
+      '</span><span class="ns">' + done + ' / ' + TAPES.length + ' 완료 · ' + pct + '%</span></div>';
+    h += '<div class="bar" style="margin:0 0 12px"><i style="width:' + pct + '%"></i></div>';
+    h += '<div class="toolbar"><span class="xs muted">체크하면 오늘 날짜가 기록됩니다. 메모에 마지막 트랙을 남겨 두세요.</span></div>';
+    h += '<div class="tlist">';
+    TAPES.forEach(t => {
+      const s = S.tape[t.id];
+      const isNext = nt && nt.id === t.id;
+      h += '<div class="trow' + (s.done ? " done" : "") + (isNext ? " next" : "") + '">' +
+        '<button class="tick" type="button" data-act="tape-toggle" data-tape="' + esc(t.id) + '" aria-pressed="' + (s.done ? "true" : "false") + '" aria-label="' + esc(t.name) + ' 청취 완료">✓</button>' +
+        '<span class="ep">' + esc(t.ep) + '</span>' +
+        '<span class="tcode">' + esc(t.code) + '</span>' +
+        '<span class="tname">' + esc(t.name) + (isNext ? ' <span class="badge info">다음</span>' : '') + '</span>' +
+        '<span class="tdate">' + (s.done ? md(s.done) : '–') + '</span>' +
+        '<input class="tmemo" type="text" maxlength="70" data-tmemo="' + esc(t.id) + '" placeholder="마지막 트랙 · 메모" value="' + esc(s.memo) + '" aria-label="' + esc(t.name) + ' 메모">' +
+        '</div>';
+    });
+    h += '</div>';
+    h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>을 따로 듣습니다.</div>';
+    return h;
+  }
+
+  function kitNotes() {
+    const tags = ["all"].concat(NOTES.map(n => n.tag).filter((v, i, a) => a.indexOf(v) === i));
+    let h = '<div class="toolbar"><div class="tabs">';
+    tags.forEach(tg => {
+      h += '<button class="tab' + (noteFilter === tg ? " on" : "") + '" type="button" data-act="note-filter" data-tag="' + esc(tg) + '">' +
+        (tg === "all" ? "전체" : esc(tg)) + ' <b>' + (tg === "all" ? NOTES.length : NOTES.filter(n => n.tag === tg).length) + '</b></button>';
+    });
+    h += '</div></div>';
+    const arr = NOTES.filter(n => noteFilter === "all" || n.tag === noteFilter);
+    h += '<div class="ncards">';
+    arr.forEach(n => {
+      h += '<article class="ncard">' +
+        '<div class="nc-h"><span class="badge ' + n.kind + '">' + esc(n.tag) + '</span><span class="badge no1">' + esc(n.code) + '</span></div>' +
+        '<h4>' + esc(n.title) + '</h4>' +
+        '<p>' + esc(n.body) + '</p>';
+      if (n.fix && n.fix.length === 3) {
+        h += '<div class="fix"><span>' + esc(n.fix[0]) + '</span><b>' + esc(n.fix[1]) + '</b><span class="arrow">→ ' + esc(n.fix[2]) + '</span></div>';
+      }
+      h += '<div class="nc-f">' + esc(n.foot) + '</div></article>';
+    });
+    h += '</div>';
+    h += '<div class="note">기준은 국가법령정보센터·소방청 고시의 <b>현행 정본</b>입니다. 2021년 판본이나 교재에 남은 구 조문·구 명칭은 시험장에서 그대로 쓰면 감점입니다.</div>';
+    return h;
+  }
+
+  function allKeys() {
+    const out = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (k.indexOf("nftc_") === 0 || k.indexOf("fx27") === 0)) out.push(k);
+      }
+    } catch (e) { }
+    return out;
+  }
+  function storageStats() {
+    const keys = allKeys();
+    let bytes = 0;
+    keys.forEach(k => { bytes += (lsGet(k) || "").length + k.length; });
+    const nDone = keys.filter(k => k.indexOf("nftc_") === 0).length;
+    return { keys: keys.length, bytes: bytes, nftcKeys: nDone };
+  }
+
+  function kitBackup() {
+    const st = storageStats();
+    let h = "";
+    h += '<div class="bk">';
+    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 42 · 과목 체크리스트)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
+      '<div class="btns"><button class="btn primary" type="button" data-act="export">⬇ JSON 내보내기</button></div>' +
+      '<div class="bkinfo"><div><span>저장된 키</span><span>' + st.keys + '개</span></div>' +
+      '<div><span>NFTC 1회독</span><span>' + nftcDoneItems() + '/34 · ' + nftcDoneTopics() + '/179</span></div>' +
+      '<div><span>용량</span><span>' + (st.bytes / 1024).toFixed(1) + ' KB</span></div>' +
+      '<div><span>마지막 저장</span><span>' + ($("#footSaved") ? $("#footSaved").textContent : "–") + '</span></div></div></div>';
+
+    h += '<div class="bkcard"><h3>불러오기(복원)</h3><p>내보낸 JSON 파일을 고르면 무엇이 들어 있는지 먼저 보여 줍니다. <b>적용</b>을 눌러야 실제로 덮어씁니다.</p>' +
+      '<div class="btns"><button class="btn blue" type="button" data-act="import">⬆ 파일 고르기</button>' +
+      '<input id="fileInput" type="file" accept="application/json,.json" hidden></div>' +
+      '<div id="importPreview"></div></div>';
+    h += '</div>';
+
+    h += '<div class="note"><b>자동 저장</b> · 체크·메모는 누르는 즉시 이 브라우저(localStorage)에 저장됩니다. 서버로 보내지 않습니다.<br>' +
+      '<b>같은 키 이름</b> · NFTC 진도는 앱 속 진도표와 같은 <code>nftc_102</code> 키·형식으로 저장됩니다(사이트끼리 이동은 위 JSON 사용).<br>' +
+      '<b>주의</b> · 브라우저 방문 기록·사이트 데이터를 지우면 함께 사라집니다. 시험 전에는 한 번씩 내보내 두세요.</div>';
+
+    h += '<div class="sec"><div class="sec-head"><h2>초기화</h2><span class="sub">이 브라우저의 기록만 지웁니다</span></div>' +
+      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 42개, 과목 체크리스트, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
+      '<button class="btn danger" type="button" data-act="reset">' + (resetArmed ? "정말 지우려면 한 번 더 누르세요" : "모든 기록 지우기") + '</button></div></div>';
+
+    return h;
+  }
+
+  /* ================= 6. 동작 ================= */
+
+  function saveNftc(code) { save("nftc_" + code, S.nftc[code]); }
+  function saveTape(id) { save("fx27_tape_" + id, S.tape[id]); }
+  function saveExam(subId) { save("fx27_exam_" + subId, S.exam[subId]); }
+
+  function toggleFirst(code) {
+    const s = S.nftc[code];
+    if (s.first) { s.first = null; STAGES.forEach(st => { s[st.k] = null; }); }
+    else { s.first = today(); }
+    saveNftc(code);
+  }
+  function toggleStage(code, k) {
+    const s = S.nftc[code];
+    if (!s.first) return;
+    s[k] = s[k] ? null : today();
+    saveNftc(code);
+  }
+  function toggleTape(id) {
+    const s = S.tape[id];
+    s.done = s.done ? null : today();
+    saveTape(id);
+  }
+  function toggleExam(subId, unitIdx, k) {
+    const st = S.exam[subId][unitIdx];
+    st[k] = st[k] ? null : today();
+    saveExam(subId);
+  }
+
+  function exportAll() {
+    const data = {};
+    allKeys().forEach(k => {
+      const v = readJSON(k);
+      data[k] = v === null ? lsGet(k) : v;
+    });
+    const payload = {
+      app: "fire-exam-2027",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      note: "소방시설관리사 2027 수험 관리 진도 백업",
+      data: data
+    };
+    const name = "소방시설관리사-2027-진도-" + today() + ".json";
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast("JSON 파일을 내려받았습니다 · " + name);
+    } catch (e) {
+      toast("내보내기에 실패했습니다: " + e.message);
+    }
+  }
+
+  function summarizeImport(obj) {
+    const data = (obj && obj.data && typeof obj.data === "object") ? obj.data : obj;
+    let nftc = 0, tape = 0, exam = 0, other = 0;
+    Object.keys(data || {}).forEach(k => {
+      if (k.indexOf("nftc_") === 0) nftc++;
+      else if (k.indexOf("fx27_tape_") === 0) tape++;
+      else if (k.indexOf("fx27_exam_") === 0) exam++;
+      else other++;
+    });
+    return { data: data, nftc: nftc, tape: tape, exam: exam, other: other, meta: obj && obj.exportedAt ? obj.exportedAt : null };
+  }
+
+  function showPreview(info) {
+    const box = $("#importPreview");
+    if (!box) return;
+    if (!info) { box.innerHTML = ""; return; }
+    box.innerHTML = '<div class="preview">' +
+      '<b>불러올 내용</b> · NFTC ' + info.nftc + '개 키 · 테이프 ' + info.tape + '개 키 · 과목 ' + info.exam + '개 키' +
+      (info.other ? ' · 기타 ' + info.other + '개' : '') +
+      (info.meta ? '<br>내보낸 시각: ' + esc(info.meta.replace("T", " ").slice(0, 19)) : '') +
+      '<div class="btns"><button class="btn primary" type="button" data-act="import-apply">적용</button>' +
+      '<button class="btn" type="button" data-act="import-cancel">취소</button></div></div>';
+  }
+
+  function applyImport() {
+    if (!importPayload) return;
+    const data = importPayload.data;
+    let n = 0;
+    Object.keys(data).forEach(k => {
+      if (!/^(nftc_[\w]+|fx27[\w:._-]*)$/.test(k)) return;
+      const v = data[k];
+      if (typeof v === "string") { if (lsSet(k, v)) n++; }
+      else { if (lsSet(k, JSON.stringify(v))) n++; }
+    });
+    importPayload = null;
+    loadAll();
+    renderView();
+    showPreview(null);
+    toast(n + "개 항목을 불러왔습니다.");
+  }
+
+  function resetAll() {
+    const keys = allKeys();
+    keys.forEach(k => { try { localStorage.removeItem(k); } catch (e) { } });
+    resetArmed = false;
+    loadAll();
+    seed();
+    renderView();
+    toast("모든 기록을 지우고 처음 상태로 돌렸습니다.");
+  }
+
+  function copyText(txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => toast("복사됨: " + txt), () => toast(txt));
+    } else {
+      toast(txt);
+    }
+  }
+
+  /* ================= 7. 이벤트 ================= */
+
+  document.addEventListener("click", function (e) {
+    const btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    const act = btn.getAttribute("data-act");
+
+    if (act === "view") { show(btn.getAttribute("data-view")); return; }
+    if (act === "go-review") { nftcFilter = "today"; show("nftc"); return; }
+    if (act === "go-tape") { kitTab = "tape"; show("kit"); return; }
+    if (act === "go-nftc") { nftcFilter = "all"; show("nftc"); return; }
+    if (act === "go-exam") { show("exam"); return; }
+
+    if (act === "theme") {
+      const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      lsSet("fx27_ui_theme", next);
+      renderChrome();
+      return;
+    }
+
+    if (act === "nftc-first" || act === "nftc-stage") {
+      const card = btn.closest(".nitem");
+      if (!card) return;
+      const code = card.getAttribute("data-code");
+      if (act === "nftc-first") toggleFirst(code);
+      else toggleStage(code, btn.getAttribute("data-stage"));
+      renderNftc();
+      renderChrome();
+      return;
+    }
+
+    if (act === "nftc-filter") {
+      nftcFilter = btn.getAttribute("data-filter");
+      syncNftcTabs();
+      renderNftcList();
+      return;
+    }
+
+    if (act === "copy-ep") {
+      const ep = btn.getAttribute("data-ep");
+      const nm = btn.getAttribute("data-name");
+      copyText(ep + " " + nm + " 암기테이프 이어서 들려줘");
+      return;
+    }
+
+    if (act === "exam-toggle") {
+      toggleExam(btn.getAttribute("data-sub"), +btn.getAttribute("data-unit"), btn.getAttribute("data-stage"));
+      renderExam();
+      return;
+    }
+
+    if (act === "kit-tab") {
+      kitTab = btn.getAttribute("data-tab");
+      renderKit();
+      return;
+    }
+    if (act === "note-filter") {
+      noteFilter = btn.getAttribute("data-tag");
+      $("#kitBody").innerHTML = kitNotes();
+      return;
+    }
+
+    if (act === "tape-toggle") {
+      toggleTape(btn.getAttribute("data-tape"));
+      renderKit();
+      return;
+    }
+
+    if (act === "export") { exportAll(); return; }
+    if (act === "import") { const f = $("#fileInput"); if (f) f.click(); return; }
+    if (act === "import-apply") { applyImport(); return; }
+    if (act === "import-cancel") {
+      importPayload = null; showPreview(null);
+      const f = $("#fileInput"); if (f) f.value = "";
+      return;
+    }
+    if (act === "reset") {
+      if (!resetArmed) {
+        resetArmed = true;
+        btn.textContent = "정말 지우려면 한 번 더 누르세요";
+        setTimeout(() => {
+          resetArmed = false;
+          const b = document.querySelector('[data-act="reset"]');
+          if (b) b.textContent = "모든 기록 지우기";
+        }, 5000);
+      } else {
+        resetAll();
+      }
+      return;
+    }
+  });
+
+  document.addEventListener("input", function (e) {
+    const t = e.target;
+    if (t.hasAttribute && t.hasAttribute("data-memo")) {
+      const code = t.getAttribute("data-memo");
+      if (S.nftc[code]) { S.nftc[code].memo = t.value; saveNftc(code); }
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute("data-tmemo")) {
+      const id = t.getAttribute("data-tmemo");
+      if (S.tape[id]) { S.tape[id].memo = t.value; saveTape(id); }
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute("data-umemo")) {
+      const sub = t.getAttribute("data-umemo"), i = +t.getAttribute("data-unit");
+      if (S.exam[sub] && S.exam[sub][i]) { S.exam[sub][i].memo = t.value; saveExam(sub); }
+      return;
+    }
+    if (t.id === "nftcQ") { nftcQuery = t.value; renderNftcList(); return; }
+  });
+
+  document.addEventListener("change", function (e) {
+    const t = e.target;
+    if (t.id === "nftcSort") { nftcSort = t.value; renderNftcList(); return; }
+    if (t.id === "fileInput" && t.files && t.files[0]) {
+      const file = t.files[0];
+      const reader = new FileReader();
+      reader.onload = function () {
+        try {
+          const obj = JSON.parse(String(reader.result));
+          importPayload = summarizeImport(obj);
+          if (!importPayload.nftc && !importPayload.tape && !importPayload.exam) {
+            importPayload = null;
+            showPreview(null);
+            toast("이 파일에는 진도 데이터가 없습니다.");
+            return;
+          }
+          showPreview(importPayload);
+        } catch (err) {
+          importPayload = null;
+          showPreview(null);
+          toast("JSON을 읽지 못했습니다: " + err.message);
+        }
+      };
+      reader.onerror = function () { toast("파일을 읽지 못했습니다."); };
+      reader.readAsText(file);
+      return;
+    }
+  });
+
+  // Enter 로 메모 확정(모바일 키보드 닫기)
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target && (e.target.hasAttribute("data-memo") || e.target.hasAttribute("data-tmemo") || e.target.hasAttribute("data-umemo"))) {
+      e.target.blur();
+    }
+  });
+
+  /* ================= 8. 시작 ================= */
+
+  function initTheme() {
+    let saved = lsGet("fx27_ui_theme");
+    if (saved !== "dark" && saved !== "light") {
+      saved = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+    }
+    document.documentElement.dataset.theme = saved;
+  }
+
+  function route() {
+    const h = (location.hash || "").replace("#", "");
+    show(TITLES[h] ? h : "overview");
+  }
+
+  initTheme();
+  loadAll();
+  seed();
+  loadAll();
+  renderChrome();
+  route();
+  window.addEventListener("hashchange", function () {
+    const h = (location.hash || "").replace("#", "");
+    if (TITLES[h] && h !== view) show(h);
+  });
+})();

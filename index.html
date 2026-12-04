@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>소방시설관리사 2027 수험 관리</title>
+<meta name="description" content="2027 소방시설관리사 수험 통합 관리 — NFTC 암기 진도 34개·179주제, 1·2차 과목 체크리스트, 출퇴근 암기테이프 41편, 정본 주의노트, JSON 백업">
+<meta name="theme-color" content="#f2f4f7">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 바로가기</a>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <span class="flame" aria-hidden="true">🔥</span>
+      <span class="brand-t">
+        <b>소방시설관리사 2027</b>
+        <small>수험 통합 관리</small>
+      </span>
+    </div>
+
+    <div class="dcard" id="sideCard">
+      <div class="dcard-top">
+        <span>12/31 1회독 마감</span>
+        <b id="sideDday">D-27</b>
+      </div>
+      <div class="bar"><i id="sideBar"></i></div>
+      <div class="dcard-sub" id="sideSub">NFTC 179개 중 0개</div>
+    </div>
+
+    <nav class="nav" id="nav" aria-label="주요 화면">
+      <button class="nav-i on" type="button" data-act="view" data-view="overview" aria-current="page">
+        <span class="ni" aria-hidden="true">🏠</span><span class="nt">전체 대시보드</span><b class="nb" id="navOv">0</b>
+      </button>
+      <button class="nav-i" type="button" data-act="view" data-view="nftc">
+        <span class="ni" aria-hidden="true">📚</span><span class="nt">NFTC 암기 진도</span><b class="nb" id="navNftc">0/34</b>
+      </button>
+      <button class="nav-i" type="button" data-act="view" data-view="exam">
+        <span class="ni" aria-hidden="true">🎯</span><span class="nt">시험·과목 관리</span><b class="nb" id="navExam">0%</b>
+      </button>
+      <button class="nav-i" type="button" data-act="view" data-view="kit">
+        <span class="ni" aria-hidden="true">🎧</span><span class="nt">테이프·백업</span><b class="nb" id="navKit">0/42</b>
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <button class="theme" type="button" data-act="theme" id="themeBtn" aria-label="테마 전환">
+        <span id="themeIcon" aria-hidden="true">🌙</span><span id="themeLabel">다크 모드</span>
+      </button>
+      <p class="tiny">체크는 이 브라우저에 <b>자동 저장</b>됩니다.<br>다른 PC·폰으로 옮길 때는 <b>백업 → JSON 내보내기</b>.</p>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <header class="top">
+      <div class="top-l">
+        <h1 id="pageTitle">전체 대시보드</h1>
+        <p class="lead" id="pageLead">2027년 제27회 소방시설관리사 — 오늘 할 것부터.</p>
+      </div>
+      <div class="top-r">
+        <span class="today" id="todayLabel">2026-12-04 (금)</span>
+        <span class="dchip" id="topDday">D-27</span>
+      </div>
+    </header>
+
+    <section class="view" id="view-overview" aria-labelledby="pageTitle"></section>
+    <section class="view" id="view-nftc" hidden></section>
+    <section class="view" id="view-exam" hidden></section>
+    <section class="view" id="view-kit" hidden></section>
+
+    <footer class="foot">
+      <span>2027 소방시설관리사 수험 관리 · 개인용 학습 기록장</span>
+      <span class="dot">·</span>
+      <span>기준 자료: 박호순 『2027 화재안전성능기술기준』·『점검실무』, 제13~26회 기출 분석</span>
+      <span class="dot">·</span>
+      <span>마지막 저장 <b id="footSaved">–</b></span>
+    </footer>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
