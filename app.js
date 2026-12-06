@@ -272,12 +272,25 @@
   ];
 
   const MILESTONES = [
-    { date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "별 3개 이상 1회독 마감", sub: "박호순 교재 별 3~5개 · 3·7·14일 복습 루프" },
     { date: "2026-12-18", kind: "event", key: "발표",        title: "소방설비기사(전기) 실기 합격자 발표", sub: "09시 · 큐넷" },
-    { date: "2026-12-05", kind: "wait",  key: "공고 주시",   title: "2027 시행계획 사전공고 주시", sub: "전년도(26회) 12-05 사전공고 → 01-29 시행계획" },
-    { date: null,         kind: "tbd",   key: "미정",        title: "2027 시행계획·출제기준 공고", sub: "공고 후 1·2차 시험일 확정" }
+    { date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "별 3개 이상 1회독 마감", sub: "박호순 별 3~5개 · 3·7·14일 복습" },
+    { date: "2027-03-29", kind: "wait",  key: "1차 접수",     title: "제27회 1차 원서접수", sub: "정기접수 시작 · 빈자리 4/22~4/23" },
+    { date: "2027-05-01", kind: "exam",  key: "1차 시험",     title: "제27회 1차 시험", sub: "합격발표 6/2(수)" },
+    { date: "2027-07-26", kind: "wait",  key: "2차 접수",     title: "제27회 2차 원서접수", sub: "정기접수 시작 · 빈자리 8/26~8/27" },
+    { date: "2027-09-04", kind: "exam",  key: "2차 시험",     title: "제27회 2차 시험", sub: "합격발표 12/8(수)" }
   ];
 
+  /* 제27회 시험 일정 — 큐넷 「2027년도 국가전문자격시험 시행일정 사전공고」
+     제2026-192호(2026.11.27) 기준. 최종 시행계획 공고(통상 1월 말)가 우선한다. */
+  const SCHEDULE_NOTE = "큐넷 사전공고 제2026-192호(2026.11.27) 기준 · 최종 시행계획 공고 전";
+  const EXAMS = [
+    { round: "1차", reg: ["2027-03-29", "2027-04-02"], spare: ["2027-04-22", "2027-04-23"], day: "2027-05-01", pass: "2027-06-02" },
+    { round: "2차", reg: ["2027-07-26", "2027-07-30"], spare: ["2027-08-26", "2027-08-27"], day: "2027-09-04", pass: "2027-12-08" }
+  ];
+  const EXAM_DAY_1 = EXAMS[0].day;   // 1차 시험일 2027-05-01(토)
+  const EXAM_DAY_2 = EXAMS[1].day;   // 2차 시험일 2027-09-04(토)
+
+  // 1회독 마감(페이스 계산용). 시험일 D-day와는 별개다.
   const TARGET = "2026-12-31";
   const STAGES = [
     { k: "r3", d: 3,  label: "+3일" },
@@ -325,6 +338,17 @@
     if (n === 0) return "D-DAY";
     return (-n) + "일 지남";
   }
+  function ddayChip(iso) {
+    const n = diffDays(iso, today());
+    if (n > 0) return "D-" + n;
+    if (n === 0) return "D-DAY";
+    return "D+" + (-n);
+  }
+  function dateShort(iso) {
+    const p = iso.split("-").map(Number);
+    return (+p[1]) + "/" + (+p[2]) + "(" + WD[new Date(p[0], p[1] - 1, p[2]).getDay()] + ")";
+  }
+  function dateSpan(a, b) { return dateShort(a) + "~" + dateShort(b); }
   function esc(s) {
     return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
@@ -515,17 +539,20 @@
     const t = today();
     const left = diffDays(TARGET, t);
     const dd = $("#sideDday");
-    if (dd) {
-      dd.textContent = left > 0 ? "D-" + left : (left === 0 ? "D-DAY" : "마감");
-    }
+    if (dd) dd.textContent = ddayChip(EXAM_DAY_1);
+    const dd2 = $("#sideExam2");
+    if (dd2) dd2.textContent = "2차 " + dateShort(EXAM_DAY_2) + " · " + ddayChip(EXAM_DAY_2);
     const topics = nftcDoneTopics();
     const pct = Math.round(topics / TOTAL_TOPICS * 100);
     const bar = $("#sideBar");
     if (bar) bar.style.width = pct + "%";
     const sub = $("#sideSub");
-    if (sub) sub.textContent = "NFTC 179개 중 " + topics + "개 · " + pct + "%";
+    if (sub) sub.textContent = "NFTC 179개 중 " + topics + "개 · 1회독 마감 " + ddayChip(TARGET);
 
-    $("#topDday").textContent = left > 0 ? "D-" + left : "D-DAY";
+    const top = $("#topDday");
+    if (top) top.textContent = "1차 " + ddayChip(EXAM_DAY_1);
+    const top2 = $("#topDday2");
+    if (top2) top2.textContent = "2차 " + ddayChip(EXAM_DAY_2);
     $("#navOv").textContent = reviewCodes().length;
     $("#navNftc").textContent = nftcDoneItems() + "/34";
     if ($("#navCards")) $("#navCards").textContent = dueCards().length;
@@ -588,14 +615,14 @@
     h += reviewBanner();
 
     /* 마일스톤 */
-    h += '<div class="sec"><div class="sec-head"><h2>D-Day & 마일스톤</h2><span class="sub">오늘 ' + dateLabel(t) + '</span></div><div class="grid g4">';
+    h += '<div class="sec"><div class="sec-head"><h2>D-Day & 마일스톤</h2><span class="sub">오늘 ' + dateLabel(t) + ' · 시험일은 사전공고 기준</span></div><div class="grid g3">';
     MILESTONES.forEach(m => {
       const d = m.date ? ddayText(m.date) : "미정";
       h += '<div class="ms ' + m.kind + '">' +
         '<div class="ms-top"><span class="ms-k">' + esc(m.key) + '</span></div>' +
         '<div class="ms-d">' + esc(d) + '</div>' +
         '<div class="ms-t">' + esc(m.title) + '</div>' +
-        '<div class="ms-s">' + esc(m.sub) + (m.date ? ' · ' + esc(m.date) : '') + '</div>' +
+        '<div class="ms-s">' + (m.date ? esc(dateShort(m.date)) + ' · ' : '') + esc(m.sub) + '</div>' +
         '</div>';
     });
     h += '</div></div>';
@@ -815,8 +842,29 @@
   }
 
   /* ---------- 5.3 exam ---------- */
+  function scheduleSection() {
+    let h = '<div class="sec"><div class="sec-head"><h2>제27회 시험 일정</h2>' +
+      '<span class="sub">' + esc(SCHEDULE_NOTE) + '</span></div><div class="sched">';
+    EXAMS.forEach(x => {
+      h += '<div class="sx-card"><div class="sx-h"><b>제27회 ' + esc(x.round) + ' 시험</b>' +
+        '<span class="sx-d">' + ddayChip(x.day) + '</span></div>' +
+        schRow("시험일", x.day, true) +
+        schRow("정기 원서접수", x.reg) +
+        schRow("빈자리 접수", x.spare) +
+        schRow("합격 발표", x.pass) +
+        '</div>';
+    });
+    h += '</div><p class="sched-note">시행일·시행지역은 자격별 <b>최종 시행계획</b>이 우선합니다. 최종 시행계획(통상 1월 말)이 나오면 다시 확인해 반영합니다.</p></div>';
+    return h;
+  }
+
+  function schRow(k, v, hot) {
+    const val = Array.isArray(v) ? dateSpan(v[0], v[1]) : dateShort(v);
+    return '<div class="sx-row"><span class="sx-k">' + esc(k) + '</span><span class="sx-v' + (hot ? " hot" : "") + '">' + esc(val) + '</span></div>';
+  }
+
   function renderExam() {
-    let h = "";
+    let h = scheduleSection();
     ["1차", "2차"].forEach(kind => {
       const p = examPct(kind);
       h += '<div class="sec"><div class="sec-head"><h2>' + kind + ' 과목</h2>' +

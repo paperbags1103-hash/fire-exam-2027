@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>소방시설관리사 2027 수험 관리</title>
-<meta name="description" content="2027 소방시설관리사 수험 통합 관리 — NFTC 암기 진도 34개·179주제와 단원별 세부 문제 체크, 안키식 암기카드 32장(문제→두문자→조문)과 망각곡선 복습 알림, 1·2차 과목 체크리스트, 출퇴근 암기테이프 41편, PC↔폰 Gist 동기화, JSON 백업">
+<meta name="description" content="2027 소방시설관리사 수험 통합 관리 — 1차 2027.5.1·2차 2027.9.4 D-day, NFTC 암기 진도 34개·179주제와 단원별 세부 문제 체크, 안키식 암기카드 32장(문제→두문자→조문)과 망각곡선 복습 알림, 1·2차 과목 체크리스트, 출퇴근 암기테이프 41편, PC↔폰 Gist 동기화, JSON 백업">
 <meta name="theme-color" content="#f2f4f7">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261206">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -29,9 +29,10 @@
 
     <div class="dcard" id="sideCard">
       <div class="dcard-top">
-        <span>12/31 1회독 마감</span>
-        <b id="sideDday">D-27</b>
+        <span>1차 시험 · 5/1(토)</span>
+        <b id="sideDday">D-146</b>
       </div>
+      <div class="dcard-sub" id="sideExam2">2차 9/4(토) · D-272</div>
       <div class="bar"><i id="sideBar"></i></div>
       <div class="dcard-sub" id="sideSub">NFTC 179개 중 0개</div>
     </div>
@@ -70,8 +71,9 @@
       </div>
       <div class="top-r">
         <button class="syncbadge sync-local" type="button" id="syncBadge" data-act="sync-open" title="PC ↔ 폰 동기화 설정">☁ 로컬 전용</button>
-        <span class="today" id="todayLabel">2026-12-04 (금)</span>
-        <span class="dchip" id="topDday">D-27</span>
+        <span class="today" id="todayLabel">2026-12-06 (일)</span>
+        <span class="dchip" id="topDday" title="큐넷 2027 사전공고 제2026-192호 기준 · 최종 시행계획 공고 전">1차 D-146</span>
+        <span class="dchip alt" id="topDday2" title="큐넷 2027 사전공고 제2026-192호 기준 · 최종 시행계획 공고 전">2차 D-272</span>
       </div>
     </header>
 
@@ -94,6 +96,6 @@
 <div class="modalback" id="syncModal" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="cards.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261206"></script>
 </body>
 </html>
