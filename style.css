@@ -1051,3 +1051,6 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
   .effgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media print{.timerpill{display:none!important}}
+.ms-fold > summary.ms-sum{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.ms-fold > summary.ms-sum::-webkit-details-marker{display:none}
+.ms-fold[open] > summary.ms-sum{margin-bottom:4px}

@@ -983,7 +983,11 @@
     const s = S.nftc[code];
     return s.first ? addDays(s.first, days) : null;
   }
+  function cardsByCode(code) { return CARDS.filter(c => c.code === code && c.kind !== "num"); }
+  function dueCardsByCode(code) { return cardsByCode(code).filter(cardDue); }
   function needsReview(code) {
+    const linked = cardsByCode(code);
+    if (linked.length) return linked.some(cardDue);
     const s = S.nftc[code];
     if (!s.first) return false;
     const t = today();
@@ -1148,14 +1152,12 @@
 
     let h = "";
 
-    /* 오늘 복습 배너 — 진도표 +3/+7/+14일 + 암기카드 오늘 분량 */
+    /* 오늘 복습 배너 + 공부시간 초시계 (첫 화면 최상단 압축) */
     h += reviewBanner();
-
-    /* 공부시간 초시계 */
     h += studyCardHtml();
 
-    /* 마일스톤 */
-    h += '<div class="sec"><div class="sec-head"><h2>D-Day & 마일스톤</h2><span class="sub">오늘 ' + dateLabel(t) + ' · 시험일은 사전공고 기준</span></div><div class="grid g3">';
+    /* 마일스톤 (접기/펼치기로 첫 화면 스크롤 축소) */
+    h += '<details class="sec ms-fold"><summary class="sec-head ms-sum"><h2>D-Day & 마일스톤</h2><span class="sub">1차 ' + esc(ddayText(MILESTONES[0].date)) + ' · 2차 ' + esc(ddayText(MILESTONES[1].date)) + ' · 펼치기 ▾</span></summary><div class="grid g3" style="margin-top:10px">';
     MILESTONES.forEach(m => {
       const d = m.date ? ddayText(m.date) : "미정";
       h += '<div class="ms ' + m.kind + '">' +
@@ -1165,7 +1167,7 @@
         '<div class="ms-s">' + (m.date ? esc(dateShort(m.date)) + ' · ' : '') + esc(m.sub) + '</div>' +
         '</div>';
     });
-    h += '</div></div>';
+    h += '</div></details>';
 
     /* 종합 진도 */
     h += '<div class="sec"><div class="sec-head"><h2>종합 진도</h2><span class="sub">체크한 만큼 즉시 반영됩니다</span></div><div class="ov-grid">';
@@ -2001,9 +2003,12 @@
       (late ? '<span class="dotdue" title="오늘 복습 기한"></span>' : '') +
       '<span class="cnt">' + it.n + '주제</span></div>';
 
+    const linked = cardsByCode(it.code);
+    const linkedDue = linked.filter(cardDue).length;
     h += '<div class="nb2">';
     if (it.tags.indexOf("top7") >= 0) h += '<span class="badge top7">2차 TOP7</span>';
     if (it.tags.indexOf("no1") >= 0) h += '<span class="badge no1">1차 기출 0</span>';
+    if (linked.length) h += '<button class="epchip" type="button" data-act="go-cards-code" data-code="' + esc(it.code) + '" title="이 단원 암기카드로 바로 이동">🃏 카드 연동 · 복습 ' + linkedDue + '/' + linked.length + '</button>';
     if (subCardsOf(it.code).length) h += '<span class="badge sub">세부 ' + subDone(it.code) + '/' + subCardsOf(it.code).length + '</span>';
     else if (clauseListOf(it.code).length) h += '<span class="badge sub">조문 ' + clauseListOf(it.code).length + '</span>';
     if (ep) h += '<button class="epchip" type="button" data-act="copy-ep" data-ep="' + esc(ep) + '" data-name="' + esc(it.name) + '" title="이 설비 암기테이프 요청 문장 복사">🎧 ' + esc(ep) + '</button>';
@@ -2394,6 +2399,7 @@
     const f = filter || cardFilter;
     return CARDS.filter(c => {
       if (f === "all" || f === "today") return true;
+      if (f === "num") return c.kind === "num";
       if (f === "leech") return isLeech(S.cards[c.id]);
       return c.code === f;
     });
@@ -2438,7 +2444,7 @@
     const hot = (due.length + rv.length) > 0;
     const unitTxt = rv.length
       ? "진도 복습 " + rv.length + "개 단원 — " + rv.slice(0, 3).map(x => x.code).join(" · ") + (rv.length > 3 ? " 외" : "")
-      : "진도 복습 예정 없음 (+3/+7/+14일)";
+      : "밀린 단원 복습 없음 (카드 SM-2 연동)";
     const subDue = subDueCount();
     return '<button class="revbanner' + (hot ? " hot" : "") + '" type="button" data-act="go-cards-today">' +
       '<span class="rb-l"><span class="rb-k">오늘 복습</span><span class="rb-v">' + due.length + '<small>장</small></span></span>' +
@@ -2488,6 +2494,7 @@
       tabBtn("102", "NFTC 102") +
       tabBtn("103", "NFTC 103") +
       tabBtn("203", "NFTC 203") +
+      tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
       '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + (cardFilter === "today" ? ' style="display:none"' : '') + '>' +
@@ -2559,6 +2566,7 @@
 
     const head = '<div class="scard-top">' +
       '<span class="badge ' + (c.code === "102" ? "c102" : c.code === "203" ? "c203" : "c103") + '">NFTC ' + esc(c.code) + '</span>' +
+      (c.kind === "num" ? '<span class="cdue" style="background:rgba(37,99,235,.12);color:#1d4ed8">🔢 숫자</span>' : '') +
       '<span class="sunit">' + esc(c.unit) + '</span>' +
       '<span class="strack">트랙 ' + c.track + '</span>' +
       stepDots +
@@ -2678,6 +2686,10 @@
     }
     S.cards[c.id] = st;
     save("fx27_cards", S.cards);
+    if (c.kind !== "num" && S.nftc[c.code] && !S.nftc[c.code].first) {
+      S.nftc[c.code].first = today();
+      save("fx27_nftc", S.nftc);
+    }
     logCardGrade(g);   // 시간대별 암기 효율용 — 시각과 점수만
 
     const deck = cardDeck();
@@ -3395,6 +3407,12 @@
     if (act === "go-cards-today") {
       cardFilter = "today"; cardPos = 0; cardStep = 0;
       if (view !== "cards") show("cards"); else { paintStage(); }
+      return;
+    }
+    if (act === "go-cards-code") {
+      cardFilter = btn.getAttribute("data-code") || "all";
+      cardPos = 0; cardStep = 0;
+      show("cards");
       return;
     }
 
