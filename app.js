@@ -1032,6 +1032,7 @@
   let view = "overview";
   let kitTab = "tape";
   let cardFilter = "today";
+  let showFutureCards = false;   // true면 미래 복습일 카드도 덱에 포함
   let cardPos = 0;
   let subOpen = {};
   let clauseOpen = {};   // 세부 주제별 조문 펼침 상태 (기억만, 저장 안 함)
@@ -2358,12 +2359,19 @@
   function cardsSeen() { return CARDS.filter(c => { const s = S.cards[c.id]; return s && s.reps > 0; }).length; }
   function cardsTodayCount() { return CARDS.filter(c => { const s = S.cards[c.id]; return s && s.last === today(); }).length; }
 
-  function cardDeck() {
-    let arr = CARDS.filter(c => {
-      if (cardFilter === "all") return true;
-      if (cardFilter === "today") return cardDue(c);
-      return c.code === cardFilter;
+  function cardDeckBase(filter) {
+    const f = filter || cardFilter;
+    return CARDS.filter(c => {
+      if (f === "all" || f === "today") return true;
+      return c.code === f;
     });
+  }
+
+  function cardDeck() {
+    let arr = cardDeckBase(cardFilter);
+    if (cardFilter === "today" || !showFutureCards) {
+      arr = arr.filter(cardDue);
+    }
     if (cardFilter === "today") {
       arr = arr.slice().sort((a, b) => {
         const ka = S.cards[a.id] && S.cards[a.id].nextReview ? S.cards[a.id].nextReview : today();
@@ -2372,6 +2380,11 @@
       });
     }
     return arr;
+  }
+
+  function hiddenFutureCount(filter) {
+    const base = cardDeckBase(filter);
+    return base.filter(c => !cardDue(c)).length;
   }
 
   /* ---------- 대시보드 배너 ---------- */
@@ -2396,21 +2409,45 @@
   }
 
   /* ---------- 암기카드 화면 ---------- */
+  function cardTabCount(f) {
+    const base = cardDeckBase(f);
+    if (f === "today" || !showFutureCards) return base.filter(cardDue).length;
+    return base.length;
+  }
+
+  function syncCardTabs() {
+    $$("#cardTabs .tab").forEach(b => {
+      const f = b.getAttribute("data-filter");
+      b.classList.toggle("on", f === cardFilter);
+      const cnt = b.querySelector("b");
+      if (cnt) cnt.textContent = cardTabCount(f);
+    });
+    const futBtn = $("#futureCardsBtn");
+    if (futBtn) {
+      const hid = hiddenFutureCount(cardFilter);
+      futBtn.classList.toggle("on", showFutureCards);
+      futBtn.setAttribute("aria-pressed", showFutureCards ? "true" : "false");
+      futBtn.style.display = cardFilter === "today" ? "none" : "";
+      futBtn.innerHTML = showFutureCards
+        ? '대기 카드 숨기기 (' + hid + '장)'
+        : '대기 카드 포함 보기 (' + hid + '장)';
+    }
+  }
+
   function renderCards() {
-    const dueN = dueCards().length;
-    const n102 = CARDS.filter(c => c.code === "102").length;
-    const n103 = CARDS.filter(c => c.code === "103").length;
-    const n203 = CARDS.filter(c => c.code === "203").length;
-    const tabBtn = (f, label, n) => '<button class="tab' + (cardFilter === f ? " on" : "") + '" type="button" data-act="card-filter" data-filter="' + f + '">' + label + ' <b>' + n + '</b></button>';
+    const tabBtn = (f, label) => '<button class="tab' + (cardFilter === f ? " on" : "") + '" type="button" data-act="card-filter" data-filter="' + f + '">' + label + ' <b>' + cardTabCount(f) + '</b></button>';
+    const hid = hiddenFutureCount(cardFilter);
 
     let h = "";
     h += '<div class="toolbar"><div class="tabs" id="cardTabs">' +
-      tabBtn("today", "오늘 복습", dueN) +
-      tabBtn("all", "전체", CARDS.length) +
-      tabBtn("102", "NFTC 102", n102) +
-      tabBtn("103", "NFTC 103", n103) +
-      tabBtn("203", "NFTC 203", n203) +
+      tabBtn("today", "오늘 복습") +
+      tabBtn("all", "전체") +
+      tabBtn("102", "NFTC 102") +
+      tabBtn("103", "NFTC 103") +
+      tabBtn("203", "NFTC 203") +
       '</div><span class="spacer" style="flex:1"></span>' +
+      '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + (cardFilter === "today" ? ' style="display:none"' : '') + '>' +
+      (showFutureCards ? '대기 카드 숨기기 (' + hid + '장)' : '대기 카드 포함 보기 (' + hid + '장)') + '</button>' +
       '<span class="xs muted kbonly">Space 단계 넘기기 · 1~4 난이도 · ←→ 카드 이동</span></div>';
 
     h += '<div class="deckbar"><div class="db-l"><b id="deckCount">–</b><span id="deckSub">–</span></div>' +
@@ -2447,10 +2484,15 @@
     paintDeckMeta(deck);
 
     if (!deck.length) {
+      const hid = hiddenFutureCount(cardFilter);
       box.innerHTML = '<div class="cempty">' +
-        '<b>' + (cardFilter === "today" ? "오늘 복습할 카드가 없습니다." : "이 덱에 카드가 없습니다.") + '</b>' +
-        '<span>' + (cardFilter === "today" ? "오늘 몫을 끝냈거나 다음 복습일이 아직 오지 않았습니다." : "필터를 바꿔 보세요.") + '</span>' +
-        '<div class="btns" style="justify-content:center"><button class="btn" type="button" data-act="card-filter" data-filter="all">전체 ' + CARDS.length + '장 보기</button></div></div>';
+        '<b>' + (hid > 0 ? "이 덱의 오늘 복습을 모두 마쳤습니다!" : "이 덱에 카드가 없습니다.") + '</b>' +
+        '<span>' + (hid > 0 ? hid + "장이 다음 복습일까지 대기 중입니다. 설정된 날짜가 오면 자동으로 다시 나옵니다." : "필터를 바꿔 보세요.") + '</span>' +
+        '<div class="btns" style="justify-content:center;gap:8px;flex-wrap:wrap">' +
+        (hid > 0 && cardFilter !== "today" ? '<button class="btn" type="button" data-act="toggle-future-cards">대기 카드 ' + hid + '장 포함 보기</button>' : '') +
+        (hid > 0 ? '<button class="btn" type="button" data-act="reset-deck-due">이 덱 오늘 복습으로 초기화</button>' : '') +
+        (cardFilter !== "all" ? '<button class="btn" type="button" data-act="card-filter" data-filter="all">전체 덱으로 이동</button>' : '') +
+        '</div></div>';
       paintDeckList(deck);
       return;
     }
@@ -2511,6 +2553,7 @@
       '<button class="btn" type="button" data-act="card-prev">← 이전</button>' +
       '<button class="btn" type="button" data-act="card-flip">' + revealLabel + '</button>' +
       '<button class="btn" type="button" data-act="card-next">다음 카드 →</button>' +
+      (!cardDue(c) ? '<button class="btn" type="button" data-act="reset-card-due" data-id="' + esc(c.id) + '">오늘 다시 보기(초기화)</button>' : '') +
       '</div>';
 
     box.innerHTML = h;
@@ -2561,6 +2604,8 @@
   function gradeCard(c, g) {
     const gr = GRADES[g];
     if (!c || !gr) return;
+    const prevDeck = cardDeck();
+    const oldIdx = prevDeck.findIndex(x => x.id === c.id);
     const st = S.cards[c.id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null };
     st.interval = gr.days;
     st.reps = (Number(st.reps) || 0) + 1;
@@ -2572,10 +2617,16 @@
     logCardGrade(g);   // 시간대별 암기 효율용 — 시각과 점수만
 
     const deck = cardDeck();
-    const i = deck.findIndex(x => x.id === c.id);
-    cardPos = i < 0 ? Math.min(cardPos, Math.max(0, deck.length - 1)) : (i + 1) % deck.length;
+    if (!deck.length) {
+      cardPos = 0;
+    } else {
+      const stillIdx = deck.findIndex(x => x.id === c.id);
+      if (stillIdx >= 0) cardPos = (stillIdx + 1) % deck.length;
+      else cardPos = Math.min(Math.max(0, oldIdx), deck.length - 1);
+    }
     cardStep = 0;
-    toast(gr.label + " · " + gr.days + "일 뒤(" + md(st.nextReview) + ")로 넘겼습니다");
+    toast(gr.label + " · " + gr.days + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다");
+    syncCardTabs();
     paintStage();
     renderChrome();
   }
@@ -3282,8 +3333,46 @@
       cardFilter = btn.getAttribute("data-filter");
       cardPos = 0; cardStep = 0;
       if (view !== "cards") { show("cards"); return; }
-      $$("#cardTabs .tab").forEach(b => b.classList.toggle("on", b.getAttribute("data-filter") === cardFilter));
+      syncCardTabs();
       paintStage();
+      return;
+    }
+    if (act === "toggle-future-cards") {
+      showFutureCards = !showFutureCards;
+      cardPos = 0; cardStep = 0;
+      syncCardTabs();
+      paintStage();
+      return;
+    }
+    if (act === "reset-card-due") {
+      const id = btn.getAttribute("data-id");
+      if (id && S.cards[id]) {
+        S.cards[id].nextReview = today();
+        save("fx27_cards", S.cards);
+        toast("이 카드를 오늘 복습으로 되돌렸습니다");
+        syncCardTabs();
+        paintStage();
+        renderChrome();
+      }
+      return;
+    }
+    if (act === "reset-deck-due") {
+      const base = cardDeckBase(cardFilter);
+      let cnt = 0;
+      base.forEach(c => {
+        if (S.cards[c.id] && !cardDue(c)) {
+          S.cards[c.id].nextReview = today();
+          cnt++;
+        }
+      });
+      if (cnt) {
+        save("fx27_cards", S.cards);
+        toast(cnt + "장을 오늘 복습으로 초기화했습니다");
+      }
+      cardPos = 0; cardStep = 0;
+      syncCardTabs();
+      paintStage();
+      renderChrome();
       return;
     }
     if (act === "card-flip") { advanceCard(); return; }
