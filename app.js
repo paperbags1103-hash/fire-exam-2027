@@ -425,6 +425,8 @@
       });
       S.exam[sub.id] = arr;
     });
+    study = loadStudy();
+    timer = loadTimer();
   }
 
   // 첫 실행에만: 102 1회독(12/4) · 테이프 ep01~ep05 + 노트 완료 상태를 심는다.
@@ -442,6 +444,319 @@
       save("fx27_tape_" + id, S.tape[id]);
     });
     save("fx27_meta", { seeded: true, v: 1, seededAt: today() });
+  }
+
+  /* ================= 2.5 공부시간 (초시계 · 일별 체크) =================
+     일별 기록은 fx27_study 로 저장해 Gist·JSON에 함께 실린다.
+     실행 중인 초시계(fx27_timer)는 그 기계에서만 도는 값이라 동기화하지 않는다. */
+
+  const STUDY_KEY = "fx27_study";
+  const TIMER_KEY = "fx27_timer";
+  const STUDY_DAY_MIN = 60000;          // 이만큼 하면 '공부한 날'로 셉니다 (1분)
+  const STUDY_DAY_CAP = 86400000;       // 하루 기록 상한 (24시간)
+  const STUDY_BIG_SAVE = 6 * 3600000;   // 6시간 넘게 켜 둔 채 저장하면 한 번 더 확인
+
+  let study = blankStudy();
+  let timer = { running: false, startedAt: 0, accumulatedMs: 0 };
+  let timerResetArmed = false;
+  let timerBigArmed = false;
+
+  function blankStudy() { return { v: 1, days: {}, goalMin: 120 }; }
+
+  function loadStudy() {
+    const o = readJSON(STUDY_KEY);
+    const s = blankStudy();
+    if (!o || typeof o !== "object") return s;
+    if (o.days && typeof o.days === "object") {
+      Object.keys(o.days).forEach(k => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+        const v = Math.round(Number(o.days[k]));
+        if (isFinite(v) && v > 0) s.days[k] = Math.min(STUDY_DAY_CAP, v);
+      });
+    }
+    const g = Math.round(Number(o.goalMin));
+    if (isFinite(g) && g >= 0 && g <= 1440) s.goalMin = g;
+    return s;
+  }
+  function saveStudyState() { save(STUDY_KEY, study); }
+
+  function loadTimer() {
+    const o = readJSON(TIMER_KEY);
+    const t = { running: false, startedAt: 0, accumulatedMs: 0 };
+    if (!o || typeof o !== "object") return t;
+    t.accumulatedMs = Math.max(0, Math.round(Number(o.accumulatedMs)) || 0);
+    t.startedAt = Math.max(0, Math.round(Number(o.startedAt)) || 0);
+    // 기기 시계가 앞뒤로 바뀌어 시작점이 미래면 측정 중으로 보지 않는다.
+    t.running = !!o.running && t.startedAt > 0 && t.startedAt <= Date.now() + 60000;
+    if (!t.running) t.startedAt = 0;
+    return t;
+  }
+  function saveTimerState() { lsSet(TIMER_KEY, JSON.stringify(timer)); }
+
+  function timerElapsed() {
+    if (!timer.running) return Math.max(0, timer.accumulatedMs);
+    return Math.max(0, timer.accumulatedMs + (Date.now() - timer.startedAt));
+  }
+
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function fmtHMS(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return pad2(Math.floor(s / 3600)) + ":" + pad2(Math.floor((s % 3600) / 60)) + ":" + pad2(s % 60);
+  }
+  function fmtDur(ms) {
+    if (!ms || ms <= 0) return "0분";
+    const m = Math.round(ms / 60000);
+    if (m === 0) return "1분 미만";
+    if (m < 60) return m + "분";
+    const h = Math.floor(m / 60), r = m % 60;
+    return h + "시간" + (r ? " " + r + "분" : "");
+  }
+  function fmtHM(ms) {
+    if (!ms) return "–";
+    const m = Math.round(ms / 60000);
+    return Math.floor(m / 60) + ":" + pad2(m % 60);
+  }
+  function fmtMinShort(ms) {
+    const m = Math.round((ms || 0) / 60000);
+    if (m <= 0) return "0분";
+    if (m < 600) return m + "분";
+    return Math.floor(m / 60) + "시간+";
+  }
+
+  function studyMs(iso) { return (study.days && study.days[iso]) || 0; }
+  function setStudyMs(iso, ms) {
+    const v = Math.max(0, Math.min(STUDY_DAY_CAP, Math.round(Number(ms) || 0)));
+    if (v > 0) study.days[iso] = v;
+    else delete study.days[iso];
+  }
+  function studyRangeTotal(fromIso, toIso) {
+    let total = 0, d = fromIso;
+    for (let i = 0; i < 400 && d <= toIso; i++) { total += studyMs(d); d = addDays(d, 1); }
+    return total;
+  }
+  function weekStartIso(iso) {
+    const p = iso.split("-").map(Number);
+    const d = new Date(p[0], p[1] - 1, p[2]);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));   // 월요일
+    return isoOf(d);
+  }
+  function studyStreak() {
+    const hit = iso => studyMs(iso) >= STUDY_DAY_MIN;
+    let d = today();
+    if (!hit(d)) d = addDays(d, -1);   // 오늘 아직 안 했으면 어제까지의 연속
+    let n = 0;
+    while (hit(d) && n < 3660) { n++; d = addDays(d, -1); }
+    return n;
+  }
+  function studyStats() {
+    const t = today();
+    let total = 0, studied = 0;
+    Object.keys(study.days).forEach(k => {
+      total += study.days[k];
+      if (study.days[k] >= STUDY_DAY_MIN) studied++;
+    });
+    const from30 = addDays(t, -29);
+    let sum30 = 0, n30 = 0;
+    for (let i = 0; i < 30; i++) {
+      const v = studyMs(addDays(from30, i));
+      if (v > 0) { sum30 += v; n30++; }
+    }
+    return {
+      todaySaved: studyMs(t),
+      todayLive: studyMs(t) + timerElapsed(),
+      total: total,
+      week: studyRangeTotal(weekStartIso(t), t),
+      month: studyRangeTotal(t.slice(0, 8) + "01", t),
+      studied: studied,
+      streak: studyStreak(),
+      avg30: n30 ? Math.round(sum30 / n30) : 0,
+      days30: n30
+    };
+  }
+
+  function toggleTimer() {
+    timerBigArmed = false;
+    if (timer.running) {
+      const ms = timerElapsed();
+      timer.accumulatedMs = ms;
+      timer.startedAt = 0;
+      timer.running = false;
+      saveTimerState();
+      toast("일시정지 · " + fmtDur(ms) + " — 기록 저장을 누르면 오늘에 더해집니다");
+    } else {
+      timer.startedAt = Date.now();
+      timer.running = true;
+      saveTimerState();
+      toast(timer.accumulatedMs > 0 ? "이어서 잽니다 (" + fmtHMS(timer.accumulatedMs) + "부터)" : "공부시간 측정을 시작했습니다");
+    }
+    paintTimer();
+  }
+
+  function resetTimer() {
+    if (timer.running) { toast("먼저 일시정지하세요."); return; }
+    if (timerElapsed() <= 0) { toast("초기화할 시간이 없습니다."); return; }
+    if (!timerResetArmed) {
+      timerResetArmed = true;
+      paintTimer();
+      toast("잰 시간 " + fmtDur(timerElapsed()) + "을 버리려면 한 번 더 누르세요");
+      setTimeout(function () { timerResetArmed = false; paintTimer(); }, 4000);
+      return;
+    }
+    timerResetArmed = false;
+    timer = { running: false, startedAt: 0, accumulatedMs: 0 };
+    saveTimerState();
+    paintTimer();
+    toast("초시계를 초기화했습니다 · 오늘 기록은 그대로입니다");
+  }
+
+  function saveTimerToDay() {
+    const ms = timerElapsed();
+    if (ms < 1000) { toast("먼저 타이머를 시작하세요."); return; }
+    if (ms > STUDY_BIG_SAVE && !timerBigArmed) {
+      timerBigArmed = true;
+      paintTimer();
+      toast(fmtDur(ms) + "을 오늘에 저장할까요? 한 번 더 누르면 저장합니다");
+      setTimeout(function () { timerBigArmed = false; paintTimer(); }, 6000);
+      return;
+    }
+    timerBigArmed = false;
+    const before = studyMs(today());
+    setStudyMs(today(), before + ms);
+    const added = studyMs(today()) - before;
+    timer = { running: false, startedAt: 0, accumulatedMs: 0 };
+    saveTimerState();
+    saveStudyState();
+    refreshStudyUI();
+    toast("오늘 공부 +" + fmtDur(added) + " · 오늘 합계 " + fmtDur(studyMs(today())));
+  }
+
+  function refreshStudyUI() {
+    renderChrome();
+    if (view === "study") renderStudy();
+    else if (view === "overview") renderOverview();
+    paintTimer();
+  }
+
+  /* ---------- 직접 입력 · 목표 ---------- */
+  function studyFormIso() {
+    const el = $("#stDate");
+    let v = el && el.value ? el.value : today();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > today()) v = today();
+    return v;
+  }
+  function studyFormMinutes() {
+    const el = $("#stMin");
+    const n = el ? Number(el.value) : NaN;
+    if (!isFinite(n) || n < 0) return null;
+    return Math.min(1440, Math.round(n));
+  }
+  function updateStudyCur() {
+    const el = $("#stCur");
+    if (!el) return;
+    const iso = studyFormIso();
+    el.textContent = iso + " · " + (studyMs(iso) ? fmtDur(studyMs(iso)) : "기록 없음");
+  }
+  function applyStudyForm(mode) {
+    const iso = studyFormIso();
+    const min = studyFormMinutes();
+    if (min === null) { toast("분을 숫자로 입력하세요."); return; }
+    if (mode === "add" && min <= 0) { toast("추가할 분을 입력하세요."); return; }
+    if (mode === "add") setStudyMs(iso, studyMs(iso) + min * 60000);
+    else setStudyMs(iso, mode === "set" ? min * 60000 : 0);
+    saveStudyState();
+    renderStudy();
+    const d = $("#stDate"); if (d) d.value = iso;
+    updateStudyCur();
+    renderChrome();
+    paintTimer();
+    toast(mode === "clear"
+      ? iso + " 기록을 지웠습니다"
+      : iso + " · " + fmtDur(studyMs(iso)) + (mode === "add" ? " (" + min + "분 더함)" : "으로 맞췄습니다"));
+  }
+  function saveStudyGoal() {
+    const el = $("#stGoal");
+    const n = el ? Number(el.value) : NaN;
+    if (!isFinite(n) || n < 0) { toast("목표를 분 단위 숫자로 입력하세요."); return; }
+    study.goalMin = Math.min(1440, Math.round(n));
+    saveStudyState();
+    renderStudy();
+    renderChrome();
+    paintTimer();
+    toast(study.goalMin ? "하루 목표를 " + fmtDur(study.goalMin * 60000) + "로 저장했습니다" : "하루 목표를 끄고 기록만 셉니다");
+  }
+  function focusStudyEdit(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return;
+    const d = $("#stDate"), m = $("#stMin");
+    if (d) d.value = iso;
+    if (m) m.value = Math.max(0, Math.round(studyMs(iso) / 60000));
+    updateStudyCur();
+    const form = $("#studyForm");
+    if (form && form.scrollIntoView) form.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (m) setTimeout(function () { try { m.focus(); m.select(); } catch (e) { } }, 200);
+    toast(iso + " 기록을 고칩니다 (" + (studyMs(iso) ? fmtDur(studyMs(iso)) : "기록 없음") + ")");
+  }
+
+  /* ---------- 화면 다시 그리기 ---------- */
+  function paintTimer() {
+    const el = timerElapsed();
+    const running = timer.running;
+    const live = studyMs(today()) + el;
+    const goal = (study.goalMin || 0) * 60000;
+
+    $$("[data-timer='hms']").forEach(n => { const v = fmtHMS(el); if (n.textContent !== v) n.textContent = v; });
+    $$("[data-timer='today']").forEach(n => { const v = fmtDur(live); if (n.textContent !== v) n.textContent = v; });
+    $$("[data-timer='savedToday']").forEach(n => { const v = fmtDur(studyMs(today())); if (n.textContent !== v) n.textContent = v; });
+    $$("[data-timer='stateText']").forEach(n => {
+      const v = running ? "측정 중" : el > 0 ? "일시정지" : "대기 중";
+      if (n.textContent !== v) n.textContent = v;
+    });
+    $$("[data-timer='stateDot']").forEach(n => {
+      n.classList.toggle("on", running);
+      n.classList.toggle("paused", !running && el > 0);
+    });
+    $$("[data-tb='toggle']").forEach(b => {
+      const label = running ? "⏸ 일시정지" : el > 0 ? "▶ 계속" : "▶ 시작";
+      if (b.textContent !== label) b.textContent = label;
+      b.classList.toggle("primary", !running);
+    });
+    $$("[data-tb='save']").forEach(b => {
+      b.hidden = el <= 0;
+      const label = timerBigArmed ? "정말 저장 (한 번 더)" : "기록 저장";
+      if (b.textContent !== label) b.textContent = label;
+    });
+    $$("[data-tb='reset']").forEach(b => {
+      b.hidden = running || el <= 0;
+      const label = timerResetArmed ? "정말 버리기" : "초기화";
+      if (b.textContent !== label) b.textContent = label;
+      b.disabled = running;
+    });
+    $$("[data-study='goalbar']").forEach(n => {
+      n.style.width = (goal > 0 ? Math.min(100, Math.round(live / goal * 100)) : 0) + "%";
+    });
+    $$("[data-study='goaltxt']").forEach(n => {
+      const v = goal > 0
+        ? fmtDur(live) + " / " + fmtDur(goal) + " · " + Math.round(live / goal * 100) + "%"
+        : "하루 목표를 정하면 달성률이 보입니다";
+      if (n.textContent !== v) n.textContent = v;
+    });
+    const nb = $("#navStudy");
+    if (nb) { const v = fmtMinShort(live); if (nb.textContent !== v) nb.textContent = v; }
+    paintTimerPill();
+  }
+
+  function paintTimerPill() {
+    const pill = $("#timerPill");
+    if (!pill) return;
+    const el = timerElapsed();
+    const show = (timer.running || el > 0) && view !== "overview" && view !== "study";
+    pill.hidden = !show;
+    if (!show) return;
+    const b = $("#tpElapsed");
+    if (b) { const v = fmtHMS(el); if (b.textContent !== v) b.textContent = v; }
+    const tg = $("#tpToggle");
+    if (tg) { const l = timer.running ? "⏸" : "▶"; if (tg.textContent !== l) tg.textContent = l; }
+    const main = $("#tpMain");
+    if (main) main.classList.toggle("paused", !timer.running);
   }
 
   /* ================= 3. 계산 ================= */
@@ -496,6 +811,7 @@
   /* ================= 4. 화면 상태 ================= */
   const TITLES = {
     overview: ["전체 대시보드", "2027년 제27회 소방시설관리사 — 오늘 할 것부터."],
+    study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 14일·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
     cards: ["암기카드", "32장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
@@ -559,6 +875,7 @@
     const e = examPct("1차");
     $("#navExam").textContent = e.pct + "%";
     $("#navKit").textContent = tapeDoneCount() + "/" + TAPES.length;
+    if ($("#navStudy")) $("#navStudy").textContent = fmtMinShort(studyMs(today()) + timerElapsed());
     $("#themeIcon").textContent = document.documentElement.dataset.theme === "dark" ? "☀️" : "🌙";
     $("#themeLabel").textContent = document.documentElement.dataset.theme === "dark" ? "라이트 모드" : "다크 모드";
     paintSaved();
@@ -589,10 +906,12 @@
   function renderView() {
     renderChrome();
     if (view === "overview") renderOverview();
+    else if (view === "study") renderStudy();
     else if (view === "nftc") renderNftc();
     else if (view === "cards") renderCards();
     else if (view === "exam") renderExam();
     else if (view === "kit") renderKit();
+    paintTimer();
   }
 
   /* ---------- 5.1 overview ---------- */
@@ -613,6 +932,9 @@
 
     /* 오늘 복습 배너 — 진도표 +3/+7/+14일 + 암기카드 오늘 분량 */
     h += reviewBanner();
+
+    /* 공부시간 초시계 */
+    h += studyCardHtml();
 
     /* 마일스톤 */
     h += '<div class="sec"><div class="sec-head"><h2>D-Day & 마일스톤</h2><span class="sub">오늘 ' + dateLabel(t) + ' · 시험일은 사전공고 기준</span></div><div class="grid g3">';
@@ -685,6 +1007,195 @@
     h += '</div></div>';
 
     $("#view-overview").innerHTML = h;
+  }
+
+  /* ---------- 공부시간 카드 · 화면 ---------- */
+  function timerButtonsHtml() {
+    return '<div class="sh-btns">' +
+      '<button class="btn primary" type="button" data-act="timer-toggle" data-tb="toggle">▶ 시작</button>' +
+      '<button class="btn blue" type="button" data-act="timer-save" data-tb="save" hidden>기록 저장</button>' +
+      '<button class="btn danger" type="button" data-act="timer-reset" data-tb="reset" hidden>초기화</button>' +
+      '</div>';
+  }
+
+  function studyCardHtml() {
+    const st = studyStats();
+    return '<div class="sec"><div class="sec-head"><h2>공부시간</h2>' +
+      '<span class="sub">초시계로 재고, 하루 단위로 쌓입니다</span><span class="spacer"></span>' +
+      '<button class="linklike" type="button" data-act="go-study">공부 기록 →</button></div>' +
+      '<div class="studycard">' +
+        '<div class="sc-main">' +
+          '<div class="sc-k">오늘 공부 · 초시계</div>' +
+          '<div class="sc-time" data-timer="hms">00:00:00</div>' +
+          '<div class="sc-state"><span class="tdot" data-timer="stateDot"></span>' +
+            '<span data-timer="stateText">대기 중</span><span class="sc-dot">·</span>' +
+            '<span>저장됨 <b data-timer="savedToday">0분</b></span></div>' +
+          timerButtonsHtml() +
+        '</div>' +
+        '<div class="sc-side">' +
+          '<div class="sc-today"><span>오늘 누적</span><b data-timer="today">0분</b></div>' +
+          '<div class="sc-goal"><div class="sc-gbar"><i data-study="goalbar" style="width:0%"></i></div>' +
+            '<span data-study="goaltxt">–</span></div>' +
+          '<div class="sc-mini">' +
+            '<div><span>연속</span><b>' + st.streak + '일</b></div>' +
+            '<div><span>이번 주</span><b>' + fmtDur(st.week) + '</b></div>' +
+            '<div><span>전체</span><b>' + fmtDur(st.total) + '</b></div>' +
+          '</div>' +
+        '</div>' +
+      '</div></div>';
+  }
+
+  function sstat(cls, k, v, s) {
+    return '<div class="sstat' + (cls ? " " + cls : "") + '"><span>' + esc(k) + '</span><b>' + v + '</b><em>' + esc(s) + '</em></div>';
+  }
+
+  function renderStudy() {
+    const t = today();
+    const st = studyStats();
+    const goal = study.goalMin || 0;
+    let h = "";
+
+    h += '<div class="studyhero">' +
+      '<div class="sh-l">' +
+        '<div class="sc-k">오늘 공부 · 초시계</div>' +
+        '<div class="sh-time" data-timer="hms">00:00:00</div>' +
+        '<div class="sh-state"><span class="tdot" data-timer="stateDot"></span>' +
+          '<span data-timer="stateText">대기 중</span><span class="sc-dot">·</span>' +
+          '<span>오늘 저장분 <b data-timer="savedToday">0분</b></span></div>' +
+        timerButtonsHtml() +
+        '<div class="sh-hint">탭을 옮기거나 새로고침해도 계속 흐릅니다. 자리를 비울 땐 <b>일시정지</b>, 끝나면 <b>기록 저장</b>.</div>' +
+      '</div>' +
+      '<div class="sh-r">' +
+        '<div class="sh-today"><span>오늘 누적</span><b data-timer="today">0분</b></div>' +
+        '<div class="sc-goal"><div class="sc-gbar"><i data-study="goalbar" style="width:0%"></i></div>' +
+          '<span data-study="goaltxt">–</span></div>' +
+        '<div class="sh-todaymeta">' + (goal ? "하루 목표 " + fmtDur(goal * 60000) : "하루 목표 없음") +
+          ' · 최근 30일 평균 <b>' + (st.days30 ? fmtDur(st.avg30) : "–") + '</b></div>' +
+      '</div>' +
+    '</div>';
+
+    h += '<div class="sgrid">' +
+      sstat("hot", "연속 공부일", st.streak + "<small>일</small>", "하루 1분 이상 공부한 날") +
+      sstat("", "이번 주", fmtDur(st.week), "월요일부터 오늘까지") +
+      sstat("", "이번 달", fmtDur(st.month), t.slice(0, 7) + " 1일부터") +
+      sstat("", "전체 누적", fmtDur(st.total), "공부한 날 " + st.studied + "일") +
+    '</div>';
+
+    h += '<div class="sec"><div class="sec-head"><h2>이번 주</h2><span class="sub">월~일 · 시간:분</span></div>' + studyWeekBars() + '</div>';
+
+    h += '<div class="sec"><div class="sec-head"><h2>최근 14일</h2>' +
+      '<span class="sub">공부한 날은 체크, 빈 날은 직접 넣을 수 있습니다</span></div>' + studyDayList() + '</div>';
+
+    h += '<div class="sec"><div class="sec-head"><h2>지난 8주</h2><span class="sub">칸을 누르면 그 날짜를 고칩니다</span></div>' + studyHeatmap() + '</div>';
+
+    h += '<div class="sec"><div class="sec-head"><h2>직접 입력 · 목표</h2><span class="sub">타이머를 못 켠 날 보정용</span></div>' + studyFormHtml() + '</div>';
+
+    $("#view-study").innerHTML = h;
+    updateStudyCur();
+  }
+
+  function studyWeekBars() {
+    const t = today();
+    const ws = weekStartIso(t);
+    const goal = (study.goalMin || 0) * 60000;
+    const vals = [];
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(ws, i);
+      vals.push({ d: d, ms: studyMs(d), future: d > t, today: d === t });
+    }
+    let max = Math.max(goal, 30 * 60000);
+    vals.forEach(v => { if (v.ms > max) max = v.ms; });
+    let h = '<div class="wbars">';
+    vals.forEach(v => {
+      const pct = v.ms > 0 ? Math.max(5, Math.round(v.ms / max * 100)) : 0;
+      const dt = v.d.split("-").map(Number);
+      const wd = WD[new Date(dt[0], dt[1] - 1, dt[2]).getDay()];
+      h += '<div class="wb' + (v.today ? " today" : "") + (v.future ? " future" : "") + (v.ms >= STUDY_DAY_MIN ? " on" : "") + '" title="' + v.d + ' · ' + (v.ms ? fmtDur(v.ms) : "기록 없음") + '">' +
+        '<div class="wb-t"><i style="height:' + pct + '%"></i></div>' +
+        '<div class="wb-v">' + fmtHM(v.ms) + '</div>' +
+        '<div class="wb-d">' + wd + '</div>' +
+        '</div>';
+    });
+    h += '</div>';
+    return h;
+  }
+
+  function studyDayList() {
+    const t = today();
+    const goal = (study.goalMin || 0) * 60000;
+    let h = '<div class="dlist">';
+    for (let i = 0; i < 14; i++) {
+      const d = addDays(t, -i);
+      const ms = studyMs(d);
+      const pct = goal > 0 ? Math.min(100, Math.round(ms / goal * 100)) : (ms > 0 ? 100 : 0);
+      const dt = d.split("-").map(Number);
+      const wd = WD[new Date(dt[0], dt[1] - 1, dt[2]).getDay()];
+      const ok = ms >= STUDY_DAY_MIN;
+      h += '<div class="drow' + (i === 0 ? " today" : "") + (ok ? " ok" : "") + '">' +
+        '<span class="dd">' + (i === 0 ? "오늘" : md(d)) + ' <em>' + wd + '</em></span>' +
+        '<span class="dbar"><i style="width:' + pct + '%"></i></span>' +
+        '<b class="dv">' + (ok ? "✓ " : "") + (ms ? fmtDur(ms) : "–") + '</b>' +
+        '<button class="dedit" type="button" data-act="study-edit" data-date="' + d + '">수정</button>' +
+        '</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function studyHeatmap() {
+    const t = today();
+    const weeks = 8;
+    const first = addDays(weekStartIso(t), -(weeks - 1) * 7);
+    const goal = (study.goalMin || 0) * 60000;
+    const base = goal > 0 ? goal : 180 * 60000;
+    let cells = "", studied = 0, sum = 0;
+    for (let i = 0; i < weeks * 7; i++) {
+      const d = addDays(first, i);
+      const ms = studyMs(d);
+      const future = d > t;
+      if (ms >= STUDY_DAY_MIN) studied++;
+      if (!future) sum += ms;
+      let lv = 0;
+      if (ms > 0) {
+        const r = ms / base;
+        lv = r >= 1 ? 4 : r >= 0.5 ? 3 : r >= 0.25 ? 2 : 1;
+      }
+      const dt = d.split("-").map(Number);
+      const wd = WD[new Date(dt[0], dt[1] - 1, dt[2]).getDay()];
+      cells += future
+        ? '<span class="hm future"></span>'
+        : '<button class="hm lv' + lv + (d === t ? " today" : "") + '" type="button" data-act="study-edit" data-date="' + d + '" title="' + d + ' (' + wd + ') · ' + (ms ? fmtDur(ms) : "기록 없음") + '"></button>';
+    }
+    return '<div class="hmcard"><div class="hmwrap">' +
+      '<div class="hmlab"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>' +
+      '<div class="hmgrid">' + cells + '</div></div>' +
+      '<div class="hmside"><b>' + studied + '일</b><span>지난 ' + weeks + '주 중 공부한 날</span>' +
+        '<div class="hmextra"><span>8주 합계</span><b>' + fmtDur(sum) + '</b></div>' +
+        '<div class="hmextra"><span>공부한 날 평균</span><b>' + (studied ? fmtDur(Math.round(sum / studied)) : "–") + '</b></div>' +
+        '<div class="hmlegend"><span>적음</span><i class="lv0"></i><i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i><span>많음</span></div>' +
+      '</div></div>';
+  }
+
+  function studyFormHtml() {
+    const t = today();
+    return '<div class="studyform" id="studyForm">' +
+      '<div class="sf-row">' +
+        '<label class="sf-f"><span>날짜</span><input type="date" id="stDate" value="' + t + '" max="' + t + '"></label>' +
+        '<label class="sf-f"><span>분</span><input type="number" id="stMin" min="0" max="1440" step="5" value="30" inputmode="numeric"></label>' +
+        '<div class="sf-btns">' +
+          '<button class="btn primary" type="button" data-act="study-add">+ 추가</button>' +
+          '<button class="btn" type="button" data-act="study-set">덮어쓰기</button>' +
+          '<button class="btn danger" type="button" data-act="study-clear">지우기</button>' +
+        '</div>' +
+      '</div>' +
+      '<p class="sf-note">선택한 날짜의 지금 기록: <b id="stCur">' + t + ' · 기록 없음</b></p>' +
+      '<div class="sf-row goal">' +
+        '<label class="sf-f"><span>하루 목표</span><input type="number" id="stGoal" min="0" max="1440" step="10" value="' + (study.goalMin || 0) + '"></label>' +
+        '<button class="btn" type="button" data-act="study-goal">목표 저장</button>' +
+        '<span class="sf-note">0분으로 두면 목표 없이 기록만 셉니다.</span>' +
+      '</div>' +
+      '<p class="sf-note">초시계로 잰 시간은 <b>기록 저장을 누른 날</b>에 더해집니다.</p>' +
+    '</div>';
   }
 
   /* ---------- 5.2 NFTC ---------- */
@@ -1039,11 +1550,12 @@
     const st = storageStats();
     let h = "";
     h += '<div class="bk">';
-    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 42 · 과목 체크리스트 · 암기카드 32장 복습 기록)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
+    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 42 · 과목 체크리스트 · 암기카드 32장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
       '<div class="btns"><button class="btn primary" type="button" data-act="export">⬇ JSON 내보내기</button></div>' +
       '<div class="bkinfo"><div><span>저장된 키</span><span>' + st.keys + '개</span></div>' +
       '<div><span>NFTC 1회독</span><span>' + nftcDoneItems() + '/34 · ' + nftcDoneTopics() + '/179</span></div>' +
       '<div><span>암기카드</span><span>' + cardsSeen() + '/32 훑음 · 오늘 ' + cardsTodayCount() + '장</span></div>' +
+      '<div><span>공부시간</span><span>오늘 ' + fmtDur(studyMs(today())) + ' · 전체 ' + fmtDur(studyStats().total) + '</span></div>' +
       '<div><span>용량</span><span>' + (st.bytes / 1024).toFixed(1) + ' KB</span></div>' +
       '<div><span>마지막 저장</span><span>' + ($("#footSaved") ? $("#footSaved").textContent : "–") + '</span></div></div></div>';
 
@@ -1063,7 +1575,7 @@
       '<b>주의</b> · 브라우저 방문 기록·사이트 데이터를 지우면 함께 사라집니다. 시험 전에는 한 번씩 내보내 두세요.</div>';
 
     h += '<div class="sec"><div class="sec-head"><h2>초기화</h2><span class="sub">이 브라우저의 기록만 지웁니다</span></div>' +
-      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 42개, 과목 체크리스트, 암기카드 복습 기록, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
+      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 42개, 과목 체크리스트, 암기카드 복습 기록, 공부시간 기록, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
       '<button class="btn danger" type="button" data-act="reset">' + (resetArmed ? "정말 지우려면 한 번 더 누르세요" : "모든 기록 지우기") + '</button></div></div>';
 
     return h;
@@ -1531,7 +2043,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_sub"];
+  const SYNC_EXACT = ["fx27_cards", "fx27_sub", "fx27_study"];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -1860,6 +2372,7 @@
   function exportAll() {
     const data = {};
     allKeys().forEach(k => {
+      if (k === TIMER_KEY) return;   // 실행 중 초시계는 기기 로컬 값이라 백업에서 뺍니다
       const v = readJSON(k);
       data[k] = v === null ? lsGet(k) : v;
     });
@@ -1886,14 +2399,15 @@
 
   function summarizeImport(obj) {
     const data = (obj && obj.data && typeof obj.data === "object") ? obj.data : obj;
-    let nftc = 0, tape = 0, exam = 0, other = 0;
+    let nftc = 0, tape = 0, exam = 0, study = 0, other = 0;
     Object.keys(data || {}).forEach(k => {
       if (k.indexOf("nftc_") === 0) nftc++;
       else if (k.indexOf("fx27_tape_") === 0) tape++;
       else if (k.indexOf("fx27_exam_") === 0) exam++;
+      else if (k === STUDY_KEY) study++;
       else other++;
     });
-    return { data: data, nftc: nftc, tape: tape, exam: exam, other: other, meta: obj && obj.exportedAt ? obj.exportedAt : null };
+    return { data: data, nftc: nftc, tape: tape, exam: exam, study: study, other: other, meta: obj && obj.exportedAt ? obj.exportedAt : null };
   }
 
   function showPreview(info) {
@@ -1902,6 +2416,7 @@
     if (!info) { box.innerHTML = ""; return; }
     box.innerHTML = '<div class="preview">' +
       '<b>불러올 내용</b> · NFTC ' + info.nftc + '개 키 · 테이프 ' + info.tape + '개 키 · 과목 ' + info.exam + '개 키' +
+      (info.study ? ' · 공부시간 기록' : '') +
       (info.other ? ' · 기타 ' + info.other + '개' : '') +
       (info.meta ? '<br>내보낸 시각: ' + esc(info.meta.replace("T", " ").slice(0, 19)) : '') +
       '<div class="btns"><button class="btn primary" type="button" data-act="import-apply">적용</button>' +
@@ -1913,7 +2428,7 @@
     const data = importPayload.data;
     let n = 0;
     Object.keys(data).forEach(k => {
-      if (k === "fx27_sync") return;
+      if (k === "fx27_sync" || k === TIMER_KEY) return;
       if (!/^(nftc_[\w]+|fx27[\w:._-]*)$/.test(k)) return;
       const v = data[k];
       if (typeof v === "string") { if (lsSet(k, v)) n++; }
@@ -1952,6 +2467,15 @@
     const act = btn.getAttribute("data-act");
 
     if (act === "view") { show(btn.getAttribute("data-view")); return; }
+    if (act === "go-study") { show("study"); return; }
+    if (act === "timer-toggle") { toggleTimer(); return; }
+    if (act === "timer-save") { saveTimerToDay(); return; }
+    if (act === "timer-reset") { resetTimer(); return; }
+    if (act === "study-add") { applyStudyForm("add"); return; }
+    if (act === "study-set") { applyStudyForm("set"); return; }
+    if (act === "study-clear") { applyStudyForm("clear"); return; }
+    if (act === "study-goal") { saveStudyGoal(); return; }
+    if (act === "study-edit") { focusStudyEdit(btn.getAttribute("data-date")); return; }
     if (act === "go-review") { nftcFilter = "today"; show("nftc"); return; }
     if (act === "go-tape") { kitTab = "tape"; show("kit"); return; }
     if (act === "go-nftc") { nftcFilter = "all"; show("nftc"); return; }
@@ -2110,6 +2634,7 @@
   document.addEventListener("change", function (e) {
     const t = e.target;
     if (t.id === "nftcSort") { nftcSort = t.value; renderNftcList(); return; }
+    if (t.id === "stDate") { updateStudyCur(); return; }
     if (t.id === "fileInput" && t.files && t.files[0]) {
       const file = t.files[0];
       const reader = new FileReader();
@@ -2117,7 +2642,7 @@
         try {
           const obj = JSON.parse(String(reader.result));
           importPayload = summarizeImport(obj);
-          if (!importPayload.nftc && !importPayload.tape && !importPayload.exam) {
+          if (!importPayload.nftc && !importPayload.tape && !importPayload.exam && !importPayload.study) {
             importPayload = null;
             showPreview(null);
             toast("이 파일에는 진도 데이터가 없습니다.");
@@ -2182,6 +2707,13 @@
   setInterval(notifyTick, 60000);
   paintSyncBadge();
   if (sync.token) syncNow();
+  paintTimer();
+  setInterval(paintTimer, 1000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) paintTimer(); });
+  window.addEventListener("storage", function (e) {
+    if (e.key === TIMER_KEY) { timer = loadTimer(); paintTimer(); }
+    else if (e.key === STUDY_KEY) { study = loadStudy(); refreshStudyUI(); }
+  });
   const mback = $("#syncModal");
   if (mback) mback.addEventListener("click", function (e) { if (e.target === mback) closeSyncModal(); });
   window.addEventListener("hashchange", function () {
