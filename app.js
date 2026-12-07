@@ -3713,9 +3713,18 @@
   function autoClozeTemplate(html) {
     let count = 0;
     const seen = {};
+    let inTd = false;
     const parts = String(html || "").split(/(<[^>]+>)/g);
     return parts.map(p => {
-      if (!p || p[0] === "<") return p;
+      if (!p) return p;
+      if (p[0] === "<") {
+        if (/^<td[\s>]/i.test(p)) inTd = true;
+        else if (/^<\/td>/i.test(p)) inTd = false;
+        return p;
+      }
+      if (inTd) {
+        return p.replace(/(\d[\d,]*(?:\.\d+)?)/g, "{{$1}}");
+      }
       let out = p.replace(CLOZE_NUM, function (m) {
         if (count >= 6) return m;
         count++;
