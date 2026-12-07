@@ -1040,6 +1040,7 @@
   let kitTab = "tape";
   let cardFilter = "today";
   let showFutureCards = false;   // true면 미래 복습일 카드도 덱에 포함
+  let clozeMode = false;         // true면 일반 암기카드도 빈칸 퀴즈 모드로 출제
   let relearnQueue = [];         // 당일 '다시' 누른 카드 id 순서(뒤로 미루기용)
   let cardPos = 0;
   let subOpen = {};
@@ -2481,6 +2482,12 @@
         ? '대기 카드 숨기기 (' + hid + '장)'
         : '대기 카드 포함 보기 (' + hid + '장)';
     }
+    const clozeBtn = $("#clozeModeBtn");
+    if (clozeBtn) {
+      clozeBtn.classList.toggle("on", clozeMode);
+      clozeBtn.setAttribute("aria-pressed", clozeMode ? "true" : "false");
+      clozeBtn.textContent = clozeMode ? "✏️ 빈칸 퀴즈 ON" : "✏️ 빈칸 퀴즈";
+    }
   }
 
   function renderCards() {
@@ -2497,6 +2504,8 @@
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
+      '<button class="btn' + (clozeMode ? " on" : "") + '" id="clozeModeBtn" type="button" data-act="toggle-cloze-mode" aria-pressed="' + (clozeMode ? "true" : "false") + '">' +
+      (clozeMode ? '✏️ 빈칸 퀴즈 ON' : '✏️ 빈칸 퀴즈') + '</button>' +
       '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + (cardFilter === "today" ? ' style="display:none"' : '') + '>' +
       (showFutureCards ? '대기 카드 숨기기 (' + hid + '장)' : '대기 카드 포함 보기 (' + hid + '장)') + '</button>' +
       '<span class="xs muted kbonly">Space 단계 넘기기 · 1~4 난이도 · ←→ 카드 이동</span></div>';
@@ -2574,15 +2583,19 @@
       '<span class="spos">' + (cardPos + 1) + ' / ' + deck.length + '</span></div>';
 
     let h = "";
-    if (c.kind === "num" && c.clozeBody) {
+    const isCloze = (c.kind === "num" && c.clozeBody) || (clozeMode && c.body);
+    if (isCloze) {
+      const tpl = c.clozeBody || autoClozeTemplate(c.body);
+      const isNum = c.kind === "num";
       let idx = 0;
-      const bodyHtml = c.clozeBody.replace(/\{\{([^}]+)\}\}/g, function (_, ans) {
-        const len = Math.max(3, Math.min(8, ans.length + 1));
+      const bodyHtml = tpl.replace(/\{\{([^}]+)\}\}/g, function (_, ans) {
+        const len = Math.max(3, Math.min(12, ans.length * (/[가-힣]/.test(ans) ? 2 : 1) + 1));
         const i = idx++;
-        return '<span class="cloze-wrap"><input class="cloze-in" type="text" inputmode="decimal" autocomplete="off" data-ans="' + esc(ans) + '" data-ci="' + i + '" style="width:' + len + 'ch" aria-label="빈칸 ' + (i + 1) + '"><span class="cloze-ans" hidden>' + esc(ans) + '</span></span>';
+        return '<span class="cloze-wrap"><input class="cloze-in" type="text" inputmode="' + (isNum ? "decimal" : "text") + '" autocomplete="off" data-ans="' + esc(ans) + '" data-ci="' + i + '" style="width:' + len + 'ch" aria-label="빈칸 ' + (i + 1) + '"><span class="cloze-ans" hidden>' + esc(ans) + '</span></span>';
       });
       h += '<article class="scard back cloze-card">' + head +
         '<div class="sq small">' + esc(c.q) + '</div>' +
+        (c.hint ? '<details class="mnem" style="margin-bottom:8px"><summary style="cursor:pointer">💡 두문자 힌트 보기</summary><b style="margin-left:8px">' + esc(c.hint) + '</b></details>' : '') +
         '<div class="cbody cloze-body">' + bodyHtml + '</div>' +
         '<div class="cloze-bar">' +
           '<button class="btn on" type="button" data-act="cloze-check">채점하기</button>' +
@@ -3463,6 +3476,12 @@
       paintStage();
       return;
     }
+    if (act === "toggle-cloze-mode") {
+      clozeMode = !clozeMode;
+      syncCardTabs();
+      paintStage();
+      return;
+    }
     if (act === "toggle-future-cards") {
       showFutureCards = !showFutureCards;
       cardPos = 0; cardStep = 0;
@@ -3687,6 +3706,30 @@
       return;
     }
   });
+
+  const CLOZE_KW = /(자가발전설비|축전지설비|전기저장장치|방화구획|비상조명등|전용배선|인입개폐기|주차단기|가압수조방식|고가수조|물올림장치|충압펌프|내연기관|개폐표시형|일제개방밸브|유수검지장치|조기반응형|시각경보장치|우선경보방식|축적기능|자동배수밸브|가지배관|교차배관|수평주행배관|연기감지기|불꽃감지기|종합방재반|성능시험배관|체크밸브|기동스위치|송수구|방수구|감시제어반|내화배선|내열배선|내화전선|드렌처설비|측벽형|하향식|감압밸브|릴리프밸브|순환배관|수위계|배수밸브|배관|펌프|방수구역|청소구|행거|비상전원|상용전원|수신기|발신기|중계기|경계구역|음향장치|축적형|비축적형|난연성능|내화성능)/g;
+  const CLOZE_NUM = /(\d[\d,]*(?:\.\d+)?)(?=\s*(?:퍼센트|%|미터|밀리미터|센티미터|제곱미터|세제곱미터|리터|데시벨|메가파스칼|분|시간|층|도|℃|개|회|종|배|m|mm|cm|㎡|㎥|MPa|dB|L\/min))/g;
+
+  function autoClozeTemplate(html) {
+    let count = 0;
+    const seen = {};
+    const parts = String(html || "").split(/(<[^>]+>)/g);
+    return parts.map(p => {
+      if (!p || p[0] === "<") return p;
+      let out = p.replace(CLOZE_NUM, function (m) {
+        if (count >= 6) return m;
+        count++;
+        return "{{" + m + "}}";
+      });
+      out = out.replace(CLOZE_KW, function (m) {
+        if (count >= 6 || seen[m] || out.indexOf("{{" + m) >= 0) return m;
+        seen[m] = true;
+        count++;
+        return "{{" + m + "}}";
+      });
+      return out;
+    }).join("");
+  }
 
   function normCloze(v) {
     return String(v || "").trim().replace(/,/g, "").replace(/\s+/g, "").toLowerCase();
