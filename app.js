@@ -457,11 +457,67 @@
   const STUDY_BIG_SAVE = 6 * 3600000;   // 6시간 넘게 켜 둔 채 저장하면 한 번 더 확인
 
   let study = blankStudy();
-  let timer = { running: false, startedAt: 0, accumulatedMs: 0 };
+  let timer = blankTimer();
   let timerResetArmed = false;
   let timerBigArmed = false;
+  let tlIso = today();          // 하루 타임라인이 보여 주는 날짜
+  let tlDelArmed = 0;           // 세션 삭제 두 번 누르기용 (세션 시작 시각)
+  const CARD_LOG_CAP = 500;     // 카드 평가 로그 상한 (시각·점수만)
 
-  function blankStudy() { return { v: 1, days: {}, goalMin: 120 }; }
+  function blankStudy() { return { v: 1, days: {}, goalMin: 120, sessions: {}, cardLogs: [] }; }
+  function blankTimer() {
+    return { running: false, startedAt: 0, accumulatedMs: 0, sessionStartAt: 0, pausedAt: 0, pauses: [] };
+  }
+
+  // 일시정지 구간 [시작, 끝] — 앞뒤가 뒤집히거나 0인 구간은 버립니다.
+  function cleanPauses(arr) {
+    const out = [];
+    if (!Array.isArray(arr)) return out;
+    arr.forEach(q => {
+      if (!Array.isArray(q) || q.length < 2) return;
+      const a = Math.round(Number(q[0])), b = Math.round(Number(q[1]));
+      if (!isFinite(a) || !isFinite(b) || a <= 0 || b <= a) return;
+      out.push([a, b]);
+    });
+    out.sort((x, y) => x[0] - y[0]);
+    return out.slice(-200);
+  }
+
+  // 세션 배열 검증 · 정렬 — 없거나 깨져 있어도 조용히 건너뜁니다.
+  function cleanSessions(src) {
+    const out = {};
+    if (!src || typeof src !== "object") return out;
+    Object.keys(src).forEach(k => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(src[k])) return;
+      const list = [];
+      src[k].forEach(o => {
+        if (!o || typeof o !== "object") return;
+        const s = Math.round(Number(o.s)), e = Math.round(Number(o.e));
+        if (!isFinite(s) || !isFinite(e) || e <= s || s <= 0) return;
+        let ms = Math.round(Number(o.ms));
+        if (!isFinite(ms) || ms < 0) ms = 0;
+        const p = cleanPauses(o.p).filter(q => q[0] < e).map(q => [q[0], Math.min(q[1], e)]);
+        list.push({ s: s, e: e, ms: Math.min(ms, e - s), p: p });
+      });
+      list.sort((a, b) => a.s - b.s);
+      if (list.length) out[k] = list.slice(-200);
+    });
+    return out;
+  }
+
+  function cleanCardLogs(src) {
+    const out = [];
+    if (!Array.isArray(src)) return out;
+    src.forEach(o => {
+      if (!o || typeof o !== "object") return;
+      const t = Math.round(Number(o.t)), g = Math.round(Number(o.g));
+      if (!isFinite(t) || t <= 0 || t > Date.now() + 60000) return;
+      if (!(g >= 0 && g <= 3)) return;
+      out.push({ t: t, g: g });
+    });
+    out.sort((a, b) => a.t - b.t);
+    return out.slice(-CARD_LOG_CAP);
+  }
 
   function loadStudy() {
     const o = readJSON(STUDY_KEY);
@@ -476,19 +532,36 @@
     }
     const g = Math.round(Number(o.goalMin));
     if (isFinite(g) && g >= 0 && g <= 1440) s.goalMin = g;
+    s.sessions = cleanSessions(o.sessions);
+    s.cardLogs = cleanCardLogs(o.cardLogs);
     return s;
   }
   function saveStudyState() { save(STUDY_KEY, study); }
 
+  // 암기카드 평가 시각·점수만 남깁니다 (카드 원문·개인정보 없음).
+  function logCardGrade(g) {
+    if (!Array.isArray(study.cardLogs)) study.cardLogs = [];
+    const v = Math.max(0, Math.min(3, Math.round(Number(g) || 0)));
+    study.cardLogs.push({ t: Date.now(), g: v });
+    if (study.cardLogs.length > CARD_LOG_CAP) study.cardLogs = study.cardLogs.slice(-CARD_LOG_CAP);
+    saveStudyState();
+  }
+
   function loadTimer() {
     const o = readJSON(TIMER_KEY);
-    const t = { running: false, startedAt: 0, accumulatedMs: 0 };
+    const t = blankTimer();
     if (!o || typeof o !== "object") return t;
     t.accumulatedMs = Math.max(0, Math.round(Number(o.accumulatedMs)) || 0);
     t.startedAt = Math.max(0, Math.round(Number(o.startedAt)) || 0);
+    t.sessionStartAt = Math.max(0, Math.round(Number(o.sessionStartAt)) || 0);
+    t.pausedAt = Math.max(0, Math.round(Number(o.pausedAt)) || 0);
+    t.pauses = cleanPauses(o.pauses);
     // 기기 시계가 앞뒤로 바뀌어 시작점이 미래면 측정 중으로 보지 않는다.
+    if (t.sessionStartAt > Date.now() + 60000) t.sessionStartAt = 0;
+    if (t.pausedAt > Date.now() + 60000) t.pausedAt = 0;
     t.running = !!o.running && t.startedAt > 0 && t.startedAt <= Date.now() + 60000;
     if (!t.running) t.startedAt = 0;
+    if (t.running) t.pausedAt = 0;
     return t;
   }
   function saveTimerState() { lsSet(TIMER_KEY, JSON.stringify(timer)); }
@@ -578,18 +651,28 @@
     timerBigArmed = false;
     if (timer.running) {
       const ms = timerElapsed();
+      const now = Date.now();
       timer.accumulatedMs = ms;
       timer.startedAt = 0;
+      timer.pausedAt = now;          // 휴식 시작 시각
       timer.running = false;
       saveTimerState();
       toast("일시정지 · " + fmtDur(ms) + " — 기록 저장을 누르면 오늘에 더해집니다");
     } else {
-      timer.startedAt = Date.now();
+      const now = Date.now();
+      // 예전 형식(세션 시작점 없음)으로 저장된 타이머도 이어서 잴 수 있게 합니다.
+      if (!timer.sessionStartAt) timer.sessionStartAt = now - timer.accumulatedMs;
+      if (timer.pausedAt > 0 && now > timer.pausedAt) {
+        timer.pauses = cleanPauses(timer.pauses.concat([[timer.pausedAt, now]]));
+      }
+      timer.pausedAt = 0;
+      timer.startedAt = now;
       timer.running = true;
       saveTimerState();
       toast(timer.accumulatedMs > 0 ? "이어서 잽니다 (" + fmtHMS(timer.accumulatedMs) + "부터)" : "공부시간 측정을 시작했습니다");
     }
     paintTimer();
+    if (view === "study") paintTimeline();   // 진행 중 막대 · 휴식 상태 다시 그리기
   }
 
   function resetTimer() {
@@ -603,10 +686,26 @@
       return;
     }
     timerResetArmed = false;
-    timer = { running: false, startedAt: 0, accumulatedMs: 0 };
+    timer = blankTimer();
     saveTimerState();
     paintTimer();
+    if (view === "study") paintTimeline();
     toast("초시계를 초기화했습니다 · 오늘 기록은 그대로입니다");
+  }
+
+  // 세션 하나를 그 날 타임라인 기록에 추가합니다.
+  function recordSession(iso, ses) {
+    if (!study.sessions || typeof study.sessions !== "object") study.sessions = {};
+    const end = Math.round(ses.e);
+    const start = Math.round(ses.s);
+    if (!isFinite(start) || !isFinite(end) || end <= start) return;
+    const pauses = cleanPauses(ses.p)
+      .filter(q => q[0] < end)
+      .map(q => [q[0], Math.min(q[1], end)]);
+    const arr = Array.isArray(study.sessions[iso]) ? study.sessions[iso].slice() : [];
+    arr.push({ s: start, e: end, ms: Math.max(0, Math.min(Math.round(Number(ses.ms) || 0), end - start)), p: pauses });
+    arr.sort((a, b) => a.s - b.s);
+    study.sessions[iso] = arr.slice(-200);
   }
 
   function saveTimerToDay() {
@@ -620,14 +719,20 @@
       return;
     }
     timerBigArmed = false;
-    const before = studyMs(today());
-    setStudyMs(today(), before + ms);
-    const added = studyMs(today()) - before;
-    timer = { running: false, startedAt: 0, accumulatedMs: 0 };
+    const now = Date.now();
+    const iso = today();
+    const before = studyMs(iso);
+    setStudyMs(iso, before + ms);
+    const added = studyMs(iso) - before;
+    // 일시정지 상태로 저장하면 마지막 일시정지 시점에서 세션이 끝난 것으로 봅니다.
+    const endAt = timer.running ? now : (timer.pausedAt || now);
+    const startAt = timer.sessionStartAt || (endAt - added);
+    recordSession(iso, { s: startAt, e: endAt, ms: added, p: timer.pauses });
+    timer = blankTimer();
     saveTimerState();
     saveStudyState();
     refreshStudyUI();
-    toast("오늘 공부 +" + fmtDur(added) + " · 오늘 합계 " + fmtDur(studyMs(today())));
+    toast("오늘 공부 +" + fmtDur(added) + " · 오늘 합계 " + fmtDur(studyMs(iso)));
   }
 
   function refreshStudyUI() {
@@ -686,6 +791,9 @@
   }
   function focusStudyEdit(iso) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return;
+    tlIso = iso <= today() ? iso : today();
+    tlDelArmed = 0;
+    paintTimeline();
     const d = $("#stDate"), m = $("#stMin");
     if (d) d.value = iso;
     if (m) m.value = Math.max(0, Math.round(studyMs(iso) / 60000));
@@ -741,6 +849,7 @@
     });
     const nb = $("#navStudy");
     if (nb) { const v = fmtMinShort(live); if (nb.textContent !== v) nb.textContent = v; }
+    if (view === "study") paintTimelineLive();
     paintTimerPill();
   }
 
@@ -1081,12 +1190,15 @@
       sstat("", "전체 누적", fmtDur(st.total), "공부한 날 " + st.studied + "일") +
     '</div>';
 
+    h += timelineSectionHtml();
+    h += patternSectionHtml();
+
     h += '<div class="sec"><div class="sec-head"><h2>이번 주</h2><span class="sub">월~일 · 시간:분</span></div>' + studyWeekBars() + '</div>';
 
     h += '<div class="sec"><div class="sec-head"><h2>최근 14일</h2>' +
       '<span class="sub">공부한 날은 체크, 빈 날은 직접 넣을 수 있습니다</span></div>' + studyDayList() + '</div>';
 
-    h += '<div class="sec"><div class="sec-head"><h2>지난 8주</h2><span class="sub">칸을 누르면 그 날짜를 고칩니다</span></div>' + studyHeatmap() + '</div>';
+    h += '<div class="sec"><div class="sec-head"><h2>지난 8주</h2><span class="sub">칸을 누르면 그 날 타임라인 · 기록 수정은 위 14일의 수정</span></div>' + studyHeatmap() + '</div>';
 
     h += '<div class="sec"><div class="sec-head"><h2>직접 입력 · 목표</h2><span class="sub">타이머를 못 켠 날 보정용</span></div>' + studyFormHtml() + '</div>';
 
@@ -1123,7 +1235,13 @@
   function studyDayList() {
     const t = today();
     const goal = (study.goalMin || 0) * 60000;
-    let h = '<div class="dlist">';
+    let studied = 0;
+    for (let i = 0; i < 14; i++) { if (studyMs(addDays(t, -i)) >= STUDY_DAY_MIN) studied++; }
+    let h = '<div class="dsum">' +
+      '<span class="bdg on">✓ 공부한 날 ' + studied + '일</span>' +
+      '<span class="bdg off">쉰 날 ' + (14 - studied) + '일</span>' +
+      '<span class="dsum-note">최근 14일 · 오늘 포함</span></div>';
+    h += '<div class="dlist">';
     for (let i = 0; i < 14; i++) {
       const d = addDays(t, -i);
       const ms = studyMs(d);
@@ -1132,7 +1250,8 @@
       const wd = WD[new Date(dt[0], dt[1] - 1, dt[2]).getDay()];
       const ok = ms >= STUDY_DAY_MIN;
       h += '<div class="drow' + (i === 0 ? " today" : "") + (ok ? " ok" : "") + '">' +
-        '<span class="dd">' + (i === 0 ? "오늘" : md(d)) + ' <em>' + wd + '</em></span>' +
+        '<button class="dd ddbtn" type="button" data-act="study-tl" data-date="' + d + '" title="' + d + ' 타임라인 보기">' +
+          (i === 0 ? "오늘" : md(d)) + ' <em>' + wd + '</em></button>' +
         '<span class="dbar"><i style="width:' + pct + '%"></i></span>' +
         '<b class="dv">' + (ok ? "✓ " : "") + (ms ? fmtDur(ms) : "–") + '</b>' +
         '<button class="dedit" type="button" data-act="study-edit" data-date="' + d + '">수정</button>' +
@@ -1164,7 +1283,7 @@
       const wd = WD[new Date(dt[0], dt[1] - 1, dt[2]).getDay()];
       cells += future
         ? '<span class="hm future"></span>'
-        : '<button class="hm lv' + lv + (d === t ? " today" : "") + '" type="button" data-act="study-edit" data-date="' + d + '" title="' + d + ' (' + wd + ') · ' + (ms ? fmtDur(ms) : "기록 없음") + '"></button>';
+        : '<button class="hm lv' + lv + (d === t ? " today" : "") + '" type="button" data-act="study-tl" data-date="' + d + '" title="' + d + ' (' + wd + ') · ' + (ms ? fmtDur(ms) : "기록 없음") + ' · 누르면 타임라인"></button>';
     }
     return '<div class="hmcard"><div class="hmwrap">' +
       '<div class="hmlab"><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>' +
@@ -1196,6 +1315,399 @@
       '</div>' +
       '<p class="sf-note">초시계로 잰 시간은 <b>기록 저장을 누른 날</b>에 더해집니다.</p>' +
     '</div>';
+  }
+
+  /* ---------- 5.1b 하루 타임라인 · 시간대별 패턴 ---------- */
+  const DAY_MS = 86400000;
+  const HP_PARTS = [["새벽", 0, 6], ["오전", 6, 12], ["오후", 12, 18], ["밤", 18, 24]];
+
+  function dayStartMs(iso) {
+    const p = iso.split("-").map(Number);
+    return new Date(p[0], p[1] - 1, p[2]).getTime();
+  }
+  function hmOf(ms) {
+    const d = new Date(ms);
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+  function wdText(iso) {
+    const p = iso.split("-").map(Number);
+    return WD[new Date(p[0], p[1] - 1, p[2]).getDay()] + "요일";
+  }
+  function tlIsoSafe() {
+    const t = today();
+    return (/^\d{4}-\d{2}-\d{2}$/.test(tlIso) && tlIso <= t) ? tlIso : t;
+  }
+  function pctAt(ts, base) {
+    return Math.max(0, Math.min(100, (ts - base) / DAY_MS * 100)).toFixed(3);
+  }
+  function pctW(ms) {
+    return Math.max(0, Math.min(100, ms / DAY_MS * 100)).toFixed(3);
+  }
+  function daySessions(iso) {
+    const list = (study.sessions && study.sessions[iso]) || [];
+    return Array.isArray(list) ? list : [];
+  }
+  // 지금 초시계가 재고 있는 세션 (일시정지 포함)
+  function liveSession() {
+    const ms = timerElapsed();
+    if (ms <= 0) return null;
+    const now = Date.now();
+    const s = timer.sessionStartAt || (now - ms);
+    const e = timer.running ? now : (timer.pausedAt || now);
+    if (e <= s) return null;
+    return { s: s, e: e, ms: ms, p: cleanPauses(timer.pauses), live: true, running: timer.running };
+  }
+  // 일시정지로 끊긴 '실제 연속 집중' 구간들
+  function sessionBlocks(ses) {
+    const out = [];
+    let cur = ses.s;
+    (ses.p || []).slice().sort((a, b) => a[0] - b[0]).forEach(q => {
+      if (q[0] > cur) out.push([cur, Math.min(q[0], ses.e)]);
+      cur = Math.max(cur, q[1]);
+    });
+    if (ses.e > cur) out.push([cur, ses.e]);
+    return out.filter(b => b[1] > b[0]);
+  }
+
+  function timelineSectionHtml() {
+    const iso = tlIsoSafe();
+    const t = today();
+    return '<div class="sec" id="tlSec"><div class="sec-head"><h2>하루 타임라인</h2>' +
+        '<span class="sub">00:00 ~ 24:00 · 언제 공부하고 언제 쉬었는지</span></div>' +
+      '<div class="tlcard">' +
+        '<div class="tlhead">' +
+          '<div class="tlnav">' +
+            '<button class="tlb" type="button" data-act="tl-prev" aria-label="이전 날">◀</button>' +
+            '<input class="tldate" id="tlDate" type="date" value="' + iso + '" max="' + t + '" aria-label="타임라인 날짜">' +
+            '<button class="tlb" type="button" data-act="tl-next" aria-label="다음 날"' + (iso >= t ? " disabled" : "") + '>▶</button>' +
+            '<button class="tlb today" type="button" data-act="tl-today"' + (iso === t ? " disabled" : "") + '>오늘</button>' +
+          '</div>' +
+          '<div class="tlhead-r"><span class="tlwd">' + wdText(iso) + '</span>' +
+            '<button class="linklike" type="button" data-act="tl-edit">이 날 기록 수정</button></div>' +
+        '</div>' +
+        '<div id="tlBody">' + timelineBodyHtml(iso) + '</div>' +
+      '</div></div>';
+  }
+
+  function timelineBodyHtml(iso) {
+    const base = dayStartMs(iso);
+    const saved = studyMs(iso);
+    const isToday = iso === today();
+    const live = isToday ? liveSession() : null;
+
+    const rows = [];
+    daySessions(iso).forEach(x => rows.push({ s: x.s, e: x.e, ms: x.ms, p: x.p || [], live: false }));
+    if (live) rows.push(live);
+    rows.sort((a, b) => a.s - b.s);
+
+    const vis = [];
+    rows.forEach(r => {
+      const s = Math.max(r.s, base), e = Math.min(r.e, base + DAY_MS);
+      if (e <= s) return;
+      vis.push({ s: s, e: e, ms: r.ms, p: r.p || [], live: r.live, running: r.running, first: r.s });
+    });
+
+    let bars = "", prevEnd = 0;
+    vis.forEach(r => {
+      if (prevEnd && r.s - prevEnd >= 60000) {
+        bars += '<i class="tlgap" style="left:' + pctAt(prevEnd, base) + '%;width:' + pctW(r.s - prevEnd) + '%"></i>';
+      }
+      let inner = "";
+      const span = r.e - r.s;
+      (r.p || []).forEach(q => {
+        const ps = Math.max(q[0], r.s), pe = Math.min(q[1], r.e);
+        if (pe - ps < 1000 || span <= 0) return;
+        inner += '<i class="tlpause" style="left:' + ((ps - r.s) / span * 100).toFixed(3) + '%;width:' + ((pe - ps) / span * 100).toFixed(3) + '%"></i>';
+      });
+      const label = hmOf(r.s) + "~" + hmOf(r.e) + " · " + fmtDur(r.ms) + (r.live ? (r.running ? " · 진행 중" : " · 일시정지") : "");
+      bars += '<i class="tlseg' + (r.live ? " live" : "") + '"' + (r.live ? ' id="tlLive"' : "") +
+        ' style="left:' + pctAt(r.s, base) + '%;width:' + pctW(span) + '%" title="' + esc(label) + '">' + inner + '</i>';
+      prevEnd = r.e;
+    });
+
+    let ticks = "";
+    for (let h = 1; h < 24; h++) {
+      ticks += '<i class="tltick' + (h % 6 === 0 ? " major" : "") + '" style="left:' + (h / 24 * 100).toFixed(3) + '%"></i>';
+    }
+    const bar = '<div class="tlbarwrap"><div class="tlbar">' + ticks + bars + '</div>' +
+      '<div class="tlaxis"><span>0시</span><span>6시</span><span>12시</span><span>18시</span><span>24시</span></div></div>';
+    const legend = '<div class="tllegend"><span><i class="sw study"></i>공부</span>' +
+      '<span><i class="sw pause"></i>짧은 휴식(일시정지)</span>' +
+      '<span><i class="sw gap"></i>세션 사이</span>' +
+      (live ? '<span class="tlive" data-tl="live"><i></i>' + (live.running ? "측정 중 " : "일시정지 ") +
+        '<b>' + fmtHMS(live.ms) + '</b></span>' : '') + '</div>';
+
+    if (!vis.length) {
+      const note = saved > 0
+        ? "이 날은 총 " + fmtDur(saved) + " 기록만 있고 시간대별 세션이 없습니다 — 직접 입력했거나 예전에 저장한 기록입니다. 초시계로 저장하면 언제 공부하고 쉬었는지 그려집니다."
+        : "이 날의 시간대별 기록이 없습니다. 초시계로 공부하고 저장하면 언제 공부하고 쉬었는지 타임라인이 그려집니다.";
+      return bar + legend + '<div class="tlempty">' + note + '</div>';
+    }
+
+    let pauseMs = 0, gapMs = 0, first = 0, last = 0, sesMs = 0;
+    vis.forEach((r, i) => {
+      (r.p || []).forEach(q => {
+        const ps = Math.max(q[0], r.s), pe = Math.min(q[1], r.e);
+        if (pe > ps) pauseMs += pe - ps;
+      });
+      if (i > 0) { const gap = r.s - vis[i - 1].e; if (gap > 0) gapMs += gap; }
+      first = first ? Math.min(first, r.s) : r.s;
+      last = last ? Math.max(last, r.e) : r.e;
+      sesMs += r.ms;
+    });
+    const total = saved + (live ? live.ms : 0);
+    const stay = Math.max(0, last - first);
+    const ratio = stay > 0 ? Math.round(Math.min(1, total / stay) * 100) : 0;
+    const nSes = vis.length;
+    const avg = nSes ? Math.round(sesMs / nSes) : 0;
+
+    const stats = '<div class="sgrid tlgrid">' +
+      sstat("", "총 공부", fmtDur(total), live ? "측정 중 " + fmtDur(live.ms) + " 포함" : "초시계로 저장한 시간") +
+      sstat("", "총 휴식", fmtDur(pauseMs + gapMs), "짧은 휴식 " + fmtDur(pauseMs) + " · 사이 " + fmtDur(gapMs)) +
+      sstat("hot", "순공부율", ratio + "<small>%</small>", "체류 " + fmtDur(stay) + " 중 " + fmtDur(total)) +
+      sstat("", "집중 세션", nSes + "<small>회</small>", avg ? "평균 " + fmtDur(avg) : "세션 없음") +
+      sstat("", "활동 시간대", hmOf(first) + "–" + hmOf(last), "첫 시작 ~ 마지막 종료") +
+      '</div>';
+
+    let log = '<div class="tllog">';
+    vis.forEach(r => {
+      const ps = (r.p || []).reduce((a, q) => a + Math.max(0, Math.min(q[1], r.e) - Math.max(q[0], r.s)), 0);
+      log += '<div class="tlrow' + (r.live ? " live" : "") + '">' +
+        '<span class="tlt">' + hmOf(r.s) + ' ~ ' + hmOf(r.e) + '</span>' +
+        '<span class="tlm">' + (r.live ? (r.running ? "진행 중 · " : "일시정지 · ") : "") + fmtDur(r.ms) +
+          (ps > 0 ? '<em>휴식 ' + fmtDur(ps) + '</em>' : '') + '</span>' +
+        (r.live
+          ? '<span class="tlnow">' + (r.running ? "측정 중" : "일시정지") + '</span>'
+          : '<button class="tldel' + (tlDelArmed === r.first ? " armed" : "") + '" type="button" data-act="tl-del" data-s="' + r.first + '">' +
+            (tlDelArmed === r.first ? "정말 삭제" : "삭제") + '</button>') +
+        '</div>';
+    });
+    log += '</div>';
+
+    return bar + legend + stats + log;
+  }
+
+  function paintTimeline() {
+    if (view !== "study") return;
+    const iso = tlIsoSafe();
+    const t = today();
+    const input = $("#tlDate");
+    if (input) { input.value = iso; input.max = t; }
+    const nextBtn = $('[data-act="tl-next"]');
+    if (nextBtn) nextBtn.disabled = iso >= t;
+    const todayBtn = $('[data-act="tl-today"]');
+    if (todayBtn) todayBtn.disabled = iso === t;
+    const wd = $(".tlwd");
+    if (wd) wd.textContent = wdText(iso);
+    const body = $("#tlBody");
+    if (body) body.innerHTML = timelineBodyHtml(iso);
+  }
+
+  function tlSet(iso) {
+    const t = today();
+    tlIso = (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") && iso <= t) ? iso : t;
+    tlDelArmed = 0;
+    paintTimeline();
+  }
+
+  function openTimeline(iso) {
+    const t = today();
+    tlIso = (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") && iso <= t) ? iso : t;
+    tlDelArmed = 0;
+    if (view !== "study") show("study");
+    else paintTimeline();
+    const sec = $("#tlSec");
+    if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (sec) {
+      sec.classList.remove("flash");
+      void sec.offsetWidth;
+      sec.classList.add("flash");
+    }
+  }
+
+  function deleteTlSession(startMs) {
+    const iso = tlIsoSafe();
+    const list = daySessions(iso);
+    const idx = list.findIndex(x => x.s === startMs);
+    if (idx < 0) { tlDelArmed = 0; paintTimeline(); return; }
+    if (tlDelArmed !== startMs) {
+      tlDelArmed = startMs;
+      paintTimeline();
+      toast("한 번 더 누르면 이 세션을 지웁니다");
+      setTimeout(function () { if (tlDelArmed === startMs) { tlDelArmed = 0; paintTimeline(); } }, 4000);
+      return;
+    }
+    const ses = list[idx];
+    tlDelArmed = 0;
+    const rest = list.slice(0, idx).concat(list.slice(idx + 1));
+    if (rest.length) study.sessions[iso] = rest;
+    else delete study.sessions[iso];
+    setStudyMs(iso, Math.max(0, studyMs(iso) - ses.ms));
+    saveStudyState();
+    paintTimeline();
+    renderChrome();
+    paintTimer();
+    toast("세션을 지웠습니다 · " + iso + " 합계 " + (studyMs(iso) ? fmtDur(studyMs(iso)) : "0분"));
+  }
+
+  // 1초마다: 진행 중인 세션 막대만 늘립니다 (전체 다시 그리지 않음)
+  function paintTimelineLive() {
+    if (view !== "study" || tlIsoSafe() !== today()) return;
+    const live = liveSession();
+    const seg = $("#tlLive");
+    if (!live) { if (seg) paintTimeline(); return; }   // 타이머가 끝났는데 막대만 남아 있으면 한 번 다시 그립니다
+    if (!seg) { paintTimeline(); return; }              // 타이머를 새로 켠 경우 진행 막대 추가
+    const base = dayStartMs(today());
+    const s = Math.max(live.s, base);
+    const e = Math.min(base + DAY_MS, live.running ? Date.now() : live.e);
+    if (e <= s) return;
+    seg.style.left = pctAt(s, base) + "%";
+    seg.style.width = pctW(e - s) + "%";
+    const chip = $("[data-tl='live'] b");
+    if (chip) { const v = fmtHMS(live.ms); if (chip.textContent !== v) chip.textContent = v; }
+  }
+
+  /* ---------- 시간대별 패턴 · 골든타임 · 기억 효율 ---------- */
+  function patternRange(days) {
+    const t = today();
+    const from = addDays(t, -(days - 1));
+    const buckets = [];
+    for (let i = 0; i < 12; i++) buckets.push({ ms: 0, blocks: 0 });
+    const parts = HP_PARTS.map(p => ({ name: p[0], from: p[1], to: p[2], ms: 0, blocks: 0 }));
+    let studied = 0, restDays = 0, sessions = 0, blockN = 0, totalMs = 0;
+
+    for (let d = 0; d < days; d++) {
+      const iso = addDays(from, d);
+      const ms = studyMs(iso);
+      if (ms >= STUDY_DAY_MIN) studied++; else restDays++;
+      const base = dayStartMs(iso);
+      const list = daySessions(iso).slice();
+      if (iso === t) { const lv = liveSession(); if (lv) list.push(lv); }
+      list.forEach(ses => {
+        sessions++;
+        sessionBlocks(ses).forEach(b => {
+          const bs = Math.max(b[0], base), be = Math.min(b[1], base + DAY_MS);
+          if (be <= bs) return;
+          const hour = new Date(bs).getHours();
+          const bi = Math.floor(hour / 2), pi = Math.min(3, Math.floor(hour / 6));
+          const len = be - bs;
+          buckets[bi].ms += len;
+          buckets[bi].blocks += 1;
+          parts[pi].ms += len;
+          parts[pi].blocks += 1;
+          totalMs += len;
+          blockN++;
+        });
+      });
+    }
+
+    let top = null;
+    buckets.forEach((b, i) => { if (!top || b.ms > buckets[top].ms) top = i; });
+    if (top != null && buckets[top].ms <= 0) top = null;
+
+    let golden = null;
+    buckets.forEach((b, i) => {
+      if (b.blocks < 1 || b.ms < 20 * 60000) return;
+      const avg = b.ms / b.blocks;
+      if (!golden || avg > golden.avg) golden = { i: i, avg: avg, blocks: b.blocks, ms: b.ms };
+    });
+
+    return {
+      days: days, buckets: buckets, parts: parts, studied: studied, restDays: restDays,
+      sessions: sessions, blocks: blockN, totalMs: totalMs, top: top, golden: golden
+    };
+  }
+
+  function bucketLabel(i) {
+    return pad2(i * 2) + "~" + pad2(i * 2 + 2) + "시";
+  }
+
+  function cardEffHtml() {
+    const since = dayStartMs(addDays(today(), -29));
+    const logs = (study.cardLogs || []).filter(o => o && o.t >= since);
+    const parts = HP_PARTS.map(p => ({ name: p[0], from: p[1], to: p[2], n: 0, pass: 0, sum: 0 }));
+    logs.forEach(o => {
+      const h = new Date(o.t).getHours();
+      const p = parts[Math.min(3, Math.floor(h / 6))];
+      p.n++;
+      p.sum += o.g + 1;            // 1(다시) ~ 4(완벽)
+      if (o.g >= 2) p.pass++;      // 알겠음 · 완벽
+    });
+
+    if (!logs.length) {
+      return '<div class="effcard"><div class="eff-h"><b>시간대별 암기 효율</b><span>최근 30일</span></div>' +
+        '<p class="effempty">암기카드를 평가하면 시간대별 기억 효율이 자동으로 쌓입니다. 평가 시각과 점수만 기록하고 카드 원문은 저장하지 않습니다.</p></div>';
+    }
+
+    let best = null;
+    parts.forEach(p => { if (p.n >= 3 && (!best || p.pass / p.n > best.pass / best.n)) best = p; });
+    let chips = "";
+    parts.forEach(p => {
+      const rate = p.n ? Math.round(p.pass / p.n * 100) : 0;
+      const avg = p.n ? (p.sum / p.n) : 0;
+      chips += '<div class="effp' + (p === best ? " hi" : "") + '">' +
+        '<span>' + p.name + ' ' + pad2(p.from) + '–' + pad2(p.to) + '시</span>' +
+        '<b>' + (p.n ? rate + "%" : "–") + '</b>' +
+        '<em>' + (p.n ? p.n + "건 · 평균 " + avg.toFixed(1) + "점" : "기록 없음") + '</em>' +
+        '<i class="effbar"><i style="width:' + rate + '%"></i></i></div>';
+    });
+    const note = best
+      ? '기억 효율 최고 시간대: <b>' + best.name + ' ' + pad2(best.from) + '–' + pad2(best.to) + '시 · 통과율 ' + Math.round(best.pass / best.n * 100) + '%</b>' +
+        ' · 통과 = 알겠음·완벽'
+      : '구간마다 3건 이상 평가되면 가장 잘 외워지는 시간대를 짚어 드립니다 · 통과 = 알겠음·완벽';
+    return '<div class="effcard"><div class="eff-h"><b>시간대별 암기 효율</b><span>최근 30일 · 평가 ' + logs.length + '건</span></div>' +
+      '<div class="effgrid">' + chips + '</div><p class="effnote">' + note + '</p></div>';
+  }
+
+  function patternSectionHtml() {
+    const p = patternRange(30);
+    const totalDays = p.days;
+    const daysBar = '<div class="hpdays"><div class="hpd-top">' +
+        '<span>최근 ' + totalDays + '일 공부한 날 <b>' + p.studied + '일</b></span>' +
+        '<span>쉰 날 <b>' + p.restDays + '일</b></span></div>' +
+      '<div class="hpd-bar"><i style="width:' + Math.round(p.studied / totalDays * 100) + '%"></i></div>' +
+      '<span class="hpd-note">오늘 포함 · 하루 ' + Math.round(STUDY_DAY_MIN / 60000) + '분 이상이면 공부한 날</span></div>';
+
+    const maxMs = Math.max.apply(null, p.buckets.map(b => b.ms).concat([1]));
+    let bars = "";
+    for (let i = 0; i < 12; i++) {
+      const b = p.buckets[i];
+      const hgt = b.ms > 0 ? Math.max(3, Math.round(b.ms / maxMs * 100)) : 0;
+      const avg = b.blocks ? Math.round(b.ms / b.blocks) : 0;
+      const cls = p.golden && p.golden.i === i ? " gold" : (p.top === i ? " best" : "");
+      bars += '<div class="hpb' + cls + '" title="' + bucketLabel(i) + ' · ' + (b.ms ? fmtDur(b.ms) : "기록 없음") +
+        (b.blocks ? " · " + b.blocks + "블록 · 평균 " + fmtDur(avg) + " 연속" : "") + '"><i style="height:' + hgt + '%"></i></div>';
+    }
+    const axis = '<div class="hpx"><span>0시</span><span>4시</span><span>8시</span><span>12시</span><span>16시</span><span>20시</span><span>24시</span></div>';
+
+    let gold = "";
+    if (p.golden) {
+      gold = '<div class="hpgold"><span class="hg-k">★ 골든타임</span><b>' + bucketLabel(p.golden.i) + '</b>' +
+        '<span>평균 <b>' + fmtDur(Math.round(p.golden.avg)) + '</b> 연속 집중 · 블록 ' + p.golden.blocks + '회 · 합계 ' + fmtDur(p.golden.ms) + '</span></div>';
+    } else {
+      gold = '<div class="hpgold off"><span class="hg-k">골든타임</span><span>' +
+        (p.sessions
+          ? "아직 판단할 만큼 블록이 쌓이지 않았습니다" + (p.top != null ? " · 지금은 " + bucketLabel(p.top) + "에 가장 많이 공부" : "")
+          : "초시계로 저장하면 가장 집중이 잘 되는 시간대를 찾아 드립니다") + '</span></div>';
+    }
+
+    let chips = "";
+    p.parts.forEach(pt => {
+      const avg = pt.blocks ? Math.round(pt.ms / pt.blocks) : 0;
+      const isTop = p.golden && Math.floor(p.golden.i * 2 / 6) === Math.floor(pt.from / 6);
+      chips += '<div class="hpp' + (isTop ? " hi" : "") + '"><span>' + pt.name + ' ' + pad2(pt.from) + '–' + pad2(pt.to) + '시</span>' +
+        '<b>' + (pt.ms ? fmtDur(pt.ms) : "–") + '</b>' +
+        '<em>' + (pt.blocks ? "연속 평균 " + fmtDur(avg) + " · " + pt.blocks + "블록" : "기록 없음") + '</em></div>';
+    });
+
+    const chart = p.sessions
+      ? '<div class="hpbars">' + bars + '</div>' + axis + '<div class="hpparts">' + chips + '</div>'
+      : '<div class="tlempty">최근 30일 동안 초시계로 저장한 세션이 없습니다. 타이머로 저장하면 시간대별 패턴과 골든타임이 쌓입니다.</div>';
+
+    return '<div class="sec"><div class="sec-head"><h2>시간대별 공부 패턴</h2>' +
+        '<span class="sub">최근 30일 · 언제 집중이 잘 되는지</span></div>' +
+      '<div class="hpcard">' + daysBar + '<div class="hpgoldwrap">' + gold + '</div>' + chart + '</div>' +
+      cardEffHtml() + '</div>';
   }
 
   /* ---------- 5.2 NFTC ---------- */
@@ -1802,6 +2314,7 @@
     st.grade = g;
     S.cards[c.id] = st;
     save("fx27_cards", S.cards);
+    logCardGrade(g);   // 시간대별 암기 효율용 — 시각과 점수만
 
     const deck = cardDeck();
     const i = deck.findIndex(x => x.id === c.id);
@@ -2476,6 +2989,12 @@
     if (act === "study-clear") { applyStudyForm("clear"); return; }
     if (act === "study-goal") { saveStudyGoal(); return; }
     if (act === "study-edit") { focusStudyEdit(btn.getAttribute("data-date")); return; }
+    if (act === "study-tl") { openTimeline(btn.getAttribute("data-date")); return; }
+    if (act === "tl-prev") { tlSet(addDays(tlIsoSafe(), -1)); return; }
+    if (act === "tl-next") { tlSet(addDays(tlIsoSafe(), 1)); return; }
+    if (act === "tl-today") { tlSet(today()); return; }
+    if (act === "tl-edit") { focusStudyEdit(tlIsoSafe()); return; }
+    if (act === "tl-del") { deleteTlSession(+btn.getAttribute("data-s")); return; }
     if (act === "go-review") { nftcFilter = "today"; show("nftc"); return; }
     if (act === "go-tape") { kitTab = "tape"; show("kit"); return; }
     if (act === "go-nftc") { nftcFilter = "all"; show("nftc"); return; }
@@ -2635,6 +3154,7 @@
     const t = e.target;
     if (t.id === "nftcSort") { nftcSort = t.value; renderNftcList(); return; }
     if (t.id === "stDate") { updateStudyCur(); return; }
+    if (t.id === "tlDate") { tlSet(t.value); return; }
     if (t.id === "fileInput" && t.files && t.files[0]) {
       const file = t.files[0];
       const reader = new FileReader();
