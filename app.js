@@ -1041,6 +1041,7 @@
   let cardFilter = "today";
   let showFutureCards = false;   // true면 미래 복습일 카드도 덱에 포함
   let clozeMode = false;         // true면 일반 암기카드도 빈칸 퀴즈 모드로 출제
+  let recallDrafts = {};         // 카드별 세션 내 백지 인출 메모
   let relearnQueue = [];         // 당일 '다시' 누른 카드 id 순서(뒤로 미루기용)
   let cardPos = 0;
   let subOpen = {};
@@ -2537,6 +2538,75 @@
     if (td) td.textContent = "오늘 " + cardsTodayCount() + "장 완료";
   }
 
+  function splitClauseBlocks(html) {
+    const blocks = [];
+    const re = /<div\s+class="cloze-tblwrap"[\s\S]*?<\/div>|<p(?:\s+[^>]*)?>[\s\S]*?<\/p>/gi;
+    let last = 0, m;
+    while ((m = re.exec(String(html || ""))) !== null) {
+      if (m.index > last) {
+        const gap = html.slice(last, m.index).trim();
+        if (gap) blocks.push({ html: gap, isP: false, isHead: false, isNumbered: false });
+      }
+      const chunk = m[0];
+      const isP = /^<p[\s>]/i.test(chunk);
+      const isHead = /^<p\s+class="cl"/i.test(chunk);
+      const plain = chunk.replace(/<[^>]+>/g, "").trim();
+      const isNumbered = /^(?:첫째|둘째|셋째|넷째|다섯째|여섯째|일곱째|여덟째|아홉째|열째)[,\s]|^(?:\d+\.|[가-하]\.|[①-⑩])/.test(plain);
+      blocks.push({ html: chunk, isP: isP, isHead: isHead, isNumbered: isNumbered, plain: plain });
+      last = re.lastIndex;
+    }
+    if (last < String(html || "").length) {
+      const tail = html.slice(last).trim();
+      if (tail) blocks.push({ html: tail, isP: false, isHead: false, isNumbered: false });
+    }
+    const hasNumbered = blocks.some(b => b.isNumbered);
+    let itemIdx = 0;
+    blocks.forEach((b, i) => {
+      if (b.isHead || !b.isP) { b.itemIdx = -1; return; }
+      if (hasNumbered) {
+        b.itemIdx = b.isNumbered ? itemIdx++ : -1;
+      } else {
+        const isIntro = i === 0 && /(?:기준에\s*따라|다음\s*각\s*호|다음\s*표와|설치할\s*것\.)$/.test(b.plain || "");
+        b.itemIdx = isIntro ? -1 : itemIdx++;
+      }
+    });
+    return { blocks: blocks, total: itemIdx };
+  }
+
+  function countTargetItems(c) {
+    if (!c || !c.body || c.kind === "num") return 0;
+    return splitClauseBlocks(c.body).total;
+  }
+
+  function renderMarkableBody(c, st) {
+    const parsed = splitClauseBlocks(c.body);
+    if (!parsed.blocks.length) return c.body;
+    const weakSet = {};
+    (st && Array.isArray(st.weakItems) ? st.weakItems : []).forEach(i => { weakSet[i] = true; });
+    return parsed.blocks.map(b => {
+      if (b.itemIdx < 0) return b.html;
+      const isWeak = !!weakSet[b.itemIdx];
+      return '<div class="citem' + (isWeak ? ' weak' : '') + '">' +
+        '<div class="citem-body">' + b.html + '</div>' +
+        '<button class="cweak-btn' + (isWeak ? ' on' : '') + '" type="button" data-act="toggle-weak-item" data-id="' + esc(c.id) + '" data-idx="' + b.itemIdx + '" title="이 항만 약점 표시" aria-pressed="' + (isWeak ? 'true' : 'false') + '">!</button>' +
+        '</div>';
+    }).join("");
+  }
+
+  function toggleWeakItem(id, idx) {
+    if (!id || !Number.isFinite(idx)) return;
+    const st = S.cards[id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null, ease: 2.5, lapses: 0, relearn: false };
+    const arr = Array.isArray(st.weakItems) ? st.weakItems.slice() : [];
+    const pos = arr.indexOf(idx);
+    if (pos >= 0) arr.splice(pos, 1);
+    else arr.push(idx);
+    arr.sort((a, b) => a - b);
+    st.weakItems = arr;
+    S.cards[id] = st;
+    save("fx27_cards", S.cards);
+    paintStage();
+  }
+
   function paintStage() {
     const box = $("#cardStage");
     if (!box) return;
@@ -2567,6 +2637,10 @@
     else if (cardDue(c)) dueTag = '<span class="cdue">오늘 복습</span>';
     else dueTag = '<span class="cdue next">' + esc(md(st.nextReview)) + ' 예정</span>';
     const leechTag = isLeech(st) ? '<span class="cdue leech">거머리 · ' + st.lapses + '회 오답</span>' : '';
+    const targetN = countTargetItems(c);
+    const targetTag = targetN >= 2 ? '<span class="cdue target">🎯 목표 ' + targetN + '항목</span>' : '';
+    const weakCnt = st && Array.isArray(st.weakItems) ? st.weakItems.length : 0;
+    const weakTag = weakCnt > 0 ? '<span class="cdue weakcnt">약점 ' + weakCnt + '항</span>' : '';
 
     const stepDots = '<span class="stepdots" title="' + (cardStep + 1) + '/3 단계">' +
       '<i class="' + (cardStep >= 0 ? "on" : "") + '"></i>' +
@@ -2579,7 +2653,7 @@
       '<span class="sunit">' + esc(c.unit) + '</span>' +
       '<span class="strack">트랙 ' + c.track + '</span>' +
       stepDots +
-      '<span class="spacer"></span>' + leechTag + dueTag +
+      '<span class="spacer"></span>' + targetTag + weakTag + leechTag + dueTag +
       '<span class="spos">' + (cardPos + 1) + ' / ' + deck.length + '</span></div>';
 
     let h = "";
@@ -2614,24 +2688,30 @@
         '<div class="sflip">빈칸 채우고 <kbd>Enter</kbd> 또는 <b>채점하기</b> → 난이도 선택</div>' +
         '</article>';
     } else if (cardStep === 0) {
+      const draft = recallDrafts[c.id] || "";
       h += '<article class="scard front" data-act="card-flip">' + head +
         '<div class="sq">' + esc(c.q) + '</div>' +
-        '<div class="stepnote"><b>① 문제</b> — 먼저 답의 항목을 떠올려 보세요. 두문자는 다음 단계에서 나옵니다.</div>' +
+        '<div class="recall-wrap"><textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 답 보기 전에 떠올린 두문자·키워드를 적어 보세요">' + esc(draft) + '</textarea></div>' +
+        '<div class="stepnote"><b>① 문제</b> — 먼저 답의 항목' + (targetN >= 2 ? '(' + targetN + '개)' : '') + '을 떠올려 보세요. 두문자는 다음 단계에서 나옵니다.</div>' +
         '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>② 두문자</b> 보기</div>' +
         '</article>';
     } else if (cardStep === 1) {
+      const draft = recallDrafts[c.id] || "";
       h += '<article class="scard mid" data-act="card-flip">' + head +
         '<div class="sq small">' + esc(c.q) + '</div>' +
         (c.hint
           ? '<div class="mnembig"><span>② 두문자</span><b>' + esc(c.hint) + '</b></div>' +
             '<div class="stepnote">이 두문자로 항목을 떠올린 뒤 정본 조문으로 확인하세요.</div>'
           : '<div class="mnembig none"><span>② 두문자</span><b>두문자 없음</b><em>표·숫자로 외우는 카드입니다</em></div>') +
+        '<div class="recall-wrap"><textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 두문자를 보고 떠올린 키워드를 적어 보세요">' + esc(draft) + '</textarea></div>' +
         '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>③ 정본 조문</b> 보기</div>' +
         '</article>';
     } else {
+      const draft = (recallDrafts[c.id] || "").trim();
       h += '<article class="scard back">' + head +
         '<div class="mnem"><span>③ 두문자</span><b>' + esc(c.hint || "없음") + '</b></div>' +
-        '<div class="cbody">' + c.body + '</div>' +
+        (draft ? '<div class="recall-compare"><span>📝 내가 적은 인출</span><pre>' + esc(draft) + '</pre></div>' : '') +
+        '<div class="cbody">' + renderMarkableBody(c, st) + '</div>' +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
         '<div class="grades">' +
           GRADES.map(g => {
@@ -2724,6 +2804,7 @@
       relearnQueue = relearnQueue.filter(id => id !== c.id);
     }
     S.cards[c.id] = st;
+    delete recallDrafts[c.id];
     save("fx27_cards", S.cards);
     if (c.kind !== "num" && S.nftc[c.code] && !S.nftc[c.code].first) {
       S.nftc[c.code].first = today();
@@ -3522,7 +3603,15 @@
       renderChrome();
       return;
     }
-    if (act === "card-flip") { advanceCard(); return; }
+    if (act === "toggle-weak-item") {
+      toggleWeakItem(btn.getAttribute("data-id"), +btn.getAttribute("data-idx"));
+      return;
+    }
+    if (act === "card-flip") {
+      if (e.target.closest("textarea, input, button:not([data-act='card-flip']), a, details, summary, .cweak-btn")) return;
+      advanceCard();
+      return;
+    }
     if (act === "card-prev") { stepBack(); return; }
     if (act === "card-next") { moveCard(1); return; }
     if (act === "card-jump") {
@@ -3674,6 +3763,11 @@
       return;
     }
     if (t.id === "nftcQ") { nftcQuery = t.value; renderNftcList(); return; }
+    if (t.id === "recallMemo") {
+      const id = t.getAttribute("data-id");
+      if (id) recallDrafts[id] = t.value;
+      return;
+    }
   });
 
   document.addEventListener("change", function (e) {

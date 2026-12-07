@@ -1070,3 +1070,20 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 .cloze-tbl thead th{background:var(--panel-2,rgba(148,163,184,.12));font-weight:700}
 .cloze-tbl tbody th{text-align:left;padding:6px 8px;background:var(--panel-2,rgba(148,163,184,.08));font-weight:700}
 .gbtn.cloze-rec{box-shadow:0 0 0 2px #2563eb;transform:translateY(-1px)}
+.cdue.target{background:rgba(37,99,235,.12);color:#1d4ed8}
+.cdue.weakcnt{background:rgba(220,38,38,.12);color:#dc2626}
+[data-theme="dark"] .cdue.target{background:rgba(96,165,250,.18);color:#93c5fd}
+[data-theme="dark"] .cdue.weakcnt{background:rgba(248,113,113,.18);color:#fca5a5}
+.recall-wrap{margin:10px 0 4px}
+.recall-box{width:100%;box-sizing:border-box;border:1.5px dashed var(--line-strong,#94a3b8);border-radius:10px;background:var(--bg,#fff);color:var(--ink);font:inherit;font-size:13px;line-height:1.5;padding:8px 10px;resize:vertical}
+.recall-box:focus{outline:none;border-style:solid;border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.recall-compare{margin:8px 0 10px;padding:9px 11px;border-radius:10px;border:1px solid rgba(37,99,235,.28);background:rgba(37,99,235,.06)}
+.recall-compare>span{display:block;font-size:11.5px;font-weight:800;color:#2563eb;margin-bottom:4px}
+.recall-compare>pre{margin:0;white-space:pre-wrap;word-break:break-word;font:inherit;font-size:13px;line-height:1.5;color:var(--ink)}
+.citem{display:flex;align-items:flex-start;gap:8px;padding:5px 8px;margin:0 -8px 4px;border-radius:8px;border-left:3px solid transparent;transition:background .15s,border-color .15s}
+.citem.weak{background:rgba(220,38,38,.08);border-left-color:#dc2626}
+.citem-body{flex:1;min-width:0}
+.citem-body>p:last-child{margin-bottom:0}
+.cweak-btn{flex:none;margin-top:2px;width:24px;height:24px;border-radius:7px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font:inherit;font-size:12px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.cweak-btn:hover{border-color:#dc2626;color:#dc2626}
+.cweak-btn.on{background:#dc2626;border-color:#dc2626;color:#fff}
