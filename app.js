@@ -90,6 +90,7 @@
     { id: "ep40", ep: "ep40", code: "608",  name: "공동주택" },
     { id: "ep41", ep: "ep41", code: "609",  name: "창고시설" },
     { id: "custom102", ep: "노트", code: "102", name: "옥내소화전 자필 노트 · 18트랙", alt: true },
+    { id: "custom103", ep: "노트", code: "103", name: "스프링클러 자필 노트 · 14트랙", alt: true },
     { id: "custom203", ep: "노트", code: "203", name: "자탐 자필 노트 · 14트랙", alt: true }
   ];
   const TAPE_SEED = {
@@ -98,8 +99,12 @@
     ep03: { done: "2026-11-28", memo: "21트랙 완주" },
     ep04: { done: "2026-12-01", memo: "20트랙 완주(501A)" },
     ep05: { done: "2026-12-04", memo: "트랙 18 성능확인·60% 판정까지" },
-    custom102: { done: "2026-12-02", memo: "18트랙 완주 후 1~2트랙 반복" }
+    custom102: { done: "2026-12-02", memo: "18트랙 완주 후 1~2트랙 반복" },
+    custom103: { done: "2026-12-05", memo: "14트랙 1회 완주 · 반복 청취 중" }
   };
+  // 나중에 추가된 테이프 — 이미 저장 기록이 있는 기기에도 기본 완료 상태를 한 번만 채운다.
+  // (사용자가 직접 해제해 fx27_tape_<id> 키가 생기면 다시 채우지 않는다)
+  const TAPE_ADDED = ["custom103"];
 
   // 2027 개편 기준 1·2차 과목 체크리스트
   const SUBJECTS = [
@@ -428,6 +433,16 @@
     });
     study = loadStudy();
     timer = loadTimer();
+  }
+
+  // 이미 fx27_meta 로 첫 실행을 마친 기기에도 새 테이프 기본값을 채운다.
+  function applyAddedTapes() {
+    TAPE_ADDED.forEach(id => {
+      if (!TAPE_SEED[id]) return;
+      if (lsGet("fx27_tape_" + id) !== null) return;   // 이미 기록이 있으면(해제 포함) 건드리지 않는다
+      S.tape[id] = { done: TAPE_SEED[id].done, memo: TAPE_SEED[id].memo };
+      save("fx27_tape_" + id, S.tape[id]);
+    });
   }
 
   // 첫 실행에만: 102 1회독(12/4) · 테이프 ep01~ep05 + 노트 완료 상태를 심는다.
@@ -932,6 +947,7 @@
   let cardFilter = "today";
   let cardPos = 0;
   let subOpen = {};
+  let clauseOpen = {};   // 세부 주제별 조문 펼침 상태 (기억만, 저장 안 함)
   let cardStep = 0;   // 0 = 문제 · 1 = 두문자 · 2 = 정본 조문
   let nftcFilter = "all";
   let nftcQuery = "";
@@ -1765,6 +1781,54 @@
   function epOf(code) { const t = TAPES.find(x => x.code === code && !x.alt); return t ? t.ep : null; }
 
   /* ---------- 단원별 세부 문제 (암기카드와 1:1) ---------- */
+  /* ---------- 단원별 세부 주제 (조문 펼치기) ---------- */
+  const CLAUSES = (window.FX_CLAUSES && typeof window.FX_CLAUSES === "object") ? window.FX_CLAUSES : {};
+  const CLAUSE_META = (window.FX_CLAUSE_META && typeof window.FX_CLAUSE_META === "object") ? window.FX_CLAUSE_META : {};
+  const CLAUSE_MAP = {};
+  Object.keys(CLAUSES).forEach(code => {
+    (CLAUSES[code] || []).forEach(it => { if (it && it.id) CLAUSE_MAP[it.id] = { code: code, it: it }; });
+  });
+
+  function clauseListOf(code) { return CLAUSES[code] || []; }
+  function clauseCard(it) { return it && it.card ? CARDS.find(c => c.id === it.card) : null; }
+
+  // 조문 패널 내용 — 카드가 있으면 카드 본문(정본 조문), 없으면 clauses.js 본문
+  function clauseInner(id) {
+    const hit = CLAUSE_MAP[id];
+    if (!hit) return '<p class="cb">조문을 찾지 못했습니다.</p>';
+    const it = hit.it, card = clauseCard(it);
+    const hint = it.hint || (card && card.hint) || "";
+    const body = it.body || (card && card.body) || "";
+    const item = ITEMS.find(x => x.code === hit.code);
+    const src = (CLAUSE_META[hit.code] && CLAUSE_META[hit.code].src) || ((item ? item.name : "") + " 정본");
+    return '<div class="clhead"><span class="clref">조문 ' + esc(it.ref) + '</span>' +
+      (hint ? '<span class="clhint">두문자 ' + esc(hint) + '</span>' : '') +
+      '<span class="clsrc">' + esc(src) + '</span></div>' +
+      '<div class="clbody">' + body + '</div>';
+  }
+
+  function clausePanel(id) {
+    const open = !!clauseOpen[id];
+    return '<div class="clause' + (open ? " open" : "") + '" id="cl-' + esc(id) + '"' + (open ? "" : " hidden") + '>' +
+      (open ? clauseInner(id) : "") + '</div>';
+  }
+
+  function toggleClause(id) {
+    const box = document.getElementById("cl-" + id);
+    if (!box) return;
+    const open = !clauseOpen[id];
+    clauseOpen[id] = open;
+    if (open) {
+      if (!box.dataset.filled) { box.innerHTML = clauseInner(id); box.dataset.filled = "1"; }
+      box.hidden = false;
+      box.classList.add("open");
+    } else {
+      box.hidden = true;
+      box.classList.remove("open");
+    }
+    $$('[data-act="sub-clause"][data-id="' + id + '"]').forEach(b => b.setAttribute("aria-expanded", open ? "true" : "false"));
+  }
+
   function subCardsOf(code) { return CARDS.filter(c => c.code === code); }
   function subDone(code) { return subCardsOf(code).filter(c => S.sub[c.id] && S.sub[c.id].first).length; }
   function subDueCount() {
@@ -1778,31 +1842,56 @@
   }
 
   function subPanel(it) {
-    const list = subCardsOf(it.code);
-    if (!list.length) return "";
-    const done = subDone(it.code), total = list.length;
-    const open = !!subOpen[it.code];    let h = '<button class="subtoggle' + (open ? " open" : "") + '" type="button" data-act="sub-toggle" data-code="' + esc(it.code) + '" aria-expanded="' + (open ? "true" : "false") + '" aria-controls="sub-' + esc(it.code) + '">' +
+    const list = clauseListOf(it.code);
+    const cards = subCardsOf(it.code);
+    if (!list.length && !cards.length) return "";
+    const open = !!subOpen[it.code];
+    const total = list.length || cards.length;
+    const done = cards.length ? subDone(it.code) : 0;
+    const pct = cards.length ? Math.round(done / cards.length * 100) : 0;
+    let h = '<button class="subtoggle' + (open ? " open" : "") + '" type="button" data-act="sub-toggle" data-code="' + esc(it.code) + '" aria-expanded="' + (open ? "true" : "false") + '" aria-controls="sub-' + esc(it.code) + '">' +
       '<span class="chev" aria-hidden="true">▸</span>' +
-      '<span class="stl">세부 문제 (' + total + ')</span>' +
-      '<span class="stp"><span class="stbar"><i style="width:' + Math.round(done / total * 100) + '%"></i></span><b>' + done + ' / ' + total + ' 완료</b></span>' +
-      '</button>';
+      '<span class="stl">세부 주제 (' + total + ')</span>' +
+      '<span class="stp">' + (cards.length
+        ? '<span class="stbar"><i style="width:' + pct + '%"></i></span><b>' + done + ' / ' + cards.length + ' 완료</b>'
+        : '<b>정본 조문 ' + total + '개</b>') +
+      '</span></button>';
     if (!open) return h;
     h += '<div class="sublist" id="sub-' + esc(it.code) + '">';
-    list.forEach((c, i) => {
-      const s = S.sub[c.id];
-      const isDone = !!(s && s.first);
-      h += '<div class="subrow' + (isDone ? " done" : "") + '">' +
-        '<button class="scheck' + (isDone ? " on" : "") + '" type="button" data-act="sub-first" data-id="' + esc(c.id) + '" aria-pressed="' + (isDone ? "true" : "false") + '" aria-label="' + esc(c.q) + ' 1회독 완료">✓</button>' +
-        '<div class="sq2"><span class="sqt"><b class="snum">' + (i + 1) + '</b>' + esc(c.q) + '</span>' +
-        '<span class="smeta">' + (isDone ? '1회독 ' + md(s.first) + ' · ' : '') + '두문자 ' + esc(c.hint || "없음") + '</span></div>' +
-        '<div class="srev">' +
-        STAGES.map(stg => {
-          const checked = !!(s && s[stg.k]);
-          const due = isDone ? addDays(s.first, stg.d) : null;
-          const late = isDone && !checked && diffDays(today(), due) >= 0;
-          return '<button class="srb' + (checked ? " on" : "") + (late ? " late" : "") + '" type="button" data-act="sub-stage" data-id="' + esc(c.id) + '" data-stage="' + stg.k + '"' + (isDone ? "" : " disabled") + ' aria-pressed="' + (checked ? "true" : "false") + '">' +
-            '<em>' + stg.label + '</em><b>' + (checked ? md(s[stg.k]) : (due ? md(due) : "–")) + '</b></button>';
-        }).join("") + '</div></div>';
+    const rows = list.length ? list : cards.map(c => ({ id: c.id, t: c.title, ref: "", card: c.id }));
+    rows.forEach((item, i) => {
+      const card = clauseCard(item) || (item.card ? null : CARDS.find(c => c.id === item.id));
+      if (card) {
+        const s = S.sub[card.id];
+        const isDone = !!(s && s.first);
+        const openCl = !!clauseOpen[item.id];
+        h += '<div class="subrow' + (isDone ? " done" : "") + '">' +
+          '<button class="scheck' + (isDone ? " on" : "") + '" type="button" data-act="sub-first" data-id="' + esc(card.id) + '" aria-pressed="' + (isDone ? "true" : "false") + '" aria-label="' + esc(card.q) + ' 1회독 완료">✓</button>' +
+          '<div class="sq2">' +
+          '<button class="sqbtn" type="button" data-act="sub-clause" data-id="' + esc(item.id) + '" aria-expanded="' + (openCl ? "true" : "false") + '" aria-controls="cl-' + esc(item.id) + '">' +
+          '<b class="snum">' + (i + 1) + '</b><span class="sqname">' + esc(card.title) + '</span></button>' +
+          '<span class="smeta">' + (isDone ? '1회독 ' + md(s.first) + ' · ' : '') + '두문자 ' + esc(card.hint || "없음") +
+          (item.ref ? ' <button class="clchip" type="button" data-act="sub-clause" data-id="' + esc(item.id) + '" aria-expanded="' + (openCl ? "true" : "false") + '" aria-controls="cl-' + esc(item.id) + '">조문 ' + esc(item.ref) + '</button>' : '') + '</span></div>' +
+          '<div class="srev">' +
+          STAGES.map(stg => {
+            const checked = !!(s && s[stg.k]);
+            const due = isDone ? addDays(s.first, stg.d) : null;
+            const late = isDone && !checked && diffDays(today(), due) >= 0;
+            return '<button class="srb' + (checked ? " on" : "") + (late ? " late" : "") + '" type="button" data-act="sub-stage" data-id="' + esc(card.id) + '" data-stage="' + stg.k + '"' + (isDone ? "" : " disabled") + ' aria-pressed="' + (checked ? "true" : "false") + '">' +
+              '<em>' + stg.label + '</em><b>' + (checked ? md(s[stg.k]) : (due ? md(due) : "–")) + '</b></button>';
+          }).join("") + '</div>' +
+          '</div>' + clausePanel(item.id);
+      } else {
+        const openCl = !!clauseOpen[item.id];
+        h += '<div class="subrow plain">' +
+          '<span class="sdot" aria-hidden="true">§</span>' +
+          '<div class="sq2">' +
+          '<button class="sqbtn" type="button" data-act="sub-clause" data-id="' + esc(item.id) + '" aria-expanded="' + (openCl ? "true" : "false") + '" aria-controls="cl-' + esc(item.id) + '">' +
+          '<b class="snum">' + (i + 1) + '</b><span class="sqname">' + esc(item.t) + '</span></button>' +
+          '<span class="smeta">조문 ' + esc(item.ref || "") + '</span></div>' +
+          '<span class="srev"><button class="clchip" type="button" data-act="sub-clause" data-id="' + esc(item.id) + '" aria-expanded="' + (openCl ? "true" : "false") + '" aria-controls="cl-' + esc(item.id) + '">조문</button></span>' +
+          '</div>' + clausePanel(item.id);
+      }
     });
     h += '</div>';
     return h;
@@ -1824,6 +1913,7 @@
     if (it.tags.indexOf("top7") >= 0) h += '<span class="badge top7">2차 TOP7</span>';
     if (it.tags.indexOf("no1") >= 0) h += '<span class="badge no1">1차 기출 0</span>';
     if (subCardsOf(it.code).length) h += '<span class="badge sub">세부 ' + subDone(it.code) + '/' + subCardsOf(it.code).length + '</span>';
+    else if (clauseListOf(it.code).length) h += '<span class="badge sub">조문 ' + clauseListOf(it.code).length + '</span>';
     if (ep) h += '<button class="epchip" type="button" data-act="copy-ep" data-ep="' + esc(ep) + '" data-name="' + esc(it.name) + '" title="이 설비 암기테이프 요청 문장 복사">🎧 ' + esc(ep) + '</button>';
     h += '</div>';
 
@@ -2952,6 +3042,7 @@
     });
     importPayload = null;
     loadAll();
+    applyAddedTapes();
     renderView();
     showPreview(null);
     toast(n + "개 항목을 불러왔습니다.");
@@ -3078,6 +3169,7 @@
     }
     if (act === "sub-first") { toggleSubFirst(btn.getAttribute("data-id")); return; }
     if (act === "sub-stage") { toggleSubStage(btn.getAttribute("data-id"), btn.getAttribute("data-stage")); return; }
+    if (act === "sub-clause") { toggleClause(btn.getAttribute("data-id")); return; }
 
     if (act === "copy-ep") {
       const ep = btn.getAttribute("data-ep");
@@ -3224,6 +3316,7 @@
   loadAll();
   seed();
   loadAll();
+  applyAddedTapes();
   renderChrome();
   route();
   notifyTick();
