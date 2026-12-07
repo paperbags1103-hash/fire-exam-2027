@@ -2574,7 +2574,33 @@
       '<span class="spos">' + (cardPos + 1) + ' / ' + deck.length + '</span></div>';
 
     let h = "";
-    if (cardStep === 0) {
+    if (c.kind === "num" && c.clozeBody) {
+      let idx = 0;
+      const bodyHtml = c.clozeBody.replace(/\{\{([^}]+)\}\}/g, function (_, ans) {
+        const len = Math.max(3, Math.min(8, ans.length + 1));
+        const i = idx++;
+        return '<span class="cloze-wrap"><input class="cloze-in" type="text" inputmode="decimal" autocomplete="off" data-ans="' + esc(ans) + '" data-ci="' + i + '" style="width:' + len + 'ch" aria-label="빈칸 ' + (i + 1) + '"><span class="cloze-ans" hidden>' + esc(ans) + '</span></span>';
+      });
+      h += '<article class="scard back cloze-card">' + head +
+        '<div class="sq small">' + esc(c.q) + '</div>' +
+        '<div class="cbody cloze-body">' + bodyHtml + '</div>' +
+        '<div class="cloze-bar">' +
+          '<button class="btn on" type="button" data-act="cloze-check">채점하기</button>' +
+          '<button class="btn" type="button" data-act="cloze-reset">다시 풀기</button>' +
+          '<span class="cloze-res" id="clozeRes"></span>' +
+        '</div>' +
+        (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
+        '<div class="grades">' +
+          GRADES.map(g => {
+            const nx = calcNextAnki(st, g.g);
+            const subTxt = nx.days === 0 ? "오늘 다시" : nx.days + "일";
+            return '<button class="gbtn ' + g.cls + '" type="button" data-act="card-grade" data-g="' + g.g + '">' +
+              '<b>' + g.label + '</b><small>' + subTxt + '</small><em>' + g.key + '</em></button>';
+          }).join("") +
+        '</div>' +
+        '<div class="sflip">빈칸 채우고 <kbd>Enter</kbd> 또는 <b>채점하기</b> → 난이도 선택</div>' +
+        '</article>';
+    } else if (cardStep === 0) {
       h += '<article class="scard front" data-act="card-flip">' + head +
         '<div class="sq">' + esc(c.q) + '</div>' +
         '<div class="stepnote"><b>① 문제</b> — 먼저 답의 항목을 떠올려 보세요. 두문자는 다음 단계에서 나옵니다.</div>' +
@@ -3404,6 +3430,19 @@
     if (act === "go-tape") { kitTab = "tape"; show("kit"); return; }
     if (act === "go-nftc") { nftcFilter = "all"; show("nftc"); return; }
     if (act === "go-exam") { show("exam"); return; }
+    if (act === "cloze-check") { checkCloze(); return; }
+    if (act === "cloze-reset") {
+      $$("#cardStage .cloze-in").forEach(inp => {
+        inp.value = "";
+        inp.classList.remove("cloze-ok", "cloze-err");
+        const ansEl = inp.parentNode && inp.parentNode.querySelector(".cloze-ans");
+        if (ansEl) ansEl.hidden = true;
+      });
+      $$("#cardStage .gbtn").forEach(b => b.classList.remove("cloze-rec"));
+      const r = $("#clozeRes"); if (r) r.textContent = "";
+      const first = $("#cardStage .cloze-in"); if (first) first.focus();
+      return;
+    }
     if (act === "go-cards-today") {
       cardFilter = "today"; cardPos = 0; cardStep = 0;
       if (view !== "cards") show("cards"); else { paintStage(); }
@@ -3649,8 +3688,46 @@
     }
   });
 
-  // Enter 로 메모 확정(모바일 키보드 닫기)
+  function normCloze(v) {
+    return String(v || "").trim().replace(/,/g, "").replace(/\s+/g, "").toLowerCase();
+  }
+  function checkCloze() {
+    const inputs = $$("#cardStage .cloze-in");
+    if (!inputs.length) return;
+    let ok = 0;
+    inputs.forEach(inp => {
+      const got = normCloze(inp.value);
+      const ans = normCloze(inp.getAttribute("data-ans"));
+      const match = got !== "" && (got === ans || (Number.isFinite(Number(got)) && Number.isFinite(Number(ans)) && Number(got) === Number(ans)));
+      inp.classList.remove("cloze-ok", "cloze-err");
+      inp.classList.add(match ? "cloze-ok" : "cloze-err");
+      const ansEl = inp.parentNode && inp.parentNode.querySelector(".cloze-ans");
+      if (ansEl) ansEl.hidden = match;
+      if (match) ok++;
+    });
+    const res = $("#clozeRes");
+    if (res) {
+      res.textContent = ok === inputs.length
+        ? "전부 정답! (" + ok + "/" + inputs.length + ")"
+        : ok + " / " + inputs.length + " 정답 (빨간 칸 확인)";
+      res.className = "cloze-res " + (ok === inputs.length ? "ok" : "err");
+    }
+    $$("#cardStage .gbtn").forEach(b => b.classList.remove("cloze-rec"));
+    const recG = ok === inputs.length ? "2" : "0";
+    const recBtn = $('#cardStage .gbtn[data-g="' + recG + '"]');
+    if (recBtn) recBtn.classList.add("cloze-rec");
+  }
+
+  // Enter 로 메모 확정(모바일 키보드 닫기) 및 빈칸 다음 이동·채점
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target && e.target.classList && e.target.classList.contains("cloze-in")) {
+      e.preventDefault();
+      const all = $$("#cardStage .cloze-in");
+      const idx = all.indexOf(e.target);
+      if (idx >= 0 && idx < all.length - 1) all[idx + 1].focus();
+      else checkCloze();
+      return;
+    }
     if (e.key === "Enter" && e.target && (e.target.hasAttribute("data-memo") || e.target.hasAttribute("data-tmemo") || e.target.hasAttribute("data-umemo") || e.target.hasAttribute("data-bmemo"))) {
       e.target.blur();
     }
