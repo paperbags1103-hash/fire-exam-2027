@@ -364,10 +364,10 @@
   // 암기카드 46장 (cards.js) · 망각곡선 간격
   const CARDS = Array.isArray(window.FX_CARDS) ? window.FX_CARDS : [];
   const GRADES = [
-    { g: 0, key: "1", label: "다시", sub: "1일", days: 1,  cls: "again" },
-    { g: 1, key: "2", label: "애매", sub: "3일", days: 3,  cls: "hard"  },
-    { g: 2, key: "3", label: "알겠음", sub: "7일", days: 7,  cls: "good"  },
-    { g: 3, key: "4", label: "완벽", sub: "14일", days: 14, cls: "easy"  }
+    { g: 0, key: "1", label: "다시", sub: "오늘 다시", days: 0,  cls: "again" },
+    { g: 1, key: "2", label: "애매", sub: "3일",      days: 3,  cls: "hard"  },
+    { g: 2, key: "3", label: "알겠음", sub: "3일",    days: 3,  cls: "good"  },
+    { g: 3, key: "4", label: "완벽", sub: "7일",      days: 7,  cls: "easy"  }
   ];
   const NOTIFY_DEFAULT = "07:30";
 
@@ -477,7 +477,10 @@
           interval: Number(v.interval) || 0,
           reps: Number(v.reps) || 0,
           last: v.last ? String(v.last) : null,
-          grade: typeof v.grade === "number" ? v.grade : null
+          grade: typeof v.grade === "number" ? v.grade : null,
+          ease: typeof v.ease === "number" ? Math.min(3.0, Math.max(1.3, v.ease)) : 2.5,
+          lapses: Number(v.lapses) || 0,
+          relearn: !!v.relearn
         };
       });
     }
@@ -1033,6 +1036,7 @@
   let kitTab = "tape";
   let cardFilter = "today";
   let showFutureCards = false;   // true면 미래 복습일 카드도 덱에 포함
+  let relearnQueue = [];         // 당일 '다시' 누른 카드 id 순서(뒤로 미루기용)
   let cardPos = 0;
   let subOpen = {};
   let clauseOpen = {};   // 세부 주제별 조문 펼침 상태 (기억만, 저장 안 함)
@@ -2359,10 +2363,38 @@
   function cardsSeen() { return CARDS.filter(c => { const s = S.cards[c.id]; return s && s.reps > 0; }).length; }
   function cardsTodayCount() { return CARDS.filter(c => { const s = S.cards[c.id]; return s && s.last === today(); }).length; }
 
+  function calcNextAnki(st, g) {
+    const curIv = st ? (Number(st.interval) || 0) : 0;
+    const curEase = st && typeof st.ease === "number" ? st.ease : 2.5;
+    let nextIv = 0;
+    let nextEase = curEase;
+    if (g === 0) {
+      nextIv = 0;
+      nextEase = Math.max(1.3, +(curEase - 0.2).toFixed(2));
+    } else if (g === 1) {
+      nextEase = Math.max(1.3, +(curEase - 0.15).toFixed(2));
+      nextIv = curIv <= 1 ? 3 : Math.max(curIv + 1, Math.round(curIv * 1.2));
+    } else if (g === 2) {
+      if (curIv <= 0) nextIv = 3;
+      else if (curIv <= 3) nextIv = 7;
+      else nextIv = Math.round(curIv * curEase);
+    } else {
+      nextEase = Math.min(3.0, +(curEase + 0.15).toFixed(2));
+      if (curIv <= 0) nextIv = 7;
+      else if (curIv <= 6) nextIv = 14;
+      else nextIv = Math.round(curIv * curEase * 1.3);
+    }
+    if (nextIv > 90) nextIv = 90;
+    return { days: nextIv, ease: nextEase };
+  }
+
+  function isLeech(st) { return !!(st && (Number(st.lapses) || 0) >= 3); }
+
   function cardDeckBase(filter) {
     const f = filter || cardFilter;
     return CARDS.filter(c => {
       if (f === "all" || f === "today") return true;
+      if (f === "leech") return isLeech(S.cards[c.id]);
       return c.code === f;
     });
   }
@@ -2372,13 +2404,24 @@
     if (cardFilter === "today" || !showFutureCards) {
       arr = arr.filter(cardDue);
     }
-    if (cardFilter === "today") {
-      arr = arr.slice().sort((a, b) => {
-        const ka = S.cards[a.id] && S.cards[a.id].nextReview ? S.cards[a.id].nextReview : today();
-        const kb = S.cards[b.id] && S.cards[b.id].nextReview ? S.cards[b.id].nextReview : today();
+    arr = arr.slice().sort((a, b) => {
+      const sa = S.cards[a.id];
+      const sb = S.cards[b.id];
+      const ra = sa && sa.relearn ? 1 : 0;
+      const rb = sb && sb.relearn ? 1 : 0;
+      if (ra !== rb) return ra - rb;   // 당일 재학습 카드는 뒤로
+      if (ra === 1 && rb === 1) {
+        const qa = relearnQueue.indexOf(a.id);
+        const qb = relearnQueue.indexOf(b.id);
+        if (qa !== qb) return qa - qb;
+      }
+      if (cardFilter === "today") {
+        const ka = sa && sa.nextReview ? sa.nextReview : today();
+        const kb = sb && sb.nextReview ? sb.nextReview : today();
         return ka < kb ? -1 : ka > kb ? 1 : 0;
-      });
-    }
+      }
+      return 0;
+    });
     return arr;
   }
 
@@ -2445,6 +2488,7 @@
       tabBtn("102", "NFTC 102") +
       tabBtn("103", "NFTC 103") +
       tabBtn("203", "NFTC 203") +
+      tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
       '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + (cardFilter === "today" ? ' style="display:none"' : '') + '>' +
       (showFutureCards ? '대기 카드 숨기기 (' + hid + '장)' : '대기 카드 포함 보기 (' + hid + '장)') + '</button>' +
@@ -2502,9 +2546,11 @@
     const c = deck[cardPos];
     const st = cardState(c.id);
     let dueTag;
-    if (!st || !st.nextReview) dueTag = '<span class="cdue new">새 카드</span>';
+    if (st && st.relearn) dueTag = '<span class="cdue relearn">재학습</span>';
+    else if (!st || !st.nextReview) dueTag = '<span class="cdue new">새 카드</span>';
     else if (cardDue(c)) dueTag = '<span class="cdue">오늘 복습</span>';
     else dueTag = '<span class="cdue next">' + esc(md(st.nextReview)) + ' 예정</span>';
+    const leechTag = isLeech(st) ? '<span class="cdue leech">거머리 · ' + st.lapses + '회 오답</span>' : '';
 
     const stepDots = '<span class="stepdots" title="' + (cardStep + 1) + '/3 단계">' +
       '<i class="' + (cardStep >= 0 ? "on" : "") + '"></i>' +
@@ -2516,7 +2562,7 @@
       '<span class="sunit">' + esc(c.unit) + '</span>' +
       '<span class="strack">트랙 ' + c.track + '</span>' +
       stepDots +
-      '<span class="spacer"></span>' + dueTag +
+      '<span class="spacer"></span>' + leechTag + dueTag +
       '<span class="spos">' + (cardPos + 1) + ' / ' + deck.length + '</span></div>';
 
     let h = "";
@@ -2541,8 +2587,12 @@
         '<div class="cbody">' + c.body + '</div>' +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
         '<div class="grades">' +
-          GRADES.map(g => '<button class="gbtn ' + g.cls + '" type="button" data-act="card-grade" data-g="' + g.g + '">' +
-            '<b>' + g.label + '</b><small>' + g.sub + '</small><em>' + g.key + '</em></button>').join("") +
+          GRADES.map(g => {
+            const nx = calcNextAnki(st, g.g);
+            const subTxt = nx.days === 0 ? "오늘 다시" : nx.days + "일";
+            return '<button class="gbtn ' + g.cls + '" type="button" data-act="card-grade" data-g="' + g.g + '">' +
+              '<b>' + g.label + '</b><small>' + subTxt + '</small><em>' + g.key + '</em></button>';
+          }).join("") +
         '</div>' +
         '<div class="sflip">숫자 <kbd>1</kbd>~<kbd>4</kbd> 로 난이도 선택 — 자동으로 다음 카드</div>' +
         '</article>';
@@ -2567,13 +2617,15 @@
     box.innerHTML = deck.map((c, i) => {
       const st = cardState(c.id);
       let s;
-      if (!st || !st.nextReview) s = '<span class="cs new">새 카드</span>';
+      if (st && st.relearn) s = '<span class="cs due">재학습</span>';
+      else if (!st || !st.nextReview) s = '<span class="cs new">새 카드</span>';
       else if (cardDue(c)) s = '<span class="cs due">오늘</span>';
       else s = '<span class="cs">' + esc(md(st.nextReview)) + '</span>';
+      const lmark = isLeech(st) ? '<span class="cdue leech" title="누적 오답 ' + st.lapses + '회">거머리</span>' : '';
       return '<button class="crow' + (i === cardPos ? " on" : "") + '" type="button" data-act="card-jump" data-pos="' + i + '">' +
         '<span class="ccode">' + esc(c.code) + '</span>' +
         '<span class="cq">' + esc(c.q) + '</span>' +
-        s + '</button>';
+        lmark + s + '</button>';
     }).join("");
   }
 
@@ -2606,12 +2658,24 @@
     if (!c || !gr) return;
     const prevDeck = cardDeck();
     const oldIdx = prevDeck.findIndex(x => x.id === c.id);
-    const st = S.cards[c.id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null };
-    st.interval = gr.days;
+    const st = S.cards[c.id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null, ease: 2.5, lapses: 0, relearn: false };
+    const nx = calcNextAnki(st, g);
+    st.interval = nx.days;
+    st.ease = nx.ease;
     st.reps = (Number(st.reps) || 0) + 1;
-    st.nextReview = addDays(today(), gr.days);
     st.last = today();
     st.grade = g;
+    if (g === 0) {
+      st.lapses = (Number(st.lapses) || 0) + 1;
+      st.relearn = true;
+      st.nextReview = today();
+      relearnQueue = relearnQueue.filter(id => id !== c.id);
+      relearnQueue.push(c.id);
+    } else {
+      st.relearn = false;
+      st.nextReview = addDays(today(), nx.days);
+      relearnQueue = relearnQueue.filter(id => id !== c.id);
+    }
     S.cards[c.id] = st;
     save("fx27_cards", S.cards);
     logCardGrade(g);   // 시간대별 암기 효율용 — 시각과 점수만
@@ -2619,13 +2683,18 @@
     const deck = cardDeck();
     if (!deck.length) {
       cardPos = 0;
+    } else if (g === 0) {
+      // 재학습 카드는 큐 뒤로 밀리고, 현재 자리에서 다음 카드를 이어서 표시
+      cardPos = Math.min(Math.max(0, oldIdx), deck.length - 1);
+      if (deck[cardPos].id === c.id && deck.length > 1) cardPos = 0;
     } else {
       const stillIdx = deck.findIndex(x => x.id === c.id);
       if (stillIdx >= 0) cardPos = (stillIdx + 1) % deck.length;
       else cardPos = Math.min(Math.max(0, oldIdx), deck.length - 1);
     }
     cardStep = 0;
-    toast(gr.label + " · " + gr.days + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다");
+    if (g === 0) toast("다시 · 오늘 세션 마지막에 한 번 더 나옵니다" + (st.lapses >= 3 ? " (거머리 카드)" : ""));
+    else toast(gr.label + " · " + nx.days + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다");
     syncCardTabs();
     paintStage();
     renderChrome();
@@ -3348,6 +3417,7 @@
       const id = btn.getAttribute("data-id");
       if (id && S.cards[id]) {
         S.cards[id].nextReview = today();
+        S.cards[id].relearn = false;
         save("fx27_cards", S.cards);
         toast("이 카드를 오늘 복습으로 되돌렸습니다");
         syncCardTabs();
@@ -3362,6 +3432,7 @@
       base.forEach(c => {
         if (S.cards[c.id] && !cardDue(c)) {
           S.cards[c.id].nextReview = today();
+          S.cards[c.id].relearn = false;
           cnt++;
         }
       });
