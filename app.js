@@ -46,7 +46,7 @@
   ];
   const TOTAL_TOPICS = 179;
 
-  // 출퇴근 암기테이프 41편 + 옥내소화전 자필노트 테이프
+  // 출퇴근 암기테이프 41편 + 옥내소화전·자탐 자필노트 테이프
   const TAPES = [
     { id: "ep01", ep: "ep01", code: "102",  name: "옥내소화전설비" },
     { id: "ep02", ep: "ep02", code: "103",  name: "스프링클러설비" },
@@ -89,7 +89,8 @@
     { id: "ep39", ep: "ep39", code: "607",  name: "전기저장시설" },
     { id: "ep40", ep: "ep40", code: "608",  name: "공동주택" },
     { id: "ep41", ep: "ep41", code: "609",  name: "창고시설" },
-    { id: "custom102", ep: "노트", code: "102", name: "옥내소화전 자필 노트 · 18트랙", alt: true }
+    { id: "custom102", ep: "노트", code: "102", name: "옥내소화전 자필 노트 · 18트랙", alt: true },
+    { id: "custom203", ep: "노트", code: "203", name: "자탐 자필 노트 · 14트랙", alt: true }
   ];
   const TAPE_SEED = {
     ep01: { done: "2026-11-25", memo: "트랙 2~20 청취" },
@@ -299,7 +300,7 @@
   ];
   const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
-  // 암기카드 32장 (cards.js) · 망각곡선 간격
+  // 암기카드 46장 (cards.js) · 망각곡선 간격
   const CARDS = Array.isArray(window.FX_CARDS) ? window.FX_CARDS : [];
   const GRADES = [
     { g: 0, key: "1", label: "다시", sub: "1일", days: 1,  cls: "again" },
@@ -922,7 +923,7 @@
     overview: ["전체 대시보드", "2027년 제27회 소방시설관리사 — 오늘 할 것부터."],
     study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 14일·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
-    cards: ["암기카드", "32장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
+    cards: ["암기카드", "46장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
   };
@@ -1092,7 +1093,7 @@
 
     h += '<div class="todo-i"><span class="ti">🎧</span><span class="tk">다음 테이프</span><span class="tv">' +
       (nt ? '<b>' + esc(nt.ep) + '</b> ' + esc(nt.name) + ' (NFTC ' + esc(nt.code) + ') — 트랙 1부터'
-          : '41편 모두 청취 완료 — 복습 낭독으로 돌리세요.') +
+          : '테이프를 모두 청취했습니다 — 복습 낭독으로 돌리세요.') +
       '</span><button class="ta" type="button" data-act="go-tape">테이프</button></div>';
 
     h += '<div class="todo-i"><span class="ti">📚</span><span class="tk">다음 1회독</span><span class="tv">' +
@@ -1992,7 +1993,7 @@
     const pct = Math.round(done / TAPES.length * 100);
     let h = "";
     h += '<div class="nextbox"><span class="nk">다음 청취</span><span class="nv">' +
-      (nt ? esc(nt.ep) + ' · ' + esc(nt.name) + ' (NFTC ' + esc(nt.code) + ') — 트랙 1부터' : '41편 모두 완료') +
+      (nt ? esc(nt.ep) + ' · ' + esc(nt.name) + ' (NFTC ' + esc(nt.code) + ') — 트랙 1부터' : '모두 완료') +
       '</span><span class="ns">' + done + ' / ' + TAPES.length + ' 완료 · ' + pct + '%</span></div>';
     h += '<div class="bar" style="margin:0 0 12px"><i style="width:' + pct + '%"></i></div>';
     h += '<div class="toolbar"><span class="xs muted">체크하면 오늘 날짜가 기록됩니다. 메모에 마지막 트랙을 남겨 두세요.</span></div>';
@@ -2010,7 +2011,7 @@
         '</div>';
     });
     h += '</div>';
-    h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>을 따로 듣습니다.</div>';
+    h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>을 따로 듣습니다.</div>';
     return h;
   }
 
@@ -2062,7 +2063,7 @@
     const st = storageStats();
     let h = "";
     h += '<div class="bk">';
-    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 42 · 과목 체크리스트 · 암기카드 32장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
+    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 43 · 과목 체크리스트 · 암기카드 46장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
       '<div class="btns"><button class="btn primary" type="button" data-act="export">⬇ JSON 내보내기</button></div>' +
       '<div class="bkinfo"><div><span>저장된 키</span><span>' + st.keys + '개</span></div>' +
       '<div><span>NFTC 1회독</span><span>' + nftcDoneItems() + '/34 · ' + nftcDoneTopics() + '/179</span></div>' +
@@ -2087,7 +2088,7 @@
       '<b>주의</b> · 브라우저 방문 기록·사이트 데이터를 지우면 함께 사라집니다. 시험 전에는 한 번씩 내보내 두세요.</div>';
 
     h += '<div class="sec"><div class="sec-head"><h2>초기화</h2><span class="sub">이 브라우저의 기록만 지웁니다</span></div>' +
-      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 42개, 과목 체크리스트, 암기카드 복습 기록, 공부시간 기록, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
+      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 43개, 과목 체크리스트, 암기카드 복습 기록, 공부시간 기록, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
       '<button class="btn danger" type="button" data-act="reset">' + (resetArmed ? "정말 지우려면 한 번 더 누르세요" : "모든 기록 지우기") + '</button></div></div>';
 
     return h;
@@ -2147,6 +2148,7 @@
     const dueN = dueCards().length;
     const n102 = CARDS.filter(c => c.code === "102").length;
     const n103 = CARDS.filter(c => c.code === "103").length;
+    const n203 = CARDS.filter(c => c.code === "203").length;
     const tabBtn = (f, label, n) => '<button class="tab' + (cardFilter === f ? " on" : "") + '" type="button" data-act="card-filter" data-filter="' + f + '">' + label + ' <b>' + n + '</b></button>';
 
     let h = "";
@@ -2155,6 +2157,7 @@
       tabBtn("all", "전체", CARDS.length) +
       tabBtn("102", "NFTC 102", n102) +
       tabBtn("103", "NFTC 103", n103) +
+      tabBtn("203", "NFTC 203", n203) +
       '</div><span class="spacer" style="flex:1"></span>' +
       '<span class="xs muted kbonly">Space 단계 넘기기 · 1~4 난이도 · ←→ 카드 이동</span></div>';
 
@@ -2215,7 +2218,7 @@
       '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
 
     const head = '<div class="scard-top">' +
-      '<span class="badge ' + (c.code === "102" ? "c102" : "c103") + '">NFTC ' + esc(c.code) + '</span>' +
+      '<span class="badge ' + (c.code === "102" ? "c102" : c.code === "203" ? "c203" : "c103") + '">NFTC ' + esc(c.code) + '</span>' +
       '<span class="sunit">' + esc(c.unit) + '</span>' +
       '<span class="strack">트랙 ' + c.track + '</span>' +
       stepDots +

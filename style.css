@@ -495,6 +495,7 @@ html[data-theme="dark"] .rb-go{color:#140806}
 .badge.c102{background:var(--brand-soft);color:var(--brand)}
 html[data-theme="dark"] .badge.c102{color:var(--brand2)}
 .badge.c103{background:var(--blue-soft);color:var(--blue)}
+.badge.c203{background:var(--amber-soft);color:var(--amber)}
 .deckbar{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow-sm);margin-bottom:12px;flex-wrap:wrap}
 .db-l{display:flex;flex-direction:column;min-width:132px}
 .db-l b{font-size:13px;font-weight:800;letter-spacing:-.02em}
