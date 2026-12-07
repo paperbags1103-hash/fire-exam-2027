@@ -201,6 +201,62 @@
     { k: "ca", label: "산출형 계산" }
   ];
 
+  /* 박호순 「소방시설등 점검실무」 9주 밴드스터디 (2026-12-07 ~ 2027-02-07)
+     월·화·목·금 저녁 강의 · 수·토·일 복습 · 일 19:00 주간테스트
+     주차 체크 + 교재 목차(제1~4장·부록)별 강의/복습/정리 체크를 fx27_band 하나로 저장한다. */
+  const BAND_KEY = "fx27_band";
+  const BAND_START = "2026-12-07";
+  const BAND_END = "2027-02-07";
+  const BAND_WEEKS = [
+    { n: 1, s: "2026-12-07", e: "2026-12-13" },
+    { n: 2, s: "2026-12-14", e: "2026-12-20" },
+    { n: 3, s: "2026-12-21", e: "2026-12-27" },
+    { n: 4, s: "2026-12-28", e: "2027-01-03" },
+    { n: 5, s: "2027-01-04", e: "2027-01-10" },
+    { n: 6, s: "2027-01-11", e: "2027-01-17" },
+    { n: 7, s: "2027-01-18", e: "2027-01-24" },
+    { n: 8, s: "2027-01-25", e: "2027-01-31" },
+    { n: 9, s: "2027-02-01", e: "2027-02-07" }
+  ];
+  const BAND_STAGES = [
+    { k: "lec", label: "강의" },
+    { k: "rev", label: "복습" },
+    { k: "test", label: "테스트" }
+  ];
+  const BAND_SEC_STAGES = [
+    { k: "lec", label: "강의" },
+    { k: "rev", label: "복습" },
+    { k: "sum", label: "정리" }
+  ];
+  const BAND_BOOK = [
+    { ch: "제1장 소방시설등 자체점검", secs: [
+      { id: "c1-1", t: "Sec 1. 자체점검 제도", p: "p.2" },
+      { id: "c1-2", t: "Sec 2. 자체점검 절차", p: "p.8" },
+      { id: "c1-3", t: "Sec 3. 자체점검 절차와 점검실무 과목과의 관계", p: "p.11" }
+    ] },
+    { ch: "제2장 소방대상물 확인 및 분석", secs: [
+      { id: "c2-1", t: "Sec 1. 대상물 분석하기", p: "p.12" },
+      { id: "c2-2", t: "Sec 2. 소방시설 구성요소 분석", p: "p.39" },
+      { id: "c2-3", t: "Sec 3. 소방시설 설계계산서 분석", p: "p.96" }
+    ] },
+    { ch: "제3장 소방시설 점검", secs: [
+      { id: "c3-1", t: "Sec 1. 현황자료 검토", p: "p.113" },
+      { id: "c3-2", t: "Sec 2. 소방시설 시공상태 점검", p: "p.132" },
+      { id: "c3-3", t: "Sec 3. 소방시설 작동 및 종합 점검", p: "p.132" },
+      { id: "c3-4", t: "Sec 4. 주요 설비별 상세 점검방법", p: "p.316" }
+    ] },
+    { ch: "제4장 소방시설 유지관리", secs: [
+      { id: "c4-1", t: "Sec 1. 소방시설의 유지보수 및 일상점검", p: "p.480" },
+      { id: "c4-2", t: "Sec 2. 소방시설의 운용 및 유지관리", p: "p.495" }
+    ] },
+    { ch: "부록", secs: [
+      { id: "ap-1", t: "부록 1. 소방시설 도시기호", p: "p.554" },
+      { id: "ap-2", t: "부록 2. 소방시설등(작동점검, 종합점검) 점검표 원문", p: "p.571" },
+      { id: "ap-3", t: "부록 3. 소방시설등 외관 점검표 원문", p: "p.641" }
+    ] }
+  ];
+  const BAND_SECS = BAND_BOOK.reduce((a, ch) => a.concat(ch.secs), []);
+
   // 정본 대조 주의노트
   const NOTES = [
     {
@@ -317,7 +373,7 @@
 
   /* ================= 2. 상태 · 저장 ================= */
 
-  const S = { nftc: {}, tape: {}, exam: {}, cards: {}, sub: {} };
+  const S = { nftc: {}, tape: {}, exam: {}, cards: {}, sub: {}, band: blankBand() };
   let lastSaved = null;
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -371,6 +427,13 @@
   }
 
   function blankNftc() { return { first: null, r3: null, r7: null, r14: null, memo: "" }; }
+
+  function blankBand() {
+    const b = { v: 1, weeks: {}, secs: {} };
+    BAND_WEEKS.forEach(w => { b.weeks[w.n] = { lec: null, rev: null, test: null }; });
+    BAND_SECS.forEach(s => { b.secs[s.id] = { lec: null, rev: null, sum: null, memo: "" }; });
+    return b;
+  }
 
   function loadAll() {
     ITEMS.forEach(it => {
@@ -433,6 +496,30 @@
     });
     study = loadStudy();
     timer = loadTimer();
+    S.band = loadBand();
+  }
+
+  // 9주 밴드스터디 — 저장된 값만 덮어쓰고, 없거나 깨진 항목은 빈 칸으로 둔다.
+  function loadBand() {
+    const b = blankBand();
+    const o = readJSON(BAND_KEY);
+    if (!o || typeof o !== "object") return b;
+    if (o.weeks && typeof o.weeks === "object") {
+      Object.keys(b.weeks).forEach(n => {
+        const v = o.weeks[n];
+        if (!v || typeof v !== "object") return;
+        BAND_STAGES.forEach(st => { if (v[st.k]) b.weeks[n][st.k] = String(v[st.k]); });
+      });
+    }
+    if (o.secs && typeof o.secs === "object") {
+      Object.keys(b.secs).forEach(id => {
+        const v = o.secs[id];
+        if (!v || typeof v !== "object") return;
+        BAND_SEC_STAGES.forEach(st => { if (v[st.k]) b.secs[id][st.k] = String(v[st.k]); });
+        if (typeof v.memo === "string") b.secs[id].memo = v.memo;
+      });
+    }
+    return b;
   }
 
   // 이미 fx27_meta 로 첫 실행을 마친 기기에도 새 테이프 기본값을 채운다.
@@ -1977,8 +2064,83 @@
     return '<div class="sx-row"><span class="sx-k">' + esc(k) + '</span><span class="sx-v' + (hot ? " hot" : "") + '">' + esc(val) + '</span></div>';
   }
 
+  /* ---------- 9주 밴드스터디 ---------- */
+  function bandCounts() {
+    let wd = 0, sd = 0;
+    BAND_WEEKS.forEach(w => BAND_STAGES.forEach(st => { if (S.band.weeks[w.n][st.k]) wd++; }));
+    BAND_SECS.forEach(s => BAND_SEC_STAGES.forEach(st => { if (S.band.secs[s.id][st.k]) sd++; }));
+    const wt = BAND_WEEKS.length * BAND_STAGES.length;
+    const stT = BAND_SECS.length * BAND_SEC_STAGES.length;
+    return { wd: wd, wt: wt, sd: sd, st: stT, pct: Math.round((wd + sd) / (wt + stT) * 100) };
+  }
+
+  function bandSection() {
+    const c = bandCounts();
+    const t = today();
+    const d = new Date();
+    const dow = d.getDay();
+    let cur = null;
+    BAND_WEEKS.forEach(w => { if (t >= w.s && t <= w.e) cur = w; });
+    let plan;
+    if (!cur) plan = (t < BAND_START ? "개강 전 · 12/7(월) 시작" : "9주 과정 종료");
+    else {
+      const lec = [1, 2, 4, 5].indexOf(dow) >= 0;
+      plan = "오늘(" + WD[dow] + ")은 " + (lec ? "강의" : "복습") + (dow === 0 ? " · 19:00 주간테스트" : "");
+    }
+    const span = BAND_START.replace(/-/g, ".") + " ~ " + BAND_END.replace(/-/g, ".");
+
+    let h = '<div class="sec" id="bandSec"><div class="sec-head"><h2>박호순 점검실무 9주 밴드스터디</h2>' +
+      '<span class="sub">' + span + ' · 9주</span>' +
+      '<span class="spacer" style="flex:1"></span>' +
+      '<span class="xs muted">주차 ' + c.wd + '/' + c.wt + ' · 교재 ' + c.sd + '/' + c.st + '</span></div>';
+    h += '<div class="band">';
+    h += '<div class="band-meta">' +
+      '<span class="bmeta"><b>강의</b>월·화·목·금 저녁</span>' +
+      '<span class="bmeta"><b>복습</b>수·토·일</span>' +
+      '<span class="bmeta"><b>주간테스트</b>일 19:00</span>' +
+      '<span class="band-now">' + (cur ? '<b>' + cur.n + '주차</b> · ' : '') + esc(plan) + '</span></div>';
+    h += '<div class="band-bar"><i style="width:' + c.pct + '%"></i></div>';
+
+    h += '<div class="bweeks">';
+    BAND_WEEKS.forEach(w => {
+      const isCur = cur && cur.n === w.n;
+      h += '<div class="bw' + (isCur ? " cur" : "") + '"><span class="bw-n">' + w.n + '주차</span>' +
+        '<span class="bw-d">' + md(w.s) + '~' + md(w.e) + '</span>' +
+        (isCur ? '<span class="bw-tag">이번 주</span>' : '') +
+        '<span class="bw-sp"></span><div class="ust bw-ust">';
+      BAND_STAGES.forEach(st => {
+        const v = S.band.weeks[w.n][st.k];
+        h += '<button class="sbtn' + (v ? " on" : "") + '" type="button" data-act="band-week" data-w="' + w.n + '" data-stage="' + st.k + '" aria-pressed="' + (v ? "true" : "false") + '" title="' + (v ? w.n + '주차 ' + st.label + ' ' + v + ' 체크' : w.n + '주차 ' + st.label + ' 체크') + '">' +
+          '<span class="tick">✓</span>' + st.label + '</button>';
+      });
+      h += '</div></div>';
+    });
+    h += '</div>';
+
+    BAND_BOOK.forEach(ch => {
+      h += '<div class="bch"><div class="bch-h"><b>' + esc(ch.ch) + '</b><span>' + ch.secs.length + '개 절</span></div><div class="units bunits">';
+      ch.secs.forEach(sec => {
+        const st = S.band.secs[sec.id];
+        h += '<div class="unit"><div class="u-h"><div class="u-n">' + esc(sec.t) + '</div>' +
+          '<span class="bpage">' + esc(sec.p) + '</span><div class="ust">';
+        BAND_SEC_STAGES.forEach(s4 => {
+          const on = !!st[s4.k];
+          h += '<button class="sbtn' + (on ? " on" : "") + '" type="button" data-act="band-sec" data-id="' + sec.id + '" data-stage="' + s4.k + '" aria-pressed="' + (on ? "true" : "false") + '" title="' + (on ? sec.t + ' ' + s4.label + ' ' + st[s4.k] + ' 체크' : sec.t + ' ' + s4.label + ' 체크') + '">' +
+            '<span class="tick">✓</span>' + s4.label + '</button>';
+        });
+        h += '</div></div>' +
+          '<input class="umemo" type="text" maxlength="90" data-bmemo="' + sec.id + '" placeholder="메모 · 진도" value="' + esc(st.memo) + '" aria-label="' + esc(sec.t) + ' 메모"></div>';
+      });
+      h += '</div></div>';
+    });
+    h += '<p class="band-note">체크는 누르는 즉시 브라우저에 저장되고, PC·폰 Gist 동기화·JSON 백업에 함께 실립니다. 주차 칩은 <b>강의(그 주 강의 수강)</b> · <b>복습(수·토·일 복습)</b> · <b>테스트(일 19:00)</b>입니다.</p>';
+    h += '</div></div>';
+    return h;
+  }
+
   function renderExam() {
-    let h = scheduleSection();
+    let h = bandSection();
+    h += scheduleSection();
     ["1차", "2차"].forEach(kind => {
       const p = examPct(kind);
       h += '<div class="sec"><div class="sec-head"><h2>' + kind + ' 과목</h2>' +
@@ -2153,7 +2315,7 @@
     const st = storageStats();
     let h = "";
     h += '<div class="bk">';
-    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 43 · 과목 체크리스트 · 암기카드 46장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
+    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 43 · 과목 체크리스트 · 9주 밴드스터디 · 암기카드 46장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
       '<div class="btns"><button class="btn primary" type="button" data-act="export">⬇ JSON 내보내기</button></div>' +
       '<div class="bkinfo"><div><span>저장된 키</span><span>' + st.keys + '개</span></div>' +
       '<div><span>NFTC 1회독</span><span>' + nftcDoneItems() + '/34 · ' + nftcDoneTopics() + '/179</span></div>' +
@@ -2649,7 +2811,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_sub", "fx27_study"];
+  const SYNC_EXACT = ["fx27_cards", "fx27_sub", "fx27_study", "fx27_band"];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -2969,6 +3131,21 @@
     s.done = s.done ? null : today();
     saveTape(id);
   }
+  function saveBand() { save(BAND_KEY, S.band); }
+
+  function toggleBandWeek(n, k) {
+    const w = S.band.weeks[n];
+    if (!w) return;
+    w[k] = w[k] ? null : today();
+    saveBand();
+  }
+  function toggleBandSec(id, k) {
+    const s = S.band.secs[id];
+    if (!s) return;
+    s[k] = s[k] ? null : today();
+    saveBand();
+  }
+
   function toggleExam(subId, unitIdx, k) {
     const st = S.exam[subId][unitIdx];
     st[k] = st[k] ? null : today();
@@ -3005,15 +3182,16 @@
 
   function summarizeImport(obj) {
     const data = (obj && obj.data && typeof obj.data === "object") ? obj.data : obj;
-    let nftc = 0, tape = 0, exam = 0, study = 0, other = 0;
+    let nftc = 0, tape = 0, exam = 0, study = 0, band = 0, other = 0;
     Object.keys(data || {}).forEach(k => {
       if (k.indexOf("nftc_") === 0) nftc++;
       else if (k.indexOf("fx27_tape_") === 0) tape++;
       else if (k.indexOf("fx27_exam_") === 0) exam++;
       else if (k === STUDY_KEY) study++;
+      else if (k === BAND_KEY) band++;
       else other++;
     });
-    return { data: data, nftc: nftc, tape: tape, exam: exam, study: study, other: other, meta: obj && obj.exportedAt ? obj.exportedAt : null };
+    return { data: data, nftc: nftc, tape: tape, exam: exam, study: study, band: band, other: other, meta: obj && obj.exportedAt ? obj.exportedAt : null };
   }
 
   function showPreview(info) {
@@ -3023,6 +3201,7 @@
     box.innerHTML = '<div class="preview">' +
       '<b>불러올 내용</b> · NFTC ' + info.nftc + '개 키 · 테이프 ' + info.tape + '개 키 · 과목 ' + info.exam + '개 키' +
       (info.study ? ' · 공부시간 기록' : '') +
+      (info.band ? ' · 9주 밴드스터디' : '') +
       (info.other ? ' · 기타 ' + info.other + '개' : '') +
       (info.meta ? '<br>내보낸 시각: ' + esc(info.meta.replace("T", " ").slice(0, 19)) : '') +
       '<div class="btns"><button class="btn primary" type="button" data-act="import-apply">적용</button>' +
@@ -3178,6 +3357,17 @@
       return;
     }
 
+    if (act === "band-week") {
+      toggleBandWeek(+btn.getAttribute("data-w"), btn.getAttribute("data-stage"));
+      renderExam();
+      return;
+    }
+    if (act === "band-sec") {
+      toggleBandSec(btn.getAttribute("data-id"), btn.getAttribute("data-stage"));
+      renderExam();
+      return;
+    }
+
     if (act === "exam-toggle") {
       toggleExam(btn.getAttribute("data-sub"), +btn.getAttribute("data-unit"), btn.getAttribute("data-stage"));
       renderExam();
@@ -3242,6 +3432,11 @@
       if (S.exam[sub] && S.exam[sub][i]) { S.exam[sub][i].memo = t.value; saveExam(sub); }
       return;
     }
+    if (t.hasAttribute && t.hasAttribute("data-bmemo")) {
+      const id = t.getAttribute("data-bmemo");
+      if (S.band.secs[id]) { S.band.secs[id].memo = t.value; saveBand(); }
+      return;
+    }
     if (t.id === "nftcQ") { nftcQuery = t.value; renderNftcList(); return; }
   });
 
@@ -3257,7 +3452,7 @@
         try {
           const obj = JSON.parse(String(reader.result));
           importPayload = summarizeImport(obj);
-          if (!importPayload.nftc && !importPayload.tape && !importPayload.exam && !importPayload.study) {
+          if (!importPayload.nftc && !importPayload.tape && !importPayload.exam && !importPayload.study && !importPayload.band) {
             importPayload = null;
             showPreview(null);
             toast("이 파일에는 진도 데이터가 없습니다.");
@@ -3278,7 +3473,7 @@
 
   // Enter 로 메모 확정(모바일 키보드 닫기)
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && e.target && (e.target.hasAttribute("data-memo") || e.target.hasAttribute("data-tmemo") || e.target.hasAttribute("data-umemo"))) {
+    if (e.key === "Enter" && e.target && (e.target.hasAttribute("data-memo") || e.target.hasAttribute("data-tmemo") || e.target.hasAttribute("data-umemo") || e.target.hasAttribute("data-bmemo"))) {
       e.target.blur();
     }
   });
