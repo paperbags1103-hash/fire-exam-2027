@@ -91,7 +91,8 @@
     { id: "ep41", ep: "ep41", code: "609",  name: "창고시설" },
     { id: "custom102", ep: "노트", code: "102", name: "옥내소화전 자필 노트 · 18트랙", alt: true },
     { id: "custom103", ep: "노트", code: "103", name: "스프링클러 자필 노트 · 14트랙", alt: true },
-    { id: "custom203", ep: "노트", code: "203", name: "자탐 자필 노트 · 14트랙", alt: true }
+    { id: "custom203", ep: "노트", code: "203", name: "자탐 자필 노트 · 14트랙", alt: true },
+    { id: "custom501", ep: "노트", code: "501", name: "제연설비 자필 노트 · 10트랙", alt: true }
   ];
   const TAPE_SEED = {
     ep01: { done: "2026-11-25", memo: "트랙 2~20 청취" },
@@ -2517,6 +2518,7 @@
       tabBtn("102", "NFTC 102") +
       tabBtn("103", "NFTC 103") +
       tabBtn("203", "NFTC 203") +
+      tabBtn("501", "NFTC 501") +
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
@@ -2663,7 +2665,7 @@
       '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
 
     const head = '<div class="scard-top">' +
-      '<span class="badge ' + (c.code === "102" ? "c102" : c.code === "203" ? "c203" : "c103") + '">NFTC ' + esc(c.code) + '</span>' +
+      '<span class="badge ' + (c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : "c103") + '">NFTC ' + esc(c.code) + '</span>' +
       (c.kind === "num" ? '<span class="cdue" style="background:rgba(37,99,235,.12);color:#1d4ed8">🔢 숫자</span>' : '') +
       '<span class="sunit">' + esc(c.unit) + '</span>' +
       '<span class="strack">트랙 ' + c.track + '</span>' +
