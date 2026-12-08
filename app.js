@@ -2864,6 +2864,7 @@
       save("fx27_nftc", S.nftc);
     }
     logCardGrade(g);   // 시간대별 암기 효율용 — 시각과 점수만
+    const subHit = (g === 3 && !clozeMode) ? linkSubReview(c.id) : "";   // '완벽'이면 세부 주제 +3/+7/+14 복습일도 함께 기록
 
     const deck = cardDeck();
     if (!deck.length) {
@@ -2879,7 +2880,7 @@
     }
     cardStep = 0;
     if (g === 0) toast("다시 · 오늘 세션 마지막에 한 번 더 나옵니다" + (st.lapses >= 3 ? " (거머리 카드)" : ""));
-    else toast(gr.label + " · " + nx.days + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다");
+    else toast(gr.label + " · " + nx.days + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다" + (subHit ? " · 세부 " + subHit + " 복습도 기록" : ""));
     syncCardTabs();
     paintStage();
     renderChrome();
@@ -3421,6 +3422,21 @@
     }
     renderNftc();
     renderChrome();
+  }
+
+  // 카드 '완벽' 처리 시, 그 주제의 밀린 복습 지점(+3/+7/+14일) 중 가장 오래된 빈 칸 하나를 오늘 날짜로 채운다.
+  function linkSubReview(id) {
+    const s = S.sub[id];
+    if (!s || !s.first) return "";
+    const t = today();
+    let hit = null;
+    STAGES.forEach(st => {
+      if (hit || s[st.k]) return;
+      if (diffDays(t, addDays(s.first, st.d)) >= 0) { s[st.k] = t; hit = st; }
+    });
+    if (!hit) return "";
+    save("fx27_sub", S.sub);
+    return hit.label;
   }
 
   function toggleSubStage(id, k) {
