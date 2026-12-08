@@ -1042,6 +1042,21 @@
   let showFutureCards = false;   // true면 미래 복습일 카드도 덱에 포함
   let clozeMode = false;         // true면 일반 암기카드도 빈칸 퀴즈 모드로 출제
   let recallDrafts = {};         // 카드별 세션 내 백지 인출 메모
+  let recallMemoHeight = (function () {
+    try {
+      const v = parseInt(localStorage.getItem("fx27_recall_h") || "", 10);
+      return v >= 48 && v <= 800 ? v : 0;
+    } catch (e) { return 0; }
+  })();
+  let recallResizeObserver = null;
+  function saveRecallMemoHeight(el) {
+    if (!el || !el.style || !el.style.height) return;
+    const h = Math.round(parseFloat(el.style.height));
+    if (h >= 48 && h <= 800 && h !== recallMemoHeight) {
+      recallMemoHeight = h;
+      try { localStorage.setItem("fx27_recall_h", String(h)); } catch (e) {}
+    }
+  }
   let relearnQueue = [];         // 당일 '다시' 누른 카드 id 순서(뒤로 미루기용)
   let cardPos = 0;
   let subOpen = {};
@@ -2689,21 +2704,23 @@
         '</article>';
     } else if (cardStep === 0) {
       const draft = recallDrafts[c.id] || "";
+      const memoStyle = recallMemoHeight ? ' style="height:' + recallMemoHeight + 'px"' : '';
       h += '<article class="scard front" data-act="card-flip">' + head +
         '<div class="sq">' + esc(c.q) + '</div>' +
-        '<div class="recall-wrap"><textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 답 보기 전에 떠올린 두문자·키워드를 적어 보세요">' + esc(draft) + '</textarea></div>' +
+        '<div class="recall-wrap"><textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 답 보기 전에 떠올린 두문자·키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
         '<div class="stepnote"><b>① 문제</b> — 먼저 답의 항목' + (targetN >= 2 ? '(' + targetN + '개)' : '') + '을 떠올려 보세요. 두문자는 다음 단계에서 나옵니다.</div>' +
         '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>② 두문자</b> 보기</div>' +
         '</article>';
     } else if (cardStep === 1) {
       const draft = recallDrafts[c.id] || "";
+      const memoStyle = recallMemoHeight ? ' style="height:' + recallMemoHeight + 'px"' : '';
       h += '<article class="scard mid" data-act="card-flip">' + head +
         '<div class="sq small">' + esc(c.q) + '</div>' +
         (c.hint
           ? '<div class="mnembig"><span>② 두문자</span><b>' + esc(c.hint) + '</b></div>' +
             '<div class="stepnote">이 두문자로 항목을 떠올린 뒤 정본 조문으로 확인하세요.</div>'
           : '<div class="mnembig none"><span>② 두문자</span><b>두문자 없음</b><em>표·숫자로 외우는 카드입니다</em></div>') +
-        '<div class="recall-wrap"><textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 두문자를 보고 떠올린 키워드를 적어 보세요">' + esc(draft) + '</textarea></div>' +
+        '<div class="recall-wrap"><textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 두문자를 보고 떠올린 키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
         '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>③ 정본 조문</b> 보기</div>' +
         '</article>';
     } else {
@@ -2734,6 +2751,16 @@
       '</div>';
 
     box.innerHTML = h;
+    const memoEl = $("#recallMemo");
+    if (memoEl) {
+      if (recallResizeObserver) recallResizeObserver.disconnect();
+      if (typeof ResizeObserver !== "undefined") {
+        recallResizeObserver = new ResizeObserver(function () { saveRecallMemoHeight(memoEl); });
+        recallResizeObserver.observe(memoEl);
+      }
+      memoEl.addEventListener("mouseup", function () { saveRecallMemoHeight(memoEl); });
+      memoEl.addEventListener("touchend", function () { saveRecallMemoHeight(memoEl); });
+    }
     paintDeckList(deck);
   }
 
