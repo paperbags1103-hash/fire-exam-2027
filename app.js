@@ -374,7 +374,7 @@
 
   /* ================= 2. 상태 · 저장 ================= */
 
-  const S = { nftc: {}, tape: {}, exam: {}, cards: {}, sub: {}, band: blankBand() };
+  const S = { nftc: {}, tape: {}, exam: {}, cards: {}, clozeCards: {}, sub: {}, band: blankBand() };
   let lastSaved = null;
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -456,7 +456,7 @@
       }
       S.tape[t.id] = s;
     });
-    CARDS.forEach(c => { S.cards[c.id] = null; S.sub[c.id] = null; });
+    CARDS.forEach(c => { S.cards[c.id] = null; S.clozeCards[c.id] = null; S.sub[c.id] = null; });
     const so = readJSON("fx27_sub");
     if (so && typeof so === "object") {
       Object.keys(so).forEach(id => {
@@ -474,6 +474,23 @@
         const v = co[id];
         if (!S.cards.hasOwnProperty(id) || !v || typeof v !== "object") return;
         S.cards[id] = {
+          nextReview: v.nextReview ? String(v.nextReview) : null,
+          interval: Number(v.interval) || 0,
+          reps: Number(v.reps) || 0,
+          last: v.last ? String(v.last) : null,
+          grade: typeof v.grade === "number" ? v.grade : null,
+          ease: typeof v.ease === "number" ? Math.min(3.0, Math.max(1.3, v.ease)) : 2.5,
+          lapses: Number(v.lapses) || 0,
+          relearn: !!v.relearn
+        };
+      });
+    }
+    const cco = readJSON("fx27_cloze_cards");
+    if (cco && typeof cco === "object") {
+      Object.keys(cco).forEach(id => {
+        const v = cco[id];
+        if (!S.clozeCards.hasOwnProperty(id) || !v || typeof v !== "object") return;
+        S.clozeCards[id] = {
           nextReview: v.nextReview ? String(v.nextReview) : null,
           interval: Number(v.interval) || 0,
           reps: Number(v.reps) || 0,
@@ -985,10 +1002,10 @@
     return s.first ? addDays(s.first, days) : null;
   }
   function cardsByCode(code) { return CARDS.filter(c => c.code === code && c.kind !== "num"); }
-  function dueCardsByCode(code) { return cardsByCode(code).filter(cardDue); }
+  function dueCardsByCode(code) { return cardsByCode(code).filter(c => cardDue(c, S.cards)); }
   function needsReview(code) {
     const linked = cardsByCode(code);
-    if (linked.length) return linked.some(cardDue);
+    if (linked.length) return linked.some(c => cardDue(c, S.cards));
     const s = S.nftc[code];
     if (!s.first) return false;
     const t = today();
@@ -1059,6 +1076,7 @@
     }
   }
   let relearnQueue = [];         // 당일 '다시' 누른 카드 id 순서(뒤로 미루기용)
+  let clozeRelearnQueue = [];    // 빈칸 퀴즈용 별도 재학습 큐
   let cardPos = 0;
   let subOpen = {};
   let clauseOpen = {};   // 세부 주제별 조문 펼침 상태 (기억만, 저장 안 함)
@@ -2022,7 +2040,7 @@
       '<span class="cnt">' + it.n + '주제</span></div>';
 
     const linked = cardsByCode(it.code);
-    const linkedDue = linked.filter(cardDue).length;
+    const linkedDue = linked.filter(c => cardDue(c, S.cards)).length;
     h += '<div class="nb2">';
     if (it.tags.indexOf("top7") >= 0) h += '<span class="badge top7">2차 TOP7</span>';
     if (it.tags.indexOf("no1") >= 0) h += '<span class="badge no1">1차 기출 0</span>';
@@ -2376,15 +2394,19 @@
 
   /* ================= 5.5 암기카드 · 복습 알림 ================= */
 
-  function cardState(id) { return S.cards[id] || null; }
-  function cardDue(c) {
-    const st = S.cards[c.id];
+  function activeCardMap() { return clozeMode ? S.clozeCards : S.cards; }
+  function activeCardKey() { return clozeMode ? "fx27_cloze_cards" : "fx27_cards"; }
+  function activeRelearnQueue() { return clozeMode ? clozeRelearnQueue : relearnQueue; }
+  function setActiveRelearnQueue(q) { if (clozeMode) clozeRelearnQueue = q; else relearnQueue = q; }
+  function cardState(id) { return activeCardMap()[id] || null; }
+  function cardDue(c, map) {
+    const st = (map || activeCardMap())[c.id];
     if (!st || !st.nextReview) return true;
     return diffDays(today(), st.nextReview) >= 0;
   }
-  function dueCards() { return CARDS.filter(cardDue); }
-  function cardsSeen() { return CARDS.filter(c => { const s = S.cards[c.id]; return s && s.reps > 0; }).length; }
-  function cardsTodayCount() { return CARDS.filter(c => { const s = S.cards[c.id]; return s && s.last === today(); }).length; }
+  function dueCards() { return CARDS.filter(c => cardDue(c, S.cards)); }
+  function cardsSeen() { const m = activeCardMap(); return CARDS.filter(c => { const s = m[c.id]; return s && s.reps > 0; }).length; }
+  function cardsTodayCount() { const m = activeCardMap(); return CARDS.filter(c => { const s = m[c.id]; return s && s.last === today(); }).length; }
 
   function calcNextAnki(st, g) {
     const curIv = st ? (Number(st.interval) || 0) : 0;
@@ -2418,25 +2440,27 @@
     return CARDS.filter(c => {
       if (f === "all" || f === "today") return true;
       if (f === "num") return c.kind === "num";
-      if (f === "leech") return isLeech(S.cards[c.id]);
+      if (f === "leech") return isLeech(activeCardMap()[c.id]);
       return c.code === f;
     });
   }
 
   function cardDeck() {
+    const m = activeCardMap();
+    const rq = activeRelearnQueue();
     let arr = cardDeckBase(cardFilter);
     if (cardFilter === "today" || !showFutureCards) {
-      arr = arr.filter(cardDue);
+      arr = arr.filter(c => cardDue(c, m));
     }
     arr = arr.slice().sort((a, b) => {
-      const sa = S.cards[a.id];
-      const sb = S.cards[b.id];
+      const sa = m[a.id];
+      const sb = m[b.id];
       const ra = sa && sa.relearn ? 1 : 0;
       const rb = sb && sb.relearn ? 1 : 0;
       if (ra !== rb) return ra - rb;   // 당일 재학습 카드는 뒤로
       if (ra === 1 && rb === 1) {
-        const qa = relearnQueue.indexOf(a.id);
-        const qb = relearnQueue.indexOf(b.id);
+        const qa = rq.indexOf(a.id);
+        const qb = rq.indexOf(b.id);
         if (qa !== qb) return qa - qb;
       }
       if (cardFilter === "today") {
@@ -2544,7 +2568,7 @@
 
   function paintDeckMeta(deck) {
     const n = deck.length;
-    const seen = deck.filter(c => { const s = S.cards[c.id]; return s && s.reps > 0; }).length;
+    const seen = deck.filter(c => { const s = activeCardMap()[c.id]; return s && s.reps > 0; }).length;
     const el = $("#deckCount");
     if (el) el.textContent = "이 덱 " + n + "장";
     const sub = $("#deckSub");
@@ -2814,7 +2838,8 @@
     if (!c || !gr) return;
     const prevDeck = cardDeck();
     const oldIdx = prevDeck.findIndex(x => x.id === c.id);
-    const st = S.cards[c.id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null, ease: 2.5, lapses: 0, relearn: false };
+    const m = activeCardMap();
+    const st = m[c.id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null, ease: 2.5, lapses: 0, relearn: false };
     const nx = calcNextAnki(st, g);
     st.interval = nx.days;
     st.ease = nx.ease;
@@ -2825,17 +2850,16 @@
       st.lapses = (Number(st.lapses) || 0) + 1;
       st.relearn = true;
       st.nextReview = today();
-      relearnQueue = relearnQueue.filter(id => id !== c.id);
-      relearnQueue.push(c.id);
+      setActiveRelearnQueue(activeRelearnQueue().filter(id => id !== c.id).concat([c.id]));
     } else {
       st.relearn = false;
       st.nextReview = addDays(today(), nx.days);
-      relearnQueue = relearnQueue.filter(id => id !== c.id);
+      setActiveRelearnQueue(activeRelearnQueue().filter(id => id !== c.id));
     }
-    S.cards[c.id] = st;
-    delete recallDrafts[c.id];
-    save("fx27_cards", S.cards);
-    if (c.kind !== "num" && S.nftc[c.code] && !S.nftc[c.code].first) {
+    m[c.id] = st;
+    if (!clozeMode) delete recallDrafts[c.id];
+    save(activeCardKey(), m);
+    if (!clozeMode && c.kind !== "num" && S.nftc[c.code] && !S.nftc[c.code].first) {
       S.nftc[c.code].first = today();
       save("fx27_nftc", S.nftc);
     }
@@ -3092,7 +3116,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_sub", "fx27_study", "fx27_band"];
+  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band"];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -3588,8 +3612,10 @@
     }
     if (act === "toggle-cloze-mode") {
       clozeMode = !clozeMode;
+      cardPos = 0; cardStep = 0;
       syncCardTabs();
       paintStage();
+      toast(clozeMode ? "빈칸 퀴즈 ON — 통암기 카드와 별도로 복습 일정이 저장됩니다" : "일반 통암기 카드로 전환했습니다");
       return;
     }
     if (act === "toggle-future-cards") {
@@ -3601,10 +3627,11 @@
     }
     if (act === "reset-card-due") {
       const id = btn.getAttribute("data-id");
-      if (id && S.cards[id]) {
-        S.cards[id].nextReview = today();
-        S.cards[id].relearn = false;
-        save("fx27_cards", S.cards);
+      const m = activeCardMap();
+      if (id && m[id]) {
+        m[id].nextReview = today();
+        m[id].relearn = false;
+        save(activeCardKey(), m);
         toast("이 카드를 오늘 복습으로 되돌렸습니다");
         syncCardTabs();
         paintStage();
@@ -3614,16 +3641,17 @@
     }
     if (act === "reset-deck-due") {
       const base = cardDeckBase(cardFilter);
+      const m = activeCardMap();
       let cnt = 0;
       base.forEach(c => {
-        if (S.cards[c.id] && !cardDue(c)) {
-          S.cards[c.id].nextReview = today();
-          S.cards[c.id].relearn = false;
+        if (m[c.id] && !cardDue(c, m)) {
+          m[c.id].nextReview = today();
+          m[c.id].relearn = false;
           cnt++;
         }
       });
       if (cnt) {
-        save("fx27_cards", S.cards);
+        save(activeCardKey(), m);
         toast(cnt + "장을 오늘 복습으로 초기화했습니다");
       }
       cardPos = 0; cardStep = 0;
