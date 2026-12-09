@@ -3567,6 +3567,7 @@
     if (gameMode === "A" && gameA && gameA.cur && gameA.cur.done && !gameA.ended && !gameAuto) {
       gameAuto = setTimeout(function () { gameAdvance(); }, GAME_AUTO_NEXT);
     }
+    renderChrome();   // 판 수 배지 등 사이드바 숫자도 함께 맞춘다
   }
 
   function gameRecordsHtml() {
@@ -3651,7 +3652,9 @@
   function gameSummary(c) {
     if (!c) return "";
     const parsed = splitClauseBlocks(c.body || "");
-    const texts = parsed.blocks.filter(b => b.plain && b.plain.trim()).slice(0, 2).map(b => b.plain.trim());
+    const all = parsed.blocks.filter(b => b.plain && b.plain.trim());
+    const numbered = all.filter(b => b.itemIdx >= 0);
+    const texts = (numbered.length ? numbered : all).slice(0, 2).map(b => b.plain.trim());
     if (texts.length) return texts.map(t => esc(t.length > 150 ? t.slice(0, 150) + "…" : t)).join("<br>");
     const plain = String(c.body || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     if (!plain) return esc(c.q || "");
