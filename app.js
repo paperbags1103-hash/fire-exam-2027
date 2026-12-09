@@ -362,7 +362,7 @@
   ];
   const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
-  // 암기카드 46장 (cards.js) · 망각곡선 간격
+  // 암기카드 덱(cards.js) · 망각곡선 간격 — 장수는 CARDS.length 로만 센다(하드코딩 금지)
   const CARDS = Array.isArray(window.FX_CARDS) ? window.FX_CARDS : [];
   const GRADES = [
     { g: 0, key: "1", label: "다시", sub: "오늘 다시", days: 0,  cls: "again" },
@@ -587,6 +587,8 @@
   let timerResetArmed = false;
   let timerBigArmed = false;
   let tlIso = today();          // 하루 타임라인이 보여 주는 날짜
+  let dayView = "14";           // 기록 보기: 14(최근 14일) | month(월별) | all(전체)
+  let dayMonth = "";            // 월별 보기에서 고른 달 ('YYYY-MM')
   let tlDelArmed = 0;           // 세션 삭제 두 번 누르기용 (세션 시작 시각)
   const CARD_LOG_CAP = 500;     // 카드 평가 로그 상한 (시각·점수만)
 
@@ -723,6 +725,16 @@
   }
 
   function studyMs(iso) { return (study.days && study.days[iso]) || 0; }
+  // 그 날 세션(타임라인)에 남은 시간의 합 — days 와 다를 수 있다.
+  function daySessionMs(iso) {
+    const list = (study.sessions && study.sessions[iso]) || [];
+    if (!Array.isArray(list)) return 0;
+    return list.reduce((a, s) => a + Math.max(0, Math.round(Number(s && s.ms)) || 0), 0);
+  }
+  // 타임라인에 그려지지 않은 기록(직접 입력 · 하루 타임라인이 없던 예전 버전 저장분).
+  function dayOffTimelineMs(iso) {
+    return Math.max(0, studyMs(iso) - daySessionMs(iso));
+  }
   function setStudyMs(iso, ms) {
     const v = Math.max(0, Math.min(STUDY_DAY_CAP, Math.round(Number(ms) || 0)));
     if (v > 0) study.days[iso] = v;
@@ -852,7 +864,10 @@
     const added = studyMs(iso) - before;
     // 일시정지 상태로 저장하면 마지막 일시정지 시점에서 세션이 끝난 것으로 봅니다.
     const endAt = timer.running ? now : (timer.pausedAt || now);
-    const startAt = timer.sessionStartAt || (endAt - added);
+    // 세션 시작점이 없거나(예전 형식) 종료점보다 뒤면(기기 시계 변경) 세션을 통째로 잃지 않게 되돌려 잡는다.
+    // 여기서 걸러지지 않으면 days 만 늘고 sessions 는 비어서 하루 합계와 타임라인이 어긋난다.
+    let startAt = Math.round(Number(timer.sessionStartAt) || 0);
+    if (!(startAt > 0) || startAt >= endAt) startAt = Math.max(1, endAt - added);
     recordSession(iso, { s: startAt, e: endAt, ms: added, p: timer.pauses });
     timer = blankTimer();
     saveTimerState();
@@ -894,15 +909,21 @@
     if (mode === "add" && min <= 0) { toast("추가할 분을 입력하세요."); return; }
     if (mode === "add") setStudyMs(iso, studyMs(iso) + min * 60000);
     else setStudyMs(iso, mode === "set" ? min * 60000 : 0);
+    // 지우기는 그 날 기록 전체를 지우는 것이므로 타임라인 세션도 함께 지운다.
+    // (남겨 두면 세션 도형은 그대로인데 합계만 0이 되어 두 숫자가 어긋난다)
+    if (mode === "clear" && study.sessions) delete study.sessions[iso];
     saveStudyState();
     renderStudy();
     const d = $("#stDate"); if (d) d.value = iso;
     updateStudyCur();
     renderChrome();
     paintTimer();
+    const off = dayOffTimelineMs(iso);
     toast(mode === "clear"
-      ? iso + " 기록을 지웠습니다"
-      : iso + " · " + fmtDur(studyMs(iso)) + (mode === "add" ? " (" + min + "분 더함)" : "으로 맞췄습니다"));
+      ? iso + " 기록과 타임라인 세션을 지웠습니다"
+      : iso + " · " + fmtDur(studyMs(iso)) +
+        (mode === "add" ? " (" + min + "분 더함" : "으로 맞췄습니다") +
+        (off >= 60000 ? " · 타임라인 밖 " + fmtDur(off) : ""));
   }
   function saveStudyGoal() {
     const el = $("#stGoal");
@@ -1050,9 +1071,9 @@
   /* ================= 4. 화면 상태 ================= */
   const TITLES = {
     overview: ["전체 대시보드", "2027년 제27회 소방시설관리사 — 오늘 할 것부터."],
-    study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 14일·8주 단위로 확인합니다"],
+    study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 최근 14일·월별·전체·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
-    cards: ["암기카드", "46장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
+    cards: ["암기카드", CARDS.length + "장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
     game: ["🎮 두문자 퍼즐 · 60초 타임 · 🚨 현장 점검", "두문자 순서 조립 5문제 · 제목↔두문자 4×2 · ⚡60초 수치·OX · 🚨현장 점검 5건"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
@@ -1349,10 +1370,8 @@
 
     h += '<div class="sec"><div class="sec-head"><h2>이번 주</h2><span class="sub">월~일 · 시간:분</span></div>' + studyWeekBars() + '</div>';
 
-    h += '<div class="sec"><div class="sec-head"><h2>최근 14일</h2>' +
-      '<span class="sub">공부한 날은 체크, 빈 날은 직접 넣을 수 있습니다</span></div>' + studyDayList() + '</div>';
-
-    h += '<div class="sec"><div class="sec-head"><h2>지난 8주</h2><span class="sub">칸을 누르면 그 날 타임라인 · 기록 수정은 위 14일의 수정</span></div>' + studyHeatmap() + '</div>';
+    h += studyDaysSectionHtml();
+    h += '<div class="sec"><div class="sec-head"><h2>지난 8주</h2><span class="sub">칸을 누르면 그 날 타임라인 · 날짜 수정은 위 기록 보기의 수정</span></div>' + studyHeatmap() + '</div>';
 
     h += '<div class="sec"><div class="sec-head"><h2>직접 입력 · 목표</h2><span class="sub">타이머를 못 켠 날 보정용</span></div>' + studyFormHtml() + '</div>';
 
@@ -1386,9 +1405,28 @@
     return h;
   }
 
+  // 날짜 한 줄 — 최근 14일·월별·전체 보기에서 같이 쓴다.
+  function studyDayRow(d, isToday) {
+    const goal = (study.goalMin || 0) * 60000;
+    const ms = studyMs(d);
+    const off = dayOffTimelineMs(d);
+    const pct = goal > 0 ? Math.min(100, Math.round(ms / goal * 100)) : (ms > 0 ? 100 : 0);
+    const dt = d.split("-").map(Number);
+    const wd = WD[new Date(dt[0], dt[1] - 1, dt[2]).getDay()];
+    const ok = ms >= STUDY_DAY_MIN;
+    return '<div class="drow' + (isToday ? " today" : "") + (ok ? " ok" : "") + '"' +
+        (off >= 60000 ? ' title="' + d + ' · 타임라인 밖 기록 ' + fmtDur(off) + '"' : '') + '>' +
+      '<button class="dd ddbtn" type="button" data-act="study-tl" data-date="' + d + '" title="' + d + ' 타임라인 보기">' +
+        (isToday ? "오늘" : md(d)) + ' <em>' + wd + '</em></button>' +
+      '<span class="dbar"><i style="width:' + pct + '%"></i></span>' +
+      '<b class="dv">' + (ok ? "✓ " : "") + (ms ? fmtDur(ms) : "–") +
+        (off >= 60000 ? '<i class="offtl" title="타임라인 밖 기록 ' + fmtDur(off) + '">⧗</i>' : '') + '</b>' +
+      '<button class="dedit" type="button" data-act="study-edit" data-date="' + d + '">수정</button>' +
+      '</div>';
+  }
+
   function studyDayList() {
     const t = today();
-    const goal = (study.goalMin || 0) * 60000;
     let studied = 0;
     for (let i = 0; i < 14; i++) { if (studyMs(addDays(t, -i)) >= STUDY_DAY_MIN) studied++; }
     let h = '<div class="dsum">' +
@@ -1398,21 +1436,97 @@
     h += '<div class="dlist">';
     for (let i = 0; i < 14; i++) {
       const d = addDays(t, -i);
-      const ms = studyMs(d);
-      const pct = goal > 0 ? Math.min(100, Math.round(ms / goal * 100)) : (ms > 0 ? 100 : 0);
-      const dt = d.split("-").map(Number);
-      const wd = WD[new Date(dt[0], dt[1] - 1, dt[2]).getDay()];
-      const ok = ms >= STUDY_DAY_MIN;
-      h += '<div class="drow' + (i === 0 ? " today" : "") + (ok ? " ok" : "") + '">' +
-        '<button class="dd ddbtn" type="button" data-act="study-tl" data-date="' + d + '" title="' + d + ' 타임라인 보기">' +
-          (i === 0 ? "오늘" : md(d)) + ' <em>' + wd + '</em></button>' +
-        '<span class="dbar"><i style="width:' + pct + '%"></i></span>' +
-        '<b class="dv">' + (ok ? "✓ " : "") + (ms ? fmtDur(ms) : "–") + '</b>' +
-        '<button class="dedit" type="button" data-act="study-edit" data-date="' + d + '">수정</button>' +
-        '</div>';
+      h += studyDayRow(d, i === 0);
     }
     h += '</div>';
     return h;
+  }
+
+  /* ---------- 5.1a-2 기록 보기: 최근 14일 · 월별 · 전체 ---------- */
+
+  // 공부 기록이 있는 날짜(days 있음 또는 sessions 있음) — 최신순.
+  function studyRecordedDates() {
+    const seen = {};
+    Object.keys(study.days || {}).forEach(d => { if (studyMs(d) > 0) seen[d] = 1; });
+    Object.keys(study.sessions || {}).forEach(d => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      const list = study.sessions[d];
+      if (Array.isArray(list) && list.length) seen[d] = 1;
+    });
+    return Object.keys(seen).sort().reverse();
+  }
+
+  // 기록이 있는 달 + 이번 달(항상 포함) — 최신순.
+  function studyMonths() {
+    const seen = {};
+    seen[today().slice(0, 7)] = 1;
+    studyRecordedDates().forEach(d => { seen[d.slice(0, 7)] = 1; });
+    return Object.keys(seen).sort().reverse();
+  }
+
+  function studyRangeStats(ym) {
+    const dates = ym ? studyRecordedDates().filter(d => d.slice(0, 7) === ym) : studyRecordedDates();
+    let total = 0, days = 0;
+    dates.forEach(d => {
+      const ms = studyMs(d);
+      total += ms;
+      if (ms >= STUDY_DAY_MIN) days++;
+    });
+    return { dates: dates, total: total, days: days, avg: days ? Math.round(total / days) : 0 };
+  }
+
+  function studyDaysSectionHtml() {
+    const t = today();
+    const views = [["14", "최근 14일"], ["month", "월별"], ["all", "전체"]];
+    const sub = dayView === "month" ? "공부한 달을 골라 날짜별로 봅니다"
+      : dayView === "all" ? "기록이 있는 날 전부 · 최신순"
+      : "공부한 날은 체크, 빈 날은 직접 넣을 수 있습니다";
+    let h = '<div class="sec" id="daySec"><div class="sec-head dayhead"><h2>기록 보기</h2>' +
+      '<span class="sub">' + esc(sub) + '</span><span class="spacer"></span>' +
+      '<span class="tabs" role="group" aria-label="기록 보기 전환">' +
+      views.map(v => '<button class="tab' + (dayView === v[0] ? " on" : "") + '" type="button" data-act="day-view" data-view="' + v[0] + '" aria-pressed="' + (dayView === v[0] ? "true" : "false") + '">' + v[1] + '</button>').join("") +
+      '</span></div>';
+
+    if (dayView === "month") {
+      const months = studyMonths();
+      const ym = months.indexOf(dayMonth) >= 0 ? dayMonth : months[0];
+      dayMonth = ym;
+      const st = studyRangeStats(ym);
+      const ymLabel = ym ? ym.slice(0, 4) + "년 " + Number(ym.slice(5, 7)) + "월" : "이번 달";
+      h += '<div class="tabs mchips" role="group" aria-label="볼 달 고르기">' +
+        months.map(m => '<button class="tab' + (m === ym ? " on" : "") + '" type="button" data-act="day-month" data-month="' + m + '" aria-pressed="' + (m === ym ? "true" : "false") + '">' +
+          m.slice(0, 4) + "년 " + Number(m.slice(5, 7)) + "월</button>").join("") +
+        '</div>';
+      h += '<div class="sgrid sgrid3">' +
+        sstat("", "월 합계", fmtDur(st.total), esc(ymLabel) + " · 기록 " + st.dates.length + "일") +
+        sstat("", "공부한 날", st.days + "<small>일</small>", "하루 1분 이상") +
+        sstat("", "일평균", st.days ? fmtDur(st.avg) : "–", st.days ? "공부한 날 " + st.days + "일 기준" : "기록 없음") +
+        '</div>';
+      h += st.dates.length
+        ? '<div class="dlist" style="margin-top:10px">' + st.dates.map(d => studyDayRow(d, d === t)).join("") + '</div>'
+        : '<div class="tlempty" style="margin-top:10px">' + esc(ymLabel) + '에는 아직 기록이 없습니다. 초시계로 공부하고 기록 저장을 누르면 이 달에 쌓입니다.</div>';
+    } else if (dayView === "all") {
+      const st = studyRangeStats("");
+      h += '<div class="sgrid sgrid3">' +
+        sstat("", "총 누적", fmtDur(st.total), st.dates.length ? st.dates[st.dates.length - 1] + " ~ " + st.dates[0] : "기록 없음") +
+        sstat("", "총 공부 일수", st.days + "<small>일</small>", "하루 1분 이상") +
+        sstat("", "일평균", st.days ? fmtDur(st.avg) : "–", st.days ? "공부한 날 " + st.days + "일 기준" : "기록 없음") +
+        '</div>';
+      h += st.dates.length
+        ? '<div class="dlist" style="margin-top:10px">' + st.dates.map(d => studyDayRow(d, d === t)).join("") + '</div>'
+        : '<div class="tlempty" style="margin-top:10px">아직 공부 기록이 없습니다. 초시계를 켜고 기록 저장을 누르면 여기에 날짜가 쌓입니다.</div>';
+    } else {
+      h += studyDayList();
+    }
+    return h + '</div>';
+  }
+
+  function paintDaySection(scroll) {
+    const el = $("#daySec");
+    if (!el) return;
+    el.outerHTML = studyDaysSectionHtml();
+    const sec = $("#daySec");
+    if (scroll && sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function studyHeatmap() {
@@ -1467,7 +1581,7 @@
         '<button class="btn" type="button" data-act="study-goal">목표 저장</button>' +
         '<span class="sf-note">0분으로 두면 목표 없이 기록만 셉니다.</span>' +
       '</div>' +
-      '<p class="sf-note">초시계로 잰 시간은 <b>기록 저장을 누른 날</b>에 더해집니다.</p>' +
+      '<p class="sf-note">초시계로 잰 시간은 <b>기록 저장을 누른 날</b>에 더해집니다. 여기서 넣는 분은 시각이 없어서 <b>타임라인 밖 기록</b>으로 따로 잡합니다(합계·주간·전체에는 들어 감).</p>' +
     '</div>';
   }
 
@@ -1611,17 +1725,29 @@
     });
     const total = saved + (live ? live.ms : 0);
     const stay = Math.max(0, last - first);
-    const ratio = stay > 0 ? Math.round(Math.min(1, total / stay) * 100) : 0;
+    // days 는 하루 합계의 기준값이고, 세션은 그중 타임라인에 그려진 몫이다.
+    // 직접 입력·예전 버전 저장분(offMs)은 세션 도형이 없으므로 비율·노트에 따로 적는다.
+    const sessStoredMs = daySessionMs(iso);
+    const offMs = Math.max(0, saved - sessStoredMs);
+    const overMs = Math.max(0, sessStoredMs - saved);
+    const drawnMs = Math.min(saved, sessStoredMs) + (live ? live.ms : 0);
+    const ratio = stay > 0 ? Math.round(Math.min(1, drawnMs / stay) * 100) : 0;
     const nSes = vis.length;
     const avg = nSes ? Math.round(sesMs / nSes) : 0;
 
     const stats = '<div class="sgrid tlgrid">' +
-      sstat("", "총 공부", fmtDur(total), live ? "측정 중 " + fmtDur(live.ms) + " 포함" : "초시계로 저장한 시간") +
+      sstat("", "총 공부", fmtDur(total), live ? "측정 중 " + fmtDur(live.ms) + " 포함"
+        : offMs >= 60000 ? "세션 " + fmtDur(sessStoredMs) + " + 타임라인 밖 " + fmtDur(offMs) : "초시계로 저장한 시간") +
       sstat("", "총 휴식", fmtDur(pauseMs + gapMs), "짧은 휴식 " + fmtDur(pauseMs) + " · 사이 " + fmtDur(gapMs)) +
-      sstat("hot", "순공부율", ratio + "<small>%</small>", "체류 " + fmtDur(stay) + " 중 " + fmtDur(total)) +
+      sstat("hot", "순공부율", ratio + "<small>%</small>", "체류 " + fmtDur(stay) + " 중 타임라인 " + fmtDur(drawnMs)) +
       sstat("", "집중 세션", nSes + "<small>회</small>", avg ? "평균 " + fmtDur(avg) : "세션 없음") +
       sstat("", "활동 시간대", hmOf(first) + "–" + hmOf(last), "첫 시작 ~ 마지막 종료") +
-      '</div>';
+      '</div>' +
+      (offMs >= 60000
+        ? '<div class="anote tlnote">이 날은 시간대가 없는 기록 <b>' + fmtDur(offMs) + '</b>이 따로 있습니다 — 직접 입력했거나, 하루 타임라인이 없던 예전 버전에서 저장한 시간입니다. 하루·주간·전체 합계에는 이미 들어 있어요.</div>'
+        : overMs >= 60000
+          ? '<div class="anote tlnote">세션 합(' + fmtDur(sessStoredMs) + ')이 하루 합계보다 <b>' + fmtDur(overMs) + '</b> 큽니다 — 직접 수정으로 합계를 줄인 날입니다. 세션을 지우면 함께 맞춰집니다.</div>'
+          : '');
 
     let log = '<div class="tllog">';
     vis.forEach(r => {
@@ -2371,11 +2497,11 @@
     const st = storageStats();
     let h = "";
     h += '<div class="bk">';
-    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 43 · 과목 체크리스트 · 9주 밴드스터디 · 암기카드 46장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
+    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 43 · 과목 체크리스트 · 9주 밴드스터디 · 암기카드 ' + CARDS.length + '장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
       '<div class="btns"><button class="btn primary" type="button" data-act="export">⬇ JSON 내보내기</button></div>' +
       '<div class="bkinfo"><div><span>저장된 키</span><span>' + st.keys + '개</span></div>' +
       '<div><span>NFTC 1회독</span><span>' + nftcDoneItems() + '/34 · ' + nftcDoneTopics() + '/179</span></div>' +
-      '<div><span>암기카드</span><span>' + cardsSeen() + '/32 훑음 · 오늘 ' + cardsTodayCount() + '장</span></div>' +
+      '<div><span>암기카드</span><span>' + cardsSeen() + '/' + CARDS.length + ' 훑음 · 오늘 ' + cardsTodayCount() + '장</span></div>' +
       '<div><span>공부시간</span><span>오늘 ' + fmtDur(studyMs(today())) + ' · 전체 ' + fmtDur(studyStats().total) + '</span></div>' +
       '<div><span>용량</span><span>' + (st.bytes / 1024).toFixed(1) + ' KB</span></div>' +
       '<div><span>마지막 저장</span><span>' + ($("#footSaved") ? $("#footSaved").textContent : "–") + '</span></div></div></div>';
@@ -4807,6 +4933,18 @@
     if (act === "study-clear") { applyStudyForm("clear"); return; }
     if (act === "study-goal") { saveStudyGoal(); return; }
     if (act === "study-edit") { focusStudyEdit(btn.getAttribute("data-date")); return; }
+    if (act === "day-view") {
+      const v = btn.getAttribute("data-view");
+      dayView = v === "month" || v === "all" ? v : "14";
+      if (dayView === "month" && studyMonths().indexOf(dayMonth) < 0) dayMonth = studyMonths()[0] || "";
+      paintDaySection(false);
+      return;
+    }
+    if (act === "day-month") {
+      const m = btn.getAttribute("data-month") || "";
+      if (/^\d{4}-\d{2}$/.test(m) && m !== dayMonth) { dayMonth = m; paintDaySection(false); }
+      return;
+    }
     if (act === "study-tl") { openTimeline(btn.getAttribute("data-date")); return; }
     if (act === "tl-prev") { tlSet(addDays(tlIsoSafe(), -1)); return; }
     if (act === "tl-next") { tlSet(addDays(tlIsoSafe(), 1)); return; }
@@ -5236,12 +5374,22 @@
     document.documentElement.dataset.theme = saved;
   }
 
+  // 검색·공유 미리보기 설명의 카드 장수를 실제 덱(CARDS.length)으로 맞춰 둔다.
+  function syncMetaDescription() {
+    const m = document.querySelector('meta[name="description"]');
+    if (!m) return;
+    const c = m.getAttribute("content") || "";
+    if (c.indexOf("암기카드(문제") < 0) return;
+    m.setAttribute("content", c.replace("암기카드(문제", "암기카드 " + CARDS.length + "장(문제"));
+  }
+
   function route() {
     const h = (location.hash || "").replace("#", "");
     show(TITLES[h] ? h : "overview");
   }
 
   initTheme();
+  syncMetaDescription();
   loadAll();
   seed();
   loadAll();
