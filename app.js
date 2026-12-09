@@ -481,7 +481,9 @@
           grade: typeof v.grade === "number" ? v.grade : null,
           ease: typeof v.ease === "number" ? Math.min(3.0, Math.max(1.3, v.ease)) : 2.5,
           lapses: Number(v.lapses) || 0,
-          relearn: !!v.relearn
+          relearn: !!v.relearn,
+          // 조문별 '!' 약점 마킹은 복습 일정과 별개 값이다 — 다시 불러올 때도 그대로 살린다.
+          weakItems: Array.isArray(v.weakItems) ? v.weakItems.map(Number).filter(n => Number.isFinite(n) && n >= 0) : []
         };
       });
     }
@@ -1051,6 +1053,7 @@
     study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 14일·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
     cards: ["암기카드", "46장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
+    game: ["🎮 두문자 퍼즐", "두문자 순서 조립 5문제 릴레이 · 제목↔두문자 4×2 타임어택"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
   };
@@ -1130,6 +1133,7 @@
     $("#navOv").textContent = reviewCodes().length;
     $("#navNftc").textContent = nftcDoneItems() + "/34";
     if ($("#navCards")) $("#navCards").textContent = dueCards().length;
+    if ($("#navGame")) $("#navGame").textContent = (Number(gameStats.A.plays) || 0) + (Number(gameStats.B.plays) || 0);
     const e = examPct("1차");
     $("#navExam").textContent = e.pct + "%";
     $("#navKit").textContent = tapeDoneCount() + "/" + TAPES.length;
@@ -1140,6 +1144,8 @@
   }
 
   function show(next) {
+    if (view === "game" && next !== "game") gameOnLeave();
+    if (next === "game" && view !== "game") gameOnEnter();
     view = next;
     Object.keys(TITLES).forEach(k => {
       const v = $("#view-" + k);
@@ -1167,6 +1173,7 @@
     else if (view === "study") renderStudy();
     else if (view === "nftc") renderNftc();
     else if (view === "cards") renderCards();
+    else if (view === "game") renderGame();
     else if (view === "exam") renderExam();
     else if (view === "kit") renderKit();
     paintTimer();
@@ -3113,6 +3120,621 @@
     }
   }
 
+  /* ================= 5.55 두문자 퍼즐 (🎮 게임) =================
+     · 문제 풀은 cards.js 의 hint 를 그때그때 읽어 만든다 — 새 단원·카드를 추가하면 게임에도 자동으로 들어온다.
+     · 점수·콤보·최단 시간은 fx27_game_stats 한 키에만 쌓는다.
+       암기카드 복습 일정(fx27_cards · fx27_cloze_cards · fx27_sub)은 게임이 건드리지 않는다.
+     · 결과 화면에서 사용자가 직접 '[! 약점 마킹]'을 누를 때만 그 카드의 weakItems 에 항목 번호가 더해진다
+       (nextReview·interval·ease 등 복습 일정 값은 그대로 다시 기록한다). */
+
+  const GAME_KEY = "fx27_game_stats";
+  const GAME_UNITS = [
+    { code: "all", label: "전체" },
+    { code: "102", label: "102 옥내소화전" },
+    { code: "103", label: "103 스프링클러" },
+    { code: "203", label: "203 자동화재탐지" },
+    { code: "501", label: "501 제연" }
+  ];
+  const GAME_RELAY = 5;        // 모드 A 한 판 문제 수
+  const GAME_PAIR_N = 4;       // 모드 B 한 판 짝 수
+  const GAME_PENALTY = 2;      // 모드 B 실수 1회 = +2초
+  const GAME_AUTO_NEXT = 8000; // 모드 A 정답 확인 후 자동 진행
+
+  let gameMode = null;         // null(모드 선택) | "A" | "B"
+  let gameUnit = "all";
+  let gameA = null;
+  let gameB = null;
+  let gameTick = null;         // 모드 B 타이머
+  let gameAuto = null;         // 모드 A 자동 진행
+  let gamePauseAt = 0;         // 다른 탭에 다녀온 시간은 기록에서 뺀다
+  const GAME_TOKENS = {};      // 카드별 토큰 캐시
+
+  function blankGameStats() {
+    return {
+      v: 1, updated: null,
+      A: { plays: 0, bestScore: 0, bestCombo: 0, byUnit: {} },
+      B: { plays: 0, bestTime: null, byUnit: {} }
+    };
+  }
+
+  function loadGameStats() {
+    const st = blankGameStats();
+    const o = readJSON(GAME_KEY);
+    if (!o || typeof o !== "object") return st;
+    st.updated = typeof o.updated === "string" ? o.updated : null;
+    if (o.A && typeof o.A === "object") {
+      st.A.plays = Number(o.A.plays) || 0;
+      st.A.bestScore = Number(o.A.bestScore) || 0;
+      st.A.bestCombo = Number(o.A.bestCombo) || 0;
+      if (o.A.byUnit && typeof o.A.byUnit === "object") {
+        Object.keys(o.A.byUnit).forEach(k => {
+          const v = o.A.byUnit[k];
+          if (!v || typeof v !== "object") return;
+          st.A.byUnit[k] = {
+            plays: Number(v.plays) || 0,
+            bestScore: Number(v.bestScore) || 0,
+            bestCombo: Number(v.bestCombo) || 0
+          };
+        });
+      }
+    }
+    if (o.B && typeof o.B === "object") {
+      st.B.plays = Number(o.B.plays) || 0;
+      st.B.bestTime = Number.isFinite(Number(o.B.bestTime)) && o.B.bestTime !== null ? Number(o.B.bestTime) : null;
+      if (o.B.byUnit && typeof o.B.byUnit === "object") {
+        Object.keys(o.B.byUnit).forEach(k => {
+          const v = o.B.byUnit[k];
+          if (!v || typeof v !== "object") return;
+          st.B.byUnit[k] = {
+            plays: Number(v.plays) || 0,
+            bestTime: Number.isFinite(Number(v.bestTime)) && v.bestTime !== null ? Number(v.bestTime) : null
+          };
+        });
+      }
+    }
+    return st;
+  }
+
+  let gameStats = loadGameStats();
+
+  function gameRecA() {
+    if (!gameStats.A.byUnit[gameUnit]) gameStats.A.byUnit[gameUnit] = { plays: 0, bestScore: 0, bestCombo: 0 };
+    return gameStats.A.byUnit[gameUnit];
+  }
+  function gameRecB() {
+    if (!gameStats.B.byUnit[gameUnit]) gameStats.B.byUnit[gameUnit] = { plays: 0, bestTime: null };
+    return gameStats.B.byUnit[gameUnit];
+  }
+
+  /* ---------- 두문자 토큰화 ----------
+     "축·전·자"                    → 축 · 전 · 자
+     "설치장소 7연2, 바3 / 설치제외 둘·하·가" → 설치장소 · 7연2 · 바3 · 설치제외 · 둘 · 하 · 가
+     "특(정·펄·불·가)·실"          → 특 · 정 · 펄 · 불 · 가 · 실
+     "수·건·가·지·고 (또는 …)"      → 수 · 건 · 가 · 지 · 고   (괄호는 보충 설명으로 따로)
+     "직 5 장 1/2, 공집위"          → 직 · 5 · 장 · 1/2 · 공집위  (공백 없는 '/'는 값의 일부) */
+  function hintParts(hint) {
+    let s = String(hint == null ? "" : hint);
+    const notes = [];
+    // 앞에 공백이 있는 괄호는 보충 설명이라 토큰에서 분리한다. 글자에 붙은 괄호("특(정·펄…)")는 토큰 경계로만 쓴다.
+    s = s.replace(/(\s)[(（]([^()（）]*)[)）]/g, function (m, sp, inner) {
+      const t = String(inner).replace(/\s+/g, " ").trim();
+      if (t) notes.push(t);
+      return " ";
+    });
+    // 공백이 붙은 '/'만 구분자로 본다 — "1/2", "7연2/바3" 같은 값은 한 토큰으로 남긴다.
+    s = s.replace(/\s*\/\s*/g, function (m) { return /\s/.test(m) ? "|" : m; });
+    s = s.replace(/[·,、]/g, "|")
+         .replace(/[—–]/g, "|")
+         .replace(/[()（）\[\]{}]/g, "|");
+    const skip = { "또는": 1, "또": 1, "및": 1, "그리고": 1 };
+    const tokens = [];
+    s.split(/[\s|]+/).forEach(raw => {
+      const t = String(raw).replace(/^[.\-]+/, "").replace(/\.+$/, "").trim();
+      if (!t || skip[t]) return;
+      tokens.push(t);
+    });
+    return { tokens: tokens, note: notes.join(" · ") };
+  }
+
+  function gameAllCards() {
+    return CARDS.filter(c => c && c.hint && c.kind !== "num" && !/^num-/.test(c.id) && c.title);
+  }
+  function gameTokensOf(c) {
+    if (!GAME_TOKENS[c.id]) GAME_TOKENS[c.id] = hintParts(c.hint);
+    return GAME_TOKENS[c.id].tokens;
+  }
+  // 2~10토큰 · 토큰 길이 12자 이하 · '=' 같은 계산 기호가 없는 카드만 게임에 쓴다.
+  function gamePlayable(c) {
+    const t = gameTokensOf(c);
+    if (t.length < 2 || t.length > 10) return false;
+    return t.every(x => x.length <= 12 && x.indexOf("=") < 0);
+  }
+  function gamePool() {
+    const all = gameAllCards();
+    return gameUnit === "all" ? all : all.filter(c => c.code === gameUnit);
+  }
+  function gameProblems() { return gamePool().filter(gamePlayable); }
+  function gameUnitCount(code) {
+    return gameAllCards().filter(c => (code === "all" || c.code === code) && gamePlayable(c)).length;
+  }
+
+  function gameShuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  // 함정 토큰 — 같은 카드가 아닌 다른 카드의 토큰에서 고른다(정답에 없는 것만).
+  function gameDecoys(answer, cardId, n) {
+    const used = {};
+    answer.forEach(t => { used[t] = 1; });
+    const cands = [];
+    gameAllCards().forEach(c => {
+      if (c.id === cardId) return;
+      gameTokensOf(c).forEach(t => {
+        if (used[t] || t.length > 5) return;
+        used[t] = 1;
+        cands.push(t);
+      });
+    });
+    return gameShuffle(cands).slice(0, n);
+  }
+
+  function clearGameTimers() {
+    if (gameTick) { clearInterval(gameTick); gameTick = null; }
+    if (gameAuto) { clearTimeout(gameAuto); gameAuto = null; }
+  }
+  function gameOnLeave() { clearGameTimers(); if (!gamePauseAt) gamePauseAt = Date.now(); }
+  function gameOnEnter() {
+    if (!gamePauseAt) return;
+    const gap = Date.now() - gamePauseAt;
+    gamePauseAt = 0;
+    if (gameA && !gameA.ended) gameA.startedAt += gap;
+    if (gameB && !gameB.done) gameB.startedAt += gap;
+  }
+  function gameExit() {
+    clearGameTimers();
+    gamePauseAt = 0;
+    gameMode = null; gameA = null; gameB = null;
+    renderGame();
+  }
+
+  /* ---------- 모드 A · 두문자 순서 조립 ---------- */
+  function gameStartA() {
+    const pool = gameProblems();
+    if (!pool.length) { toast("이 단원에는 아직 게임으로 낼 카드가 없습니다."); return; }
+    clearGameTimers();
+    gamePauseAt = 0;
+    gameB = null;
+    gameMode = "A";
+    gameA = {
+      queue: gameShuffle(pool).slice(0, Math.min(GAME_RELAY, pool.length)),
+      i: 0, score: 0, combo: 0, maxCombo: 0, mistakes: 0,
+      wrong: {}, startedAt: Date.now(), elapsed: 0, ended: false, cur: null, newBest: false
+    };
+    gameANext();
+    renderGame();
+  }
+
+  function gameANext() {
+    const a = gameA;
+    if (!a) return;
+    const c = a.queue[a.i];
+    const answer = gameTokensOf(c);
+    const decoys = gameDecoys(answer, c.id, 2);
+    a.cur = {
+      card: c,
+      answer: answer,
+      placed: [],          // [{ t, i }]
+      pool: gameShuffle(answer.map(t => ({ t: t, used: false })).concat(decoys.map(t => ({ t: t, used: false })))),
+      wrong: 0,
+      done: false
+    };
+  }
+
+  function gameTapToken(i) {
+    const a = gameA;
+    if (!a || !a.cur || a.cur.done) return;
+    const p = a.cur.pool[i];
+    if (!p || p.used) return;
+    const idx = a.cur.placed.length;
+    if (idx >= a.cur.answer.length) return;
+    const btn = $('#gTokens .gtok[data-i="' + i + '"]');
+    if (p.t === a.cur.answer[idx]) {
+      p.used = true;
+      a.cur.placed.push({ t: p.t, i: i });
+      a.score += 10 + Math.min(a.combo, 5) * 2;
+      a.combo += 1;
+      if (a.combo > a.maxCombo) a.maxCombo = a.combo;
+      if (btn) { btn.classList.add("used"); btn.disabled = true; }
+      const slot = $('#gSlots .gslot[data-idx="' + idx + '"]');
+      if (slot) {
+        slot.textContent = p.t;
+        slot.classList.add("on", "pop");
+        slot.disabled = false;
+      }
+      gameHud();
+      if (a.cur.placed.length >= a.cur.answer.length) gameADone();
+    } else {
+      a.mistakes += 1;
+      a.cur.wrong += 1;
+      a.combo = 0;
+      a.wrong[a.cur.card.id] = (a.wrong[a.cur.card.id] || 0) + 1;
+      if (btn) {
+        btn.classList.add("bad");
+        setTimeout(function () { if (btn && btn.parentNode) btn.classList.remove("bad"); }, 460);
+      }
+      gameHud();
+    }
+  }
+
+  function gameHud() {
+    const a = gameA;
+    if (!a) return;
+    const s = $("#gScore"), c = $("#gCombo"), m = $("#gMistakes");
+    if (s) s.textContent = a.score;
+    if (c) c.textContent = a.combo;
+    if (m) m.textContent = a.mistakes;
+  }
+
+  function gameUndoSlot(idx) {
+    const a = gameA;
+    if (!a || !a.cur || a.cur.done) return;
+    if (!Number.isFinite(idx) || idx < 0 || idx >= a.cur.placed.length) return;
+    while (a.cur.placed.length > idx) {
+      const pl = a.cur.placed.pop();
+      if (a.cur.pool[pl.i]) a.cur.pool[pl.i].used = false;
+    }
+    paintGameStage();
+  }
+
+  function gameADone() {
+    const a = gameA;
+    if (!a || !a.cur) return;
+    a.cur.done = true;
+    if (a.cur.wrong === 0) a.score += 20;
+    paintGameStage();
+    clearTimeout(gameAuto);
+    gameAuto = setTimeout(function () { gameAdvance(); }, GAME_AUTO_NEXT);
+  }
+
+  function gameAdvance() {
+    clearTimeout(gameAuto); gameAuto = null;
+    const a = gameA;
+    if (!a || !a.cur || !a.cur.done) return;
+    a.i += 1;
+    if (a.i >= a.queue.length) { gameAFinish(); return; }
+    gameANext();
+    paintGameStage();
+  }
+
+  function gameAFinish() {
+    clearGameTimers();
+    const a = gameA;
+    a.elapsed = Math.max(1, Math.round((Date.now() - a.startedAt) / 1000));
+    a.ended = true;
+    const rec = gameRecA();
+    rec.plays += 1;
+    a.newBest = a.score > rec.bestScore;
+    if (a.newBest) rec.bestScore = a.score;
+    if (a.maxCombo > rec.bestCombo) rec.bestCombo = a.maxCombo;
+    gameStats.A.plays = (Number(gameStats.A.plays) || 0) + 1;
+    if (a.score > (Number(gameStats.A.bestScore) || 0)) gameStats.A.bestScore = a.score;
+    if (a.maxCombo > (Number(gameStats.A.bestCombo) || 0)) gameStats.A.bestCombo = a.maxCombo;
+    gameStats.updated = new Date().toISOString();
+    save(GAME_KEY, gameStats);
+    renderGame();
+  }
+
+  /* ---------- 모드 B · 제목 ↔ 두문자 짝맞추기 ---------- */
+  function gameStartB() {
+    const pool = gameProblems();
+    if (pool.length < GAME_PAIR_N) {
+      toast("이 단원은 짝맞추기에 쓸 카드가 " + GAME_PAIR_N + "장보다 적습니다.");
+      return;
+    }
+    clearGameTimers();
+    gamePauseAt = 0;
+    gameA = null;
+    gameMode = "B";
+    const picked = gameShuffle(pool).slice(0, GAME_PAIR_N);
+    gameB = {
+      cards: picked,
+      left: gameShuffle(picked),
+      right: gameShuffle(picked),
+      matched: {}, wrongIds: {},
+      selL: null, selR: null,
+      badL: null, badR: null, locked: false,
+      mistakes: 0, startedAt: Date.now(), final: 0, done: false, newBest: false
+    };
+    renderGame();
+  }
+
+  function gameBElapsed() {
+    const b = gameB;
+    if (!b) return 0;
+    if (b.done) return b.final;
+    return Math.max(0, (Date.now() - b.startedAt) / 1000) + b.mistakes * GAME_PENALTY;
+  }
+  function gameBTick() {
+    const el = $("#gbClock");
+    if (!el || !gameB || gameB.done) return;
+    el.textContent = gameBElapsed().toFixed(1) + "초";
+  }
+
+  function gameTapLeft(id) {
+    const b = gameB;
+    if (!b || b.done || b.locked || b.matched[id]) return;
+    if (b.selL === id) { b.selL = null; paintGameStage(); return; }
+    b.selL = id;
+    if (b.selR) gameBEval(); else paintGameStage();
+  }
+  function gameTapRight(id) {
+    const b = gameB;
+    if (!b || b.done || b.locked || b.matched[id]) return;
+    if (b.selR === id) { b.selR = null; paintGameStage(); return; }
+    b.selR = id;
+    if (b.selL) gameBEval(); else paintGameStage();
+  }
+  function gameBEval() {
+    const b = gameB;
+    if (!b || !b.selL || !b.selR) return;
+    if (b.selL === b.selR) {
+      b.matched[b.selL] = true;
+      b.selL = null; b.selR = null;
+      if (Object.keys(b.matched).length >= b.cards.length) { gameBFinish(); return; }
+      paintGameStage();
+      return;
+    }
+    b.mistakes += 1;
+    b.wrongIds[b.selL] = 1;
+    b.wrongIds[b.selR] = 1;
+    b.locked = true;
+    b.badL = b.selL; b.badR = b.selR;
+    paintGameStage();
+    setTimeout(function () {
+      if (!gameB || gameB !== b) return;
+      b.locked = false; b.selL = null; b.selR = null; b.badL = null; b.badR = null;
+      paintGameStage();
+    }, 520);
+  }
+  function gameBFinish() {
+    clearGameTimers();
+    const b = gameB;
+    b.done = true;
+    b.final = Math.round(((Date.now() - b.startedAt) / 1000 + b.mistakes * GAME_PENALTY) * 10) / 10;
+    const rec = gameRecB();
+    rec.plays += 1;
+    b.newBest = rec.bestTime === null || b.final < rec.bestTime;
+    if (b.newBest) rec.bestTime = b.final;
+    gameStats.B.plays = (Number(gameStats.B.plays) || 0) + 1;
+    if (gameStats.B.bestTime === null || gameStats.B.bestTime === undefined || b.final < Number(gameStats.B.bestTime)) {
+      gameStats.B.bestTime = b.final;
+    }
+    gameStats.updated = new Date().toISOString();
+    save(GAME_KEY, gameStats);
+    renderGame();
+  }
+
+  /* ---------- 약점 마킹 (사용자가 누를 때만) ---------- */
+  function gameIsWeak(id) {
+    const st = S.cards[id];
+    return !!(st && Array.isArray(st.weakItems) && st.weakItems.length);
+  }
+  function gameToggleWeak(id) {
+    const c = CARDS.find(x => x.id === id);
+    if (!c) return;
+    const st = S.cards[id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null, ease: 2.5, lapses: 0, relearn: false };
+    const arr = Array.isArray(st.weakItems) ? st.weakItems.slice() : [];
+    if (arr.length) {
+      arr.length = 0;
+      st.weakItems = arr;
+      S.cards[id] = st;
+      save("fx27_cards", S.cards);
+      toast("약점 마킹을 해제했습니다 · " + c.title);
+    } else {
+      const n = Math.max(1, countTargetItems(c));
+      for (let i = 0; i < n; i++) if (arr.indexOf(i) < 0) arr.push(i);
+      arr.sort((a, b) => a - b);
+      st.weakItems = arr;
+      S.cards[id] = st;
+      save("fx27_cards", S.cards);
+      toast("약점 " + n + "항목을 마킹했습니다 · 암기카드에 ! 표시");
+    }
+    paintGameStage();
+  }
+
+  /* ---------- 화면 ---------- */
+  function renderGame() {
+    const box = $("#view-game");
+    if (!box) return;
+    let h = "";
+    h += '<div class="gintro"><b>두문자 퍼즐</b><span>암기카드의 두문자 힌트를 게임으로 돌립니다 · 문제는 카드 데이터에서 자동으로 뽑습니다</span></div>';
+    h += '<div class="toolbar"><div class="tabs gfilter">';
+    GAME_UNITS.forEach(u => {
+      h += '<button class="tab' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '">' +
+        esc(u.label) + ' <b>' + gameUnitCount(u.code) + '</b></button>';
+    });
+    h += '</div><span class="xs muted">게임 기록은 암기카드 복습 일정(fx27_cards)과 분리된 <code>fx27_game_stats</code>에만 저장됩니다</span></div>';
+    h += '<div id="gameStage"></div>';
+    h += gameRecordsHtml();
+    box.innerHTML = h;
+    paintGameStage();
+    if (gameMode === "B" && gameB && !gameB.done && !gameTick) gameTick = setInterval(gameBTick, 100);
+    if (gameMode === "A" && gameA && gameA.cur && gameA.cur.done && !gameA.ended && !gameAuto) {
+      gameAuto = setTimeout(function () { gameAdvance(); }, GAME_AUTO_NEXT);
+    }
+  }
+
+  function gameRecordsHtml() {
+    const a = gameRecA(), b = gameRecB();
+    const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
+    const unitLabel = gameUnit === "all" ? "전체 단원" : "NFTC " + gameUnit + " 단원";
+    let h = '<div class="sec"><div class="sec-head"><h2>게임 기록</h2><span class="sub">' + esc(unitLabel) + ' · 이 브라우저에만</span></div><div class="stats">';
+    h += '<div class="stat blue"><div class="k">모드 A 최고 점수</div><div class="v">' + a.bestScore + '<small>점</small></div><div class="s">' + a.plays + '판</div></div>';
+    h += '<div class="stat green"><div class="k">모드 A 최대 콤보</div><div class="v">' + a.bestCombo + '<small>연속</small></div><div class="s">한 글자도 안 틀리면 콤보가 쌓입니다</div></div>';
+    h += '<div class="stat amber"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회 +2초</div></div>';
+    h += '<div class="stat"><div class="k">출제 가능 카드</div><div class="v">' + gameUnitCount(gameUnit) + '<small>장</small></div><div class="s">두문자 2~10토큰 카드가 출제됩니다</div></div>';
+    h += '</div>';
+    h += '<div class="note">모드 A는 조문 제목만 보고 셔플된 글자＋함정 2개 중에서 순서대로 골라 조립합니다(정답 칸을 누르면 되돌리기). 모드 B는 제목과 두문자를 짝지어 없애는 4×2 타임어택입니다. 점수·콤보·최단 시간은 <code>fx27_game_stats</code>에만 쌓이고, 1·3·7·14일 복습 일정은 바뀌지 않습니다.</div>';
+    h += '</div>';
+    return h;
+  }
+
+  function paintGameStage() {
+    const box = $("#gameStage");
+    if (!box) return;
+    if (gameMode === "A" && gameA) box.innerHTML = gameA.ended ? gameAResultHtml() : gameAProblemHtml();
+    else if (gameMode === "B" && gameB) box.innerHTML = gameB.done ? gameBResultHtml() : gameBBoardHtml();
+    else box.innerHTML = gameMenuHtml();
+  }
+
+  function gameMenuHtml() {
+    const a = gameRecA(), b = gameRecB();
+    const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
+    let h = '<div class="gmenu">';
+    h += '<div class="gmode"><div class="gm-h"><span class="badge info">모드 A</span><h3>두문자 순서 조립</h3></div>' +
+      '<p>조문 제목과 필요한 토큰 수만 보고, 셔플된 글자와 함정 2개 중에서 순서대로 골라 조립합니다. ' +
+      '틀리면 흔들리고 콤보가 끊깁니다. ' + GAME_RELAY + '문제 릴레이 뒤 점수·콤보·실수한 조문을 보여 줍니다.</p>' +
+      '<div class="gm-best">최고 ' + a.bestScore + '점 · 최대 콤보 ' + a.bestCombo + ' · ' + a.plays + '판</div>' +
+      '<button class="btn primary" type="button" data-act="game-start" data-mode="A">모드 A 시작</button></div>';
+    h += '<div class="gmode"><div class="gm-h"><span class="badge top7">모드 B</span><h3>제목 ↔ 두문자 짝맞추기</h3></div>' +
+      '<p>왼쪽 조문 제목 4개와 오른쪽 두문자 4개를 번갈아 눌러 짝을 맞춥니다. ' +
+      '맞히면 사라지고, 틀리면 흔들리며 실수 1회당 +2초가 붙습니다. 클리어까지 걸린 시간을 잽니다.</p>' +
+      '<div class="gm-best">최단 ' + esc(bt) + '초 · ' + b.plays + '판</div>' +
+      '<button class="btn blue" type="button" data-act="game-start" data-mode="B">모드 B 시작</button></div>';
+    h += '</div>';
+    return h;
+  }
+
+  function gameAProblemHtml() {
+    const a = gameA;
+    if (!a || !a.cur) return "";
+    const cur = a.cur, c = cur.card;
+    const total = cur.answer.length;
+    let h = '<div class="gpanel">';
+    h += '<div class="gbar"><span class="gp">문제 <b>' + (a.i + 1) + '</b> / ' + a.queue.length + '</span>' +
+      '<span>점수 <b id="gScore">' + a.score + '</b></span>' +
+      '<span>콤보 <b id="gCombo">' + a.combo + '</b></span>' +
+      '<span>실수 <b id="gMistakes">' + a.mistakes + '</b></span>' +
+      '<button class="linklike gquit" type="button" data-act="game-exit">그만두기</button></div>';
+    h += '<div class="gq"><div class="gq-k"><span class="badge ' + (c.code === "102" || c.code === "103" ? "top7" : "info") + '">NFTC ' + esc(c.code) + '</span><span>' + esc(c.unit || "") + '</span></div>' +
+      '<div class="gq-title">' + esc(c.title) + '</div>' +
+      '<div class="gq-sub">토큰 <b>' + total + '개</b>를 순서대로 · 함정 2개 섞임 · 채운 칸을 누르면 되돌립니다</div></div>';
+    h += '<div class="gslots" id="gSlots">';
+    for (let k = 0; k < total; k++) {
+      const pl = cur.placed[k];
+      h += '<button class="gslot' + (pl ? " on" : "") + (pl && k === cur.placed.length - 1 ? " pop" : "") + '" type="button" data-act="game-slot" data-idx="' + k + '"' + (pl ? "" : " disabled") + ' aria-label="' + (k + 1) + '번째 칸">' + (pl ? esc(pl.t) : "") + '</button>';
+    }
+    h += '</div>';
+    if (!cur.done) {
+      h += '<div class="gtokens" id="gTokens">';
+      cur.pool.forEach((p, i) => {
+        h += '<button class="gtok' + (p.used ? " used" : "") + '" type="button" data-act="game-token" data-i="' + i + '"' + (p.used ? " disabled" : "") + '>' + esc(p.t) + '</button>';
+      });
+      h += '</div>';
+    } else {
+      h += '<div class="gdone"><div class="gd-h">✓ 정답' + (cur.wrong === 0 ? ' <span class="gd-perfect">PERFECT +20</span>' : '') + '</div>' +
+        '<div class="gd-hint">두문자 <b>' + esc(cur.answer.join(" · ")) + '</b>' + (hintParts(c.hint).note ? ' <span class="muted">(' + esc(hintParts(c.hint).note) + ')</span>' : '') + '</div>' +
+        '<div class="gd-body">' + gameSummary(c) + '</div>' +
+        '<div class="gd-foot"><button class="btn primary" type="button" data-act="game-next">' +
+        (a.i + 1 >= a.queue.length ? "결과 보기 →" : "다음 문제 →") + '</button>' +
+        '<span class="xs muted">' + Math.round(GAME_AUTO_NEXT / 1000) + '초 뒤 자동으로 넘어갑니다</span></div></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function gameSummary(c) {
+    if (!c) return "";
+    const parsed = splitClauseBlocks(c.body || "");
+    const texts = parsed.blocks.filter(b => b.plain && b.plain.trim()).slice(0, 2).map(b => b.plain.trim());
+    if (texts.length) return texts.map(t => esc(t.length > 150 ? t.slice(0, 150) + "…" : t)).join("<br>");
+    const plain = String(c.body || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (!plain) return esc(c.q || "");
+    return esc(plain.length > 160 ? plain.slice(0, 160) + "…" : plain);
+  }
+
+  function gameWeakRow(c) {
+    const marked = gameIsWeak(c.id);
+    return '<div class="gwrow"><span class="gw-t">' + esc(c.title) + '</span>' +
+      '<span class="badge no1">NFTC ' + esc(c.code) + '</span>' +
+      '<button class="btn gweak' + (marked ? " on" : "") + '" type="button" data-act="game-weak" data-id="' + esc(c.id) + '">' +
+      (marked ? "✓ 약점 마킹됨" : "! 약점 마킹") + '</button></div>';
+  }
+
+  function gameAResultHtml() {
+    const a = gameA;
+    const wrongIds = Object.keys(a.wrong);
+    const cards = wrongIds.map(id => CARDS.find(c => c.id === id)).filter(Boolean);
+    let h = '<div class="gpanel"><div class="gres-h">한 판 끝났습니다' + (a.newBest ? ' <span class="badge ok">최고 점수 갱신</span>' : '') + '</div>';
+    h += '<div class="stats gres">' +
+      '<div class="stat blue"><div class="k">점수</div><div class="v">' + a.score + '<small>점</small></div><div class="s">' + a.queue.length + '문제</div></div>' +
+      '<div class="stat green"><div class="k">최대 콤보</div><div class="v">' + a.maxCombo + '<small>연속</small></div><div class="s">틀리면 0으로</div></div>' +
+      '<div class="stat hot"><div class="k">실수</div><div class="v">' + a.mistakes + '<small>회</small></div><div class="s">' + Object.keys(a.wrong).length + '개 조문</div></div>' +
+      '<div class="stat amber"><div class="k">걸린 시간</div><div class="v">' + a.elapsed + '<small>초</small></div><div class="s">' + Math.round(a.elapsed / a.queue.length) + '초/문제</div></div>' +
+      '</div>';
+    if (cards.length) {
+      h += '<div class="gwrong"><b>실수한 조문 ' + cards.length + '개</b> <span class="xs muted">필요한 조문만 골라 약점으로 남길 수 있습니다</span>' +
+        cards.map(gameWeakRow).join("") + '</div>';
+    } else {
+      h += '<div class="gwrong allok">실수 없이 끝냈습니다. 두문자가 손에 붙었습니다.</div>';
+    }
+    h += '<div class="btns"><button class="btn primary" type="button" data-act="game-again">한 판 더</button>' +
+      '<button class="btn" type="button" data-act="game-exit">모드 선택</button></div></div>';
+    return h;
+  }
+
+  function gameBBoardHtml() {
+    const b = gameB;
+    let h = '<div class="gpanel">';
+    h += '<div class="gbar"><span class="gp">짝맞추기 <b>' + Object.keys(b.matched).length + '</b> / ' + b.cards.length + '쌍</span>' +
+      '<span class="gclock" id="gbClock">' + gameBElapsed().toFixed(1) + '초</span>' +
+      '<span>실수 <b id="gbMistakes">' + b.mistakes + '</b> (+' + GAME_PENALTY + '초)</span>' +
+      '<button class="linklike gquit" type="button" data-act="game-exit">그만두기</button></div>';
+    h += '<div class="gboard"><div class="gcol">';
+    b.left.forEach(c => {
+      const done = !!b.matched[c.id];
+      const cls = 'gpair' + (done ? " done" : "") + (b.selL === c.id ? " sel" : "") + (b.badL === c.id ? " bad" : "");
+      h += '<button class="' + cls + '" type="button" data-act="game-left" data-id="' + esc(c.id) + '"' + (done ? " disabled" : "") + ' aria-pressed="' + (b.selL === c.id ? "true" : "false") + '">' +
+        '<span class="gpair-code">' + esc(c.code) + '</span><span>' + esc(c.title) + '</span></button>';
+    });
+    h += '</div><div class="gcol">';
+    b.right.forEach(c => {
+      const done = !!b.matched[c.id];
+      const cls = 'gpair hint' + (done ? " done" : "") + (b.selR === c.id ? " sel" : "") + (b.badR === c.id ? " bad" : "");
+      const hp = hintParts(c.hint);
+      h += '<button class="' + cls + '" type="button" data-act="game-right" data-id="' + esc(c.id) + '"' + (done ? " disabled" : "") + ' aria-pressed="' + (b.selR === c.id ? "true" : "false") + '">' +
+        esc(hp.tokens.join(" · ") + (hp.note ? " (" + hp.note + ")" : "")) + '</button>';
+    });
+    h += '</div></div>';
+    h += '<div class="gd-foot xs muted" style="margin-top:12px">왼쪽 제목 → 오른쪽 두문자 순서로 누르세요. 틀리면 ' + GAME_PENALTY + '초가 붙습니다.</div>';
+    h += '</div>';
+    return h;
+  }
+
+  function gameBResultHtml() {
+    const b = gameB;
+    const wrongCards = Object.keys(b.wrongIds).map(id => CARDS.find(c => c.id === id)).filter(Boolean);
+    let h = '<div class="gpanel"><div class="gres-h">클리어!' + (b.newBest ? ' <span class="badge ok">최단 시간 갱신</span>' : '') + '</div>';
+    h += '<div class="stats gres">' +
+      '<div class="stat amber"><div class="k">기록 시간</div><div class="v">' + b.final.toFixed(1) + '<small>초</small></div><div class="s">실수 패널티 포함</div></div>' +
+      '<div class="stat hot"><div class="k">실수</div><div class="v">' + b.mistakes + '<small>회</small></div><div class="s">+' + (b.mistakes * GAME_PENALTY) + '초</div></div>' +
+      '<div class="stat blue"><div class="k">짝</div><div class="v">' + b.cards.length + '<small>쌍</small></div><div class="s">' + b.cards.map(c => c.code).join(" · ") + '</div></div>' +
+      '<div class="stat"><div class="k">이번 판 카드</div><div class="v">' + b.cards.length + '<small>장</small></div><div class="s">아래에서 약점으로 남길 수 있습니다</div></div>' +
+      '</div>';
+    if (wrongCards.length) {
+      h += '<div class="gwrong"><b>짝을 헷갈린 카드 ' + wrongCards.length + '개</b> <span class="xs muted">확실한 조문만 골라 약점으로 남기세요</span>' +
+        wrongCards.map(gameWeakRow).join("") + '</div>';
+    }
+    h += '<div class="btns"><button class="btn primary" type="button" data-act="game-again">한 판 더</button>' +
+      '<button class="btn" type="button" data-act="game-exit">모드 선택</button></div></div>';
+    return h;
+  }
+
   /* ================= 5.6 GitHub Gist 동기화 (PC ↔ 폰) =================
      토큰은 이 브라우저의 localStorage 에만 저장하고, Gist·코드·로그에는 절대 남기지 않는다. */
 
@@ -3120,7 +3742,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band"];
+  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats"];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -3620,6 +4242,35 @@
       show("cards");
       return;
     }
+
+    /* ---------- 두문자 퍼즐 게임 ---------- */
+    if (act === "go-game") { show("game"); return; }
+    if (act === "game-unit") {
+      const u = btn.getAttribute("data-unit") || "all";
+      if (u !== gameUnit) {
+        clearGameTimers();
+        gamePauseAt = 0;
+        gameMode = null; gameA = null; gameB = null;
+        gameUnit = u;
+        renderGame();
+      }
+      return;
+    }
+    if (act === "game-start") {
+      if (btn.getAttribute("data-mode") === "B") gameStartB(); else gameStartA();
+      return;
+    }
+    if (act === "game-again") {
+      if (gameMode === "B") gameStartB(); else gameStartA();
+      return;
+    }
+    if (act === "game-exit") { gameExit(); return; }
+    if (act === "game-token") { gameTapToken(parseInt(btn.getAttribute("data-i"), 10)); return; }
+    if (act === "game-slot") { gameUndoSlot(parseInt(btn.getAttribute("data-idx"), 10)); return; }
+    if (act === "game-next") { gameAdvance(); return; }
+    if (act === "game-left") { gameTapLeft(btn.getAttribute("data-id")); return; }
+    if (act === "game-right") { gameTapRight(btn.getAttribute("data-id")); return; }
+    if (act === "game-weak") { gameToggleWeak(btn.getAttribute("data-id")); return; }
 
     if (act === "card-filter") {
       cardFilter = btn.getAttribute("data-filter");

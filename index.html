@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>소방시설관리사 2027 수험 관리</title>
-<meta name="description" content="2027 소방시설관리사 수험 통합 관리 — 1차 2027.5.1·2차 2027.9.4 D-day, NFTC 암기 진도 34개·179주제와 단원별 세부 문제 체크, 안키식 암기카드 46장(문제→두문자→조문)과 망각곡선 복습 알림, 공부시간 초시계·일별 체크(스트릭·주간·히트맵), 1·2차 과목 체크리스트, 출퇴근 암기테이프 41편, PC↔폰 Gist 동기화, JSON 백업">
+<meta name="description" content="2027 소방시설관리사 수험 통합 관리 — 1차 2027.5.1·2차 2027.9.4 D-day, NFTC 암기 진도 34개·179주제와 단원별 세부 문제 체크, 안키식 암기카드 46장(문제→두문자→조문)과 망각곡선 복습 알림, 두문자 퍼즐 게임(순서 조립·짝맞추기), 공부시간 초시계·일별 체크(스트릭·주간·히트맵), 1·2차 과목 체크리스트, 출퇴근 암기테이프 41편, PC↔폰 Gist 동기화, JSON 백업">
 <meta name="theme-color" content="#f2f4f7">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261208b">
+<link rel="stylesheet" href="style.css?v=20261209c">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -50,6 +50,9 @@
       <button class="nav-i" type="button" data-act="view" data-view="cards">
         <span class="ni" aria-hidden="true">🃏</span><span class="nt">암기카드</span><b class="nb" id="navCards">0</b>
       </button>
+      <button class="nav-i" type="button" data-act="view" data-view="game">
+        <span class="ni" aria-hidden="true">🎮</span><span class="nt">게임</span><b class="nb" id="navGame">0</b>
+      </button>
       <button class="nav-i" type="button" data-act="view" data-view="exam">
         <span class="ni" aria-hidden="true">🎯</span><span class="nt">시험·과목 관리</span><b class="nb" id="navExam">0%</b>
       </button>
@@ -84,6 +87,7 @@
     <section class="view" id="view-study" hidden></section>
     <section class="view" id="view-nftc" hidden></section>
     <section class="view" id="view-cards" hidden></section>
+    <section class="view" id="view-game" hidden></section>
     <section class="view" id="view-exam" hidden></section>
     <section class="view" id="view-kit" hidden></section>
 
@@ -108,6 +112,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="cards.js?v=20261209e"></script>
 <script src="clauses.js?v=20261209d"></script>
-<script src="app.js?v=20261209b"></script>
+<script src="app.js?v=20261209c"></script>
 </body>
 </html>

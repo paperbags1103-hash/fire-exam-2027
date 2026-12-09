@@ -1089,3 +1089,78 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 .cweak-btn{flex:none;margin-top:2px;width:24px;height:24px;border-radius:7px;border:1px solid var(--line);background:var(--card2);color:var(--muted);font:inherit;font-size:12px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .cweak-btn:hover{border-color:#dc2626;color:#dc2626}
 .cweak-btn.on{background:#dc2626;border-color:#dc2626;color:#fff}
+
+/* ---------- 두문자 퍼즐 (🎮 게임) ---------- */
+.gintro{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin:0 0 10px}
+.gintro b{font-size:15.5px;font-weight:800;letter-spacing:-.03em}
+.gintro span{font-size:11.5px;color:var(--muted);font-weight:600}
+.gfilter{flex:0 1 auto}
+.gmenu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.gmode{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:9px}
+.gm-h{display:flex;align-items:center;gap:8px}
+.gm-h h3{font-size:15px;font-weight:800;letter-spacing:-.02em}
+.gmode p{font-size:12.4px;color:var(--muted);line-height:1.6;margin:0}
+.gm-best{font-size:11.5px;font-weight:800;color:var(--ink2);background:var(--card2);border-radius:9px;padding:7px 10px;font-variant-numeric:tabular-nums}
+.gmode .btn{margin-top:auto;justify-content:center}
+.gpanel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-sm);padding:16px}
+.gbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-weight:700;padding-bottom:11px;border-bottom:1px dashed var(--line);margin-bottom:13px}
+.gbar b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:13px}
+.gquit{margin-left:auto;font-size:11.5px;font-weight:800;color:var(--muted);background:transparent;border:0;cursor:pointer;padding:2px 0}
+.gquit:hover{color:var(--red)}
+.gq{margin-bottom:14px}
+.gq-k{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.gq-title{font-size:20px;font-weight:800;letter-spacing:-.035em;margin-top:4px;line-height:1.35}
+.gq-sub{font-size:11.5px;color:var(--muted);margin-top:4px}
+.gq-sub b{color:var(--ink2)}
+.gslots{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 18px}
+.gslot{min-width:40px;min-height:42px;padding:6px 11px;border-radius:11px;border:1.5px dashed var(--line2);background:var(--card2);font:inherit;font-size:14px;font-weight:800;color:var(--ink);cursor:default;display:inline-flex;align-items:center;justify-content:center;letter-spacing:-.01em}
+.gslot.on{border-style:solid;border-color:color-mix(in srgb,var(--brand) 45%,var(--line));background:var(--brand-soft);color:var(--brand);cursor:pointer}
+html[data-theme="dark"] .gslot.on{color:var(--brand2)}
+.gslot.pop{animation:gpop .26s ease}
+@keyframes gpop{0%{transform:scale(.84)}65%{transform:scale(1.07)}100%{transform:scale(1)}}
+.gtokens{display:flex;flex-wrap:wrap;gap:8px}
+.gtok{border:1px solid var(--line);background:var(--card);border-radius:11px;padding:10px 14px;font:inherit;font-size:14px;font-weight:800;cursor:pointer;box-shadow:var(--shadow-sm);transition:transform .12s,border-color .12s,opacity .12s}
+.gtok:hover:not(:disabled){border-color:var(--line2);transform:translateY(-1px)}
+.gtok.used{opacity:.26;pointer-events:none;box-shadow:none}
+.gtok.bad{animation:gshake .42s;border-color:var(--red);background:var(--red-soft);color:var(--red)}
+@keyframes gshake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-6px)}40%,60%{transform:translateX(6px)}}
+.gdone{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px}
+.gd-h{font-size:15.5px;font-weight:800;color:var(--green)}
+.gd-perfect{font-size:10.5px;font-weight:800;background:var(--green-soft);color:var(--green);border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+.gd-hint{font-size:12.5px;color:var(--muted);margin-top:6px}
+.gd-hint b{color:var(--ink2);font-weight:800;letter-spacing:.01em}
+.gd-body{font-size:12.6px;color:var(--ink2);line-height:1.7;background:var(--card2);border-radius:11px;padding:11px 13px;margin-top:9px}
+.gd-foot{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.gboard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.gcol{display:flex;flex-direction:column;gap:10px;min-width:0}
+.gcol .gpair{flex:1 1 0}
+.gpair{text-align:left;border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:11px 12px;font:inherit;font-size:12.9px;font-weight:700;color:var(--ink);cursor:pointer;min-height:64px;display:flex;align-items:center;gap:7px;line-height:1.45;word-break:keep-all;transition:border-color .12s,background .12s}
+.gpair:hover:not(:disabled){border-color:var(--line2)}
+.gpair-code{flex:none;font-size:10px;font-weight:800;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 5px;font-variant-numeric:tabular-nums}
+.gpair.hint{font-size:12.2px;color:var(--ink2);letter-spacing:-.01em}
+.gpair.sel{border-color:var(--blue);background:var(--blue-soft);color:var(--blue)}
+.gpair.done{opacity:.36;border-style:dashed;cursor:default;text-decoration:line-through}
+.gpair.bad{animation:gshake .42s;border-color:var(--red);background:var(--red-soft)}
+.gclock{font-variant-numeric:tabular-nums;font-weight:800;color:var(--brand);font-size:16px;letter-spacing:-.02em}
+.gres-h{font-size:16.5px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gres{margin-top:12px}
+.gwrong{margin-top:15px;border-top:1px dashed var(--line);padding-top:12px;font-size:12.5px}
+.gwrong>b{display:block;margin-bottom:4px;font-size:12.5px}
+.gwrong.allok{color:var(--green);font-weight:700}
+.gwrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap}
+.gwrow:last-child{border-bottom:0}
+.gw-t{flex:1;min-width:0;font-weight:700}
+.gweak{font-size:11px;padding:4px 9px}
+.gweak.on{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 40%,var(--line));background:var(--brand-soft)}
+@media (max-width:1024px){
+  .gmenu{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .gq-title{font-size:17px}
+  .gslot{min-width:34px;min-height:38px;padding:5px 9px;font-size:13px}
+  .gtok{padding:9px 12px;font-size:13.5px}
+  .gpair{font-size:12.2px;min-height:56px;padding:9px 10px}
+  .gpair.hint{font-size:11.4px}
+  .gbar{gap:10px}
+  .gquit{margin-left:0}
+}
