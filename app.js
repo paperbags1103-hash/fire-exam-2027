@@ -3574,7 +3574,7 @@
     const a = gameRecA(), b = gameRecB();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
     const unitLabel = gameUnit === "all" ? "전체 단원" : "NFTC " + gameUnit + " 단원";
-    let h = '<div class="sec"><div class="sec-head"><h2>게임 기록</h2><span class="sub">' + esc(unitLabel) + ' · 이 브라우저에만</span></div><div class="stats">';
+    let h = '<div class="sec"><div class="sec-head"><h2>게임 기록</h2><span class="sub">' + esc(unitLabel) + ' · 이 브라우저에만</span></div><div class="stats grec">';
     h += '<div class="stat blue"><div class="k">모드 A 최고 점수</div><div class="v">' + a.bestScore + '<small>점</small></div><div class="s">' + a.plays + '판</div></div>';
     h += '<div class="stat green"><div class="k">모드 A 최대 콤보</div><div class="v">' + a.bestCombo + '<small>연속</small></div><div class="s">한 글자도 안 틀리면 콤보가 쌓입니다</div></div>';
     h += '<div class="stat amber"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회 +2초</div></div>';
