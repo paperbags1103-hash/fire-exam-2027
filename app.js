@@ -922,7 +922,7 @@
     toast(mode === "clear"
       ? iso + " 기록과 타임라인 세션을 지웠습니다"
       : iso + " · " + fmtDur(studyMs(iso)) +
-        (mode === "add" ? " (" + min + "분 더함" : "으로 맞췄습니다") +
+        (mode === "add" ? " (" + min + "분 더함)" : "으로 맞췄습니다") +
         (off >= 60000 ? " · 타임라인 밖 " + fmtDur(off) : ""));
   }
   function saveStudyGoal() {
