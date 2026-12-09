@@ -1053,7 +1053,7 @@
     study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 14일·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
     cards: ["암기카드", "46장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
-    game: ["🎮 두문자 퍼즐 · 60초 타임어택", "두문자 순서 조립 5문제 릴레이 · 제목↔두문자 4×2 · ⚡60초 수치·OX"],
+    game: ["🎮 두문자 퍼즐 · 60초 타임 · 🚨 현장 점검", "두문자 순서 조립 5문제 · 제목↔두문자 4×2 · ⚡60초 수치·OX · 🚨현장 점검 5건"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
   };
@@ -1133,7 +1133,7 @@
     $("#navOv").textContent = reviewCodes().length;
     $("#navNftc").textContent = nftcDoneItems() + "/34";
     if ($("#navCards")) $("#navCards").textContent = dueCards().length;
-    if ($("#navGame")) $("#navGame").textContent = (Number(gameStats.A.plays) || 0) + (Number(gameStats.B.plays) || 0) + (Number(gameStats.C.plays) || 0);
+    if ($("#navGame")) $("#navGame").textContent = (Number(gameStats.A.plays) || 0) + (Number(gameStats.B.plays) || 0) + (Number(gameStats.C.plays) || 0) + (Number(gameStats.D ? gameStats.D.plays : 0) || 0);
     const e = examPct("1차");
     $("#navExam").textContent = e.pct + "%";
     $("#navKit").textContent = tapeDoneCount() + "/" + TAPES.length;
@@ -3148,11 +3148,12 @@
   const TIME_FEED_RIGHT = 260;  // 정답 피드백 뒤 다음 문제까지
   const TIME_FEED_WRONG = 1000; // 오답 정답 근거를 보여 주는 시간
 
-  let gameMode = null;         // null(모드 선택) | "A" | "B" | "C"
+  let gameMode = null;         // null(모드 선택) | "A" | "B" | "C" | "D"
   let gameUnit = "all";
   let gameA = null;
   let gameB = null;
   let gameC = null;
+  let gameD = null;            // 모드 D · 현장 점검 (아래 5.55-D 에서 다룬다)
   let gameTick = null;         // 모드 B 타이머
   let gameAuto = null;         // 모드 A 자동 진행
   let gameCTimer = null;       // 모드 C 카운트다운
@@ -3165,7 +3166,8 @@
       v: 1, updated: null,
       A: { plays: 0, bestScore: 0, bestCombo: 0, byUnit: {} },
       B: { plays: 0, bestTime: null, byUnit: {} },
-      C: { plays: 0, bestScore: 0, bestRight: 0, bestCombo: 0, byUnit: {} }
+      C: { plays: 0, bestScore: 0, bestRight: 0, bestCombo: 0, byUnit: {} },
+      D: { plays: 0, bestScore: 0, bestGrade: null, byUnit: {} }
     };
   }
 
@@ -3222,6 +3224,22 @@
         });
       }
     }
+    if (o.D && typeof o.D === "object") {
+      st.D.plays = Number(o.D.plays) || 0;
+      st.D.bestScore = Number(o.D.bestScore) || 0;
+      st.D.bestGrade = typeof o.D.bestGrade === "string" ? o.D.bestGrade : null;
+      if (o.D.byUnit && typeof o.D.byUnit === "object") {
+        Object.keys(o.D.byUnit).forEach(k => {
+          const v = o.D.byUnit[k];
+          if (!v || typeof v !== "object") return;
+          st.D.byUnit[k] = {
+            plays: Number(v.plays) || 0,
+            bestScore: Number(v.bestScore) || 0,
+            bestGrade: typeof v.bestGrade === "string" ? v.bestGrade : null
+          };
+        });
+      }
+    }
     return st;
   }
 
@@ -3238,6 +3256,10 @@
   function gameRecC() {
     if (!gameStats.C.byUnit[gameUnit]) gameStats.C.byUnit[gameUnit] = { plays: 0, bestScore: 0, bestRight: 0, bestCombo: 0 };
     return gameStats.C.byUnit[gameUnit];
+  }
+  function gameRecD() {
+    if (!gameStats.D.byUnit[gameUnit]) gameStats.D.byUnit[gameUnit] = { plays: 0, bestScore: 0, bestGrade: null };
+    return gameStats.D.byUnit[gameUnit];
   }
 
   /* ---------- 두문자 토큰화 ----------
@@ -3343,12 +3365,13 @@
     gamePauseAt = 0;
     if (gameA && !gameA.ended) gameA.startedAt += gap;
     if (gameB && !gameB.done) gameB.startedAt += gap;
+    if (gameD && !gameD.ended) gameD.startedAt += gap;
     if (gameMode === "C") gameCResume();
   }
   function gameExit() {
     clearGameTimers();
     gamePauseAt = 0;
-    gameMode = null; gameA = null; gameB = null; gameC = null;
+    gameMode = null; gameA = null; gameB = null; gameC = null; gameD = null;
     renderGame();
   }
 
@@ -3738,6 +3761,240 @@
     if (document.hidden) gameCPause(); else gameCResume();
   });
 
+  /* ---------- 모드 D · 🚨 현장 점검 시뮬레이션 ----------
+     · 시나리오는 cards.js 의 FX_INSPECT(현행 정본 카드에서 옮긴 26건)에서 단원별로 뽑는다.
+     · 1단계 적합/부적합 판정 → 부적합을 맞히면 2단계 위반 이유 3지선다.
+       판정·이유 모두 맞히면 100점, 판정만 맞히고 이유를 틀리면 40점(부분 실수), 판정을 틀리면 0점.
+     · 등급·점수는 fx27_game_stats 의 D 에만 쌓는다. 복습 일정은 건드리지 않는다. */
+  const INSPECT_BANK = Array.isArray(window.FX_INSPECT) ? window.FX_INSPECT : [];
+  const INSPECT_N = 5;      // 한 판 현장 수
+  const INSPECT_FULL = 100; // 판정·이유 모두 정답
+  const INSPECT_PART = 40;  // 판정은 맞혔지만 이유를 틀림
+  const INSPECT_GRADES = ["재점검 필요", "합격", "특급 점검관"];
+
+  function gameDProblems() {
+    return INSPECT_BANK.filter(q => gameUnit === "all" || q.unit === gameUnit);
+  }
+  function gameDUnitCount(code) {
+    return INSPECT_BANK.filter(q => code === "all" || q.unit === code).length;
+  }
+  // 등급은 5건의 적합/부적합 판정을 몇 건 맞혔는지로 낸다(이유까지 맞힌 건수는 점수에 반영).
+  function gameDGrade(right, total) {
+    if (!total) return INSPECT_GRADES[0];
+    if (right >= total) return INSPECT_GRADES[2];
+    if (right >= total - 1) return INSPECT_GRADES[1];
+    return INSPECT_GRADES[0];
+  }
+  function gameDRank(g) {
+    const i = INSPECT_GRADES.indexOf(g);
+    return i < 0 ? -1 : i;
+  }
+
+  // 판을 열 때 위반 이유 3지선다를 섞는다(데이터의 정답 위치가 늘 같지 않게).
+  function gameDMake(it) {
+    if (it.valid || !Array.isArray(it.reasonChoices)) return { item: it, choices: null, answer: -1 };
+    const opts = it.reasonChoices.map((t, i) => ({ t: t, right: i === Number(it.reasonAnswer) }));
+    for (let i = opts.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = opts[i]; opts[i] = opts[j]; opts[j] = t;
+    }
+    return { item: it, choices: opts.map(o => o.t), answer: opts.findIndex(o => o.right) };
+  }
+
+  function gameStartD() {
+    const pool = gameDProblems();
+    if (pool.length < INSPECT_N) {
+      toast("이 단원에는 현장 시나리오가 " + INSPECT_N + "건보다 적습니다.");
+      return;
+    }
+    clearGameTimers();
+    gamePauseAt = 0;
+    gameA = null; gameB = null; gameC = null;
+    gameMode = "D";
+    const queue = gameShuffle(pool).slice(0, INSPECT_N).map(gameDMake);
+    gameD = {
+      queue: queue,
+      i: 0,
+      cur: Object.assign({}, queue[0], { stage: "verdict", pick: null, reasonPick: null, gain: 0 }),
+      score: 0, rightVerdict: 0, perfect: 0, partial: 0, wrong: 0,
+      log: [],
+      startedAt: Date.now(), elapsed: 0, ended: false,
+      grade: "", newBest: false, newGrade: false
+    };
+    renderGame();
+  }
+
+  function gameDVerdict(guessValid) {
+    const d = gameD;
+    if (!d || d.ended || !d.cur || d.cur.stage !== "verdict") return;
+    const it = d.cur.item;
+    d.cur.pick = !!guessValid;
+    if (d.cur.pick === !!it.valid) {
+      d.rightVerdict += 1;
+      if (it.valid) {
+        // 적합을 적합으로 — 바로 통과
+        d.cur.stage = "done";
+        d.cur.gain = INSPECT_FULL;
+        d.score += INSPECT_FULL;
+        d.perfect += 1;
+        d.log.push({ item: it, kind: "perfect" });
+      } else {
+        // 부적합을 부적합으로 — 2단계 위반 이유
+        d.cur.stage = "reason";
+      }
+    } else {
+      d.cur.stage = "done";
+      d.cur.gain = 0;
+      d.wrong += 1;
+      d.log.push({ item: it, kind: "wrong", pick: d.cur.pick });
+    }
+    paintGameStage();
+  }
+
+  function gameDReason(idx) {
+    const d = gameD;
+    if (!d || d.ended || !d.cur || d.cur.stage !== "reason") return;
+    const it = d.cur.item;
+    if (!Number.isFinite(idx)) return;
+    d.cur.reasonPick = idx;
+    d.cur.stage = "done";
+    if (idx === d.cur.answer) {
+      d.cur.gain = INSPECT_FULL;
+      d.score += INSPECT_FULL;
+      d.perfect += 1;
+      d.log.push({ item: it, kind: "perfect" });
+    } else {
+      d.cur.gain = INSPECT_PART;
+      d.score += INSPECT_PART;
+      d.partial += 1;
+      d.log.push({ item: it, kind: "partial", reasonPick: idx });
+    }
+    paintGameStage();
+  }
+
+  function gameDNext() {
+    const d = gameD;
+    if (!d || d.ended || !d.cur || d.cur.stage !== "done") return;
+    if (d.i + 1 >= d.queue.length) { gameDFinish(); return; }
+    d.i += 1;
+    d.cur = Object.assign({}, d.queue[d.i], { stage: "verdict", pick: null, reasonPick: null, gain: 0 });
+    paintGameStage();
+  }
+
+  function gameDFinish() {
+    const d = gameD;
+    if (!d || d.ended) return;
+    clearGameTimers();
+    d.ended = true;
+    d.elapsed = Math.max(1, Math.round((Date.now() - d.startedAt) / 1000));
+    d.grade = gameDGrade(d.rightVerdict, d.queue.length);
+    const rec = gameRecD();
+    rec.plays += 1;
+    d.newBest = d.score > rec.bestScore;
+    if (d.newBest) rec.bestScore = d.score;
+    d.newGrade = !rec.bestGrade || gameDRank(d.grade) > gameDRank(rec.bestGrade);
+    if (d.newGrade) rec.bestGrade = d.grade;
+    gameStats.D.plays = (Number(gameStats.D.plays) || 0) + 1;
+    if (d.score > (Number(gameStats.D.bestScore) || 0)) gameStats.D.bestScore = d.score;
+    if (!gameStats.D.bestGrade || gameDRank(d.grade) > gameDRank(gameStats.D.bestGrade)) gameStats.D.bestGrade = d.grade;
+    gameStats.updated = new Date().toISOString();
+    save(GAME_KEY, gameStats);
+    renderGame();
+  }
+
+  /* ---------- 모드 D 화면 ---------- */
+  function gameDProblemHtml() {
+    const d = gameD;
+    if (!d || !d.cur) return "";
+    const it = d.cur.item;
+    const stage = d.cur.stage;
+    let h = '<div class="gpanel gdp">';
+    h += '<div class="gbar"><span class="gp">현장 <b>' + (d.i + 1) + '</b> / ' + d.queue.length + '</span>' +
+      '<span>판정 적중 <b>' + d.rightVerdict + '</b></span>' +
+      '<span>완전 정답 <b>' + d.perfect + '</b></span>' +
+      '<span>점수 <b>' + d.score + '</b></span>' +
+      '<button class="linklike gquit" type="button" data-act="game-quit-d">그만두기</button></div>';
+    h += '<div class="gdb">' +
+      '<div class="gdb-k">' + gameCCodeBadge(it.unit) + '<span class="gctype">건물·조건</span></div>' +
+      '<div class="gdb-b">' + esc(it.building) + '</div>' +
+      '<div class="gdb-k" style="margin-top:11px"><span class="gctype">현장 상태</span></div>' +
+      '<div class="gdb-f">' + esc(it.finding) + '</div></div>';
+    if (stage === "verdict") {
+      h += '<div class="gdopts">' +
+        '<button class="gdopt ok" type="button" data-act="game-verdict" data-v="1"><b>적합</b><small>기준대로 설치되어 있다</small></button>' +
+        '<button class="gdopt bad" type="button" data-act="game-verdict" data-v="0"><b>부적합</b><small>기준을 벗어난 부분이 있다</small></button></div>';
+    } else if (stage === "reason") {
+      const choices = d.cur.choices || it.reasonChoices || [];
+      h += '<div class="gdreason"><div class="gdr-h">부적합 판정 — <b>위반 이유</b>까지 골라야 완전 정답입니다</div>';
+      choices.forEach((t, i) => {
+        h += '<button class="gdropt" type="button" data-act="game-reason" data-i="' + i + '">' +
+          '<span class="gdr-n">' + (i + 1) + '</span>' + esc(t) + '</button>';
+      });
+      h += '</div>';
+    } else {
+      const gain = d.cur.gain;
+      const choices = d.cur.choices || it.reasonChoices || [];
+      const cls = gain >= INSPECT_FULL ? "ok" : gain > 0 ? "mid" : "bad";
+      const label = gain >= INSPECT_FULL ? "✓ 완전 정답" : gain > 0 ? "△ 부분 실수" : "✗ 오답";
+      h += '<div class="gdres ' + cls + '"><div class="gdr-t">' + label + '<span>+' + gain + '점</span></div>';
+      h += '<div class="gdr-a">실제 판정 <b>' + (it.valid ? "적합" : "부적합") + '</b>';
+      if (!it.valid) h += ' · 위반 이유 <b>' + esc(choices[d.cur.answer] || it.reasonChoices[it.reasonAnswer]) + '</b>';
+      if (d.cur.reasonPick !== null && d.cur.reasonPick !== d.cur.answer) {
+        h += '<div class="gdr-my">내가 고른 이유 · ' + esc(choices[d.cur.reasonPick]) + '</div>';
+      }
+      h += '</div>';
+      h += '<div class="gdr-e">' + esc(it.explain) + '</div></div>';
+      h += '<div class="gd-foot"><button class="btn primary" type="button" data-act="game-next-d">' +
+        (d.i + 1 >= d.queue.length ? "결과 보기 →" : "다음 현장 →") + '</button>' +
+        '<span class="xs muted">' + (d.i + 1) + ' / ' + d.queue.length + ' 현장</span></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function gameDWeakRow(x) {
+    const it = x.item;
+    const card = CARDS.find(c => c.id === it.cardId);
+    const marked = card ? gameIsWeak(card.id) : false;
+    const tail = x.kind === "wrong" ? "판정 오답" : "이유 오답";
+    let h = '<div class="gwrow gdw"><div class="gdw-main">' +
+      '<div class="gdw-b">' + esc(it.building) + '</div>' +
+      '<div class="gdw-f">' + esc(it.finding) + '</div>' +
+      '<div class="gdw-a"><span class="badge ' + (it.valid ? "ok" : "warn") + '">' + (it.valid ? "적합" : "부적합") + '</span>' +
+      '<span>' + tail + '</span><span class="gdw-t">' + esc(card ? card.title : "NFTC " + it.unit) + '</span></div></div>';
+    h += '<div class="gdw-side">' + gameCCodeBadge(it.unit) +
+      (card ? '<button class="btn gweak' + (marked ? " on" : "") + '" type="button" data-act="game-weak" data-id="' + esc(card.id) + '">' +
+        (marked ? "✓ 약점 마킹됨" : "! 약점 마킹") + '</button>' : '') + '</div></div>';
+    return h;
+  }
+
+  function gameDResultHtml() {
+    const d = gameD;
+    const total = d.queue.length;
+    const maxScore = total * INSPECT_FULL;
+    const badges = [];
+    if (d.newBest) badges.push('<span class="badge ok">최고 점수 갱신</span>');
+    if (d.newGrade) badges.push('<span class="badge ok">최고 등급 갱신</span>');
+    const need = d.log.filter(x => x.kind !== "perfect");
+    let h = '<div class="gpanel"><div class="gres-h">점검 완료 · ' + esc(d.grade) + ' ' + badges.join(" ") + '</div>';
+    h += '<div class="stats gres">' +
+      '<div class="stat blue"><div class="k">점검관 등급</div><div class="v">' + esc(d.grade) + '</div><div class="s">판정 적중 ' + d.rightVerdict + '/' + total + '</div></div>' +
+      '<div class="stat amber"><div class="k">총점</div><div class="v">' + d.score + '<small>/' + maxScore + '</small></div><div class="s">완전 정답 100 · 부분 실수 40</div></div>' +
+      '<div class="stat green"><div class="k">맞힌 건수</div><div class="v">' + d.rightVerdict + '<small>/' + total + '</small></div><div class="s">완전 정답 ' + d.perfect + ' · 부분 실수 ' + d.partial + '</div></div>' +
+      '<div class="stat hot"><div class="k">오답</div><div class="v">' + d.wrong + '<small>건</small></div><div class="s">아래에서 약점으로 남길 수 있습니다</div></div>' +
+      '</div>';
+    h += '<div class="note">등급 기준 — ' + total + '건 판정을 모두 맞히면 <b>특급 점검관</b>, ' + (total - 1) + '건이면 <b>합격</b>, ' + (total - 2) + '건 이하면 <b>재점검 필요</b>입니다. 위반 이유까지 맞힌 건수는 총점에 들어갑니다.</div>';
+    if (need.length) {
+      h += '<div class="gwrong"><b>틀리거나 헷갈린 현장 ' + need.length + '건</b> <span class="xs muted">필요한 조문만 골라 약점으로 남기세요</span>' +
+        need.map(gameDWeakRow).join("") + '</div>';
+    } else {
+      h += '<div class="gwrong allok">' + total + '건 모두 판정과 이유를 맞혔습니다. 현장 감각이 붙었습니다.</div>';
+    }
+    h += '<div class="btns"><button class="btn primary" type="button" data-act="game-again">한 판 더</button>' +
+      '<button class="btn" type="button" data-act="game-exit">모드 선택</button></div></div>';
+    return h;
+  }
+
   /* ---------- 약점 마킹 (사용자가 누를 때만) ---------- */
   function gameIsWeak(id) {
     const st = S.cards[id];
@@ -3771,10 +4028,10 @@
     const box = $("#view-game");
     if (!box) return;
     let h = "";
-    h += '<div class="gintro"><b>두문자 퍼즐 · 60초 타임어택</b><span>암기카드의 두문자와 수치를 게임으로 돌립니다 · 문제는 카드 데이터에서 자동으로 뽑습니다</span></div>';
+    h += '<div class="gintro"><b>두문자 퍼즐 · 60초 타임어택 · 🚨 현장 점검</b><span>암기카드의 두문자·수치·설치기준을 게임으로 돌립니다 · 문제는 카드 데이터에서 자동으로 뽑습니다</span></div>';
     h += '<div class="toolbar"><div class="tabs gfilter">';
     GAME_UNITS.forEach(u => {
-      h += '<button class="tab' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '" title="모드 A·B 두문자 카드 ' + gameUnitCount(u.code) + '장 · 모드 C 출제 문항 ' + gameCUnitCount(u.code) + '개">' +
+      h += '<button class="tab' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '" title="모드 A·B 두문자 카드 ' + gameUnitCount(u.code) + '장 · 모드 C 출제 문항 ' + gameCUnitCount(u.code) + '개 · 모드 D 현장 ' + gameDUnitCount(u.code) + '건">' +
         esc(u.label) + ' <b>' + gameUnitCount(u.code) + '</b></button>';
     });
     h += '</div><span class="xs muted">게임 기록은 암기카드 복습 일정(fx27_cards)과 분리된 <code>fx27_game_stats</code>에만 저장됩니다</span></div>';
@@ -3791,16 +4048,16 @@
   }
 
   function gameRecordsHtml() {
-    const a = gameRecA(), b = gameRecB(), c = gameRecC();
+    const a = gameRecA(), b = gameRecB(), c = gameRecC(), d = gameRecD();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
     const unitLabel = gameUnit === "all" ? "전체 단원" : "NFTC " + gameUnit + " 단원";
     let h = '<div class="sec"><div class="sec-head"><h2>게임 기록</h2><span class="sub">' + esc(unitLabel) + ' · 이 브라우저에만</span></div><div class="stats grec">';
     h += '<div class="stat blue"><div class="k">모드 A 최고 점수</div><div class="v">' + a.bestScore + '<small>점</small></div><div class="s">최대 콤보 ' + a.bestCombo + ' · ' + a.plays + '판</div></div>';
     h += '<div class="stat green"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회 +2초</div></div>';
-    h += '<div class="stat amber"><div class="k">모드 C 최고 점수</div><div class="v">' + c.bestScore + '<small>점</small></div><div class="s">' + c.plays + '판 · 60초</div></div>';
-    h += '<div class="stat hot"><div class="k">모드 C 최다 정답</div><div class="v">' + c.bestRight + '<small>문제</small></div><div class="s">최고 콤보 ' + c.bestCombo + ' · 문항 ' + gameCUnitCount(gameUnit) + '개</div></div>';
+    h += '<div class="stat amber"><div class="k">모드 C 최고 점수</div><div class="v">' + c.bestScore + '<small>점</small></div><div class="s">최다 정답 ' + c.bestRight + ' · 콤보 ' + c.bestCombo + ' · ' + c.plays + '판</div></div>';
+    h += '<div class="stat hot"><div class="k">모드 D 최고 점수</div><div class="v">' + d.bestScore + '<small>점</small></div><div class="s">' + esc(d.bestGrade || "기록 없음") + ' · ' + d.plays + '판 · 현장 ' + gameDUnitCount(gameUnit) + '건</div></div>';
     h += '</div>';
-    h += '<div class="note">모드 A는 조문 제목만 보고 셔플된 글자＋함정 2개 중에서 순서대로 골라 조립합니다(정답 칸을 누르면 되돌리기). 모드 B는 제목과 두문자를 짝지어 없애는 4×2 타임어택입니다. 모드 C는 60초 안에 수치 OX·3지선다를 풀고, 5연속 정답마다 +3초를 받습니다. 점수·콤보·최단 시간은 <code>fx27_game_stats</code>에만 쌓이고, 1·3·7·14일 복습 일정은 바뀌지 않습니다.</div>';
+    h += '<div class="note">모드 A는 조문 제목만 보고 셔플된 글자＋함정 2개 중에서 순서대로 골라 조립합니다(정답 칸을 누르면 되돌리기). 모드 B는 제목과 두문자를 짝지어 없애는 4×2 타임어택입니다. 모드 C는 60초 안에 수치 OX·3지선다를 풀고, 5연속 정답마다 +3초를 받습니다. 모드 D는 현장 5건의 <b>적합/부적합</b>을 판정하고, 부적합이면 위반 이유 3지선다까지 골라 <b>점검관 등급</b>을 받습니다. 점수·콤보·등급은 <code>fx27_game_stats</code>에만 쌓이고, 1·3·7·14일 복습 일정은 바뀌지 않습니다.</div>';
     h += '</div>';
     return h;
   }
@@ -3811,11 +4068,12 @@
     if (gameMode === "A" && gameA) box.innerHTML = gameA.ended ? gameAResultHtml() : gameAProblemHtml();
     else if (gameMode === "B" && gameB) box.innerHTML = gameB.done ? gameBResultHtml() : gameBBoardHtml();
     else if (gameMode === "C" && gameC) box.innerHTML = gameC.ended ? gameCResultHtml() : gameCProblemHtml();
+    else if (gameMode === "D" && gameD) box.innerHTML = gameD.ended ? gameDResultHtml() : gameDProblemHtml();
     else box.innerHTML = gameMenuHtml();
   }
 
   function gameMenuHtml() {
-    const a = gameRecA(), b = gameRecB(), c = gameRecC();
+    const a = gameRecA(), b = gameRecB(), c = gameRecC(), d = gameRecD();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
     let h = '<div class="gmenu">';
     h += '<div class="gmode"><div class="gm-h"><span class="badge info">모드 A</span><h3>두문자 순서 조립</h3></div>' +
@@ -3834,6 +4092,12 @@
       '만료되거나 그만하면 틀린 문제를 한 줄로 모아 줍니다.</p>' +
       '<div class="gm-best">최고 ' + c.bestScore + '점 · 최다 ' + c.bestRight + '문제 · 콤보 ' + c.bestCombo + ' · ' + c.plays + '판 · 이 단원 ' + gameCUnitCount(gameUnit) + '문항</div>' +
       '<button class="btn gcta" type="button" data-act="game-start" data-mode="C">모드 C 시작</button></div>';
+    h += '<div class="gmode gmode-d"><div class="gm-h"><span class="badge ok">모드 D</span><h3>🚨 현장 점검 시뮬레이션</h3></div>' +
+      '<p>건물·조건과 현장 상태를 읽고 <b>적합 / 부적합</b>을 판정합니다. 부적합으로 맞히면 위반 이유 3지선다가 펼쳐지고, ' +
+      '이유까지 맞히면 완전 정답(100점), 이유를 틀리면 부분 실수(40점), 판정을 틀리면 오답(0점)입니다. ' +
+      INSPECT_N + '건을 돌면 <b>점검관 등급</b>이 나오고, 헷갈린 현장은 조문 카드로 약점 마킹할 수 있습니다.</p>' +
+      '<div class="gm-best">최고 ' + d.bestScore + '점 · ' + esc(d.bestGrade || "기록 없음") + ' · ' + d.plays + '판 · 이 단원 ' + gameDUnitCount(gameUnit) + '현장</div>' +
+      '<button class="btn gdt" type="button" data-act="game-start" data-mode="D">모드 D 시작</button></div>';
     h += '</div>';
     return h;
   }
@@ -4581,7 +4845,7 @@
       if (u !== gameUnit) {
         clearGameTimers();
         gamePauseAt = 0;
-        gameMode = null; gameA = null; gameB = null; gameC = null;
+        gameMode = null; gameA = null; gameB = null; gameC = null; gameD = null;
         gameUnit = u;
         renderGame();
       }
@@ -4589,14 +4853,18 @@
     }
     if (act === "game-start") {
       const m = btn.getAttribute("data-mode");
-      if (m === "B") gameStartB(); else if (m === "C") gameStartC(); else gameStartA();
+      if (m === "B") gameStartB(); else if (m === "C") gameStartC(); else if (m === "D") gameStartD(); else gameStartA();
       return;
     }
     if (act === "game-again") {
-      if (gameMode === "B") gameStartB(); else if (gameMode === "C") gameStartC(); else gameStartA();
+      if (gameMode === "B") gameStartB(); else if (gameMode === "C") gameStartC(); else if (gameMode === "D") gameStartD(); else gameStartA();
       return;
     }
     if (act === "game-exit") { gameExit(); return; }
+    if (act === "game-verdict") { gameDVerdict(btn.getAttribute("data-v") === "1"); return; }
+    if (act === "game-reason") { gameDReason(parseInt(btn.getAttribute("data-i"), 10)); return; }
+    if (act === "game-next-d") { gameDNext(); return; }
+    if (act === "game-quit-d") { if (gameD && !gameD.ended) gameDFinish(); return; }
     if (act === "game-answer") { gameCAnswer(parseInt(btn.getAttribute("data-i"), 10)); return; }
     if (act === "game-quit") { gameCFinish("quit"); return; }
     if (act === "game-token") { gameTapToken(parseInt(btn.getAttribute("data-i"), 10)); return; }
