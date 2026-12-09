@@ -531,6 +531,8 @@ html[data-theme="dark"] .badge.c102{color:var(--brand2)}
 .badge.c203{background:var(--amber-soft);color:var(--amber)}
 .badge.c501{background:rgba(13,148,136,.12);color:#0f766e}
 html[data-theme="dark"] .badge.c501{color:#2dd4bf}
+.badge.crule3{background:rgba(124,58,237,.12);color:#6d28d9}
+html[data-theme="dark"] .badge.crule3{color:#a78bfa}
 .deckbar{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow-sm);margin-bottom:12px;flex-wrap:wrap}
 .db-l{display:flex;flex-direction:column;min-width:132px}
 .db-l b{font-size:13px;font-weight:800;letter-spacing:-.02em}

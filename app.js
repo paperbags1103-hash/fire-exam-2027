@@ -2679,6 +2679,7 @@
       tabBtn("103", "NFTC 103") +
       tabBtn("203", "NFTC 203") +
       tabBtn("501", "NFTC 501") +
+      tabBtn("별표3", "별표 3") +
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
@@ -2824,8 +2825,10 @@
       '<i class="' + (cardStep >= 1 ? "on" : "") + '"></i>' +
       '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
 
+    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "별표3" ? "crule3" : "c103";
+    const codeLabel = c.code === "별표3" ? "별표 3" : "NFTC " + esc(c.code);
     const head = '<div class="scard-top">' +
-      '<span class="badge ' + (c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : "c103") + '">NFTC ' + esc(c.code) + '</span>' +
+      '<span class="badge ' + codeCls + '">' + codeLabel + '</span>' +
       (c.kind === "num" ? '<span class="cdue" style="background:rgba(37,99,235,.12);color:#1d4ed8">🔢 숫자</span>' : '') +
       '<span class="sunit">' + esc(c.unit) + '</span>' +
       '<span class="strack">트랙 ' + c.track + '</span>' +
