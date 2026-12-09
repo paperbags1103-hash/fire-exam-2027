@@ -1925,12 +1925,15 @@
   // 조문 패널 내용 — 카드가 있으면 카드 본문(정본 조문), 없으면 clauses.js 본문
   function clauseInner(id) {
     const hit = CLAUSE_MAP[id];
-    if (!hit) return '<p class="cb">조문을 찾지 못했습니다.</p>';
-    const it = hit.it, card = clauseCard(it);
+    const fallbackCard = !hit ? CARDS.find(c => c.id === id) : null;
+    if (!hit && !fallbackCard) return '<p class="cb">조문을 찾지 못했습니다.</p>';
+    const it = hit ? hit.it : { ref: fallbackCard.ref || "", hint: fallbackCard.hint || "", body: fallbackCard.body || "" };
+    const code = hit ? hit.code : fallbackCard.code;
+    const card = hit ? clauseCard(it) : fallbackCard;
     const hint = it.hint || (card && card.hint) || "";
     const body = it.body || (card && card.body) || "";
-    const item = ITEMS.find(x => x.code === hit.code);
-    const src = (CLAUSE_META[hit.code] && CLAUSE_META[hit.code].src) || ((item ? item.name : "") + " 정본");
+    const item = ITEMS.find(x => x.code === code);
+    const src = (CLAUSE_META[code] && CLAUSE_META[code].src) || ((item ? item.name : "") + " 정본");
     return '<div class="clhead"><span class="clref">조문 ' + esc(it.ref) + '</span>' +
       (hint ? '<span class="clhint">두문자 ' + esc(hint) + '</span>' : '') +
       '<span class="clsrc">' + esc(src) + '</span></div>' +
