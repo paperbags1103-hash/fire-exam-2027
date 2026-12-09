@@ -856,32 +856,31 @@ window.FX_CARDS = [
     clozeBody:
       "<table class=\"ctab\"><caption>[별표 3] 7. 소방시설별 점검 장비</caption>" +
       "<thead><tr><th>소방시설</th><th>점검 장비</th><th>규격</th></tr></thead><tbody>" +
-      "<tr><th>모든 소방시설</th><td>{{방수압력측정계}}, 절연저항계(절연저항측정기), 전류전압측정계</td><td>–</td></tr>" +
-      "<tr><th>소화기구</th><td>저울</td><td>–</td></tr>" +
-      "<tr><th>옥내소화전설비<br>옥외소화전설비</th><td>소화전밸브압력계</td><td>–</td></tr>" +
-      "<tr><th>스프링클러설비<br>포소화설비</th><td>헤드결합렌치(볼트, 너트, 나사 등을 죄거나 푸는 공구)</td><td>–</td></tr>" +
-      "<tr><th>이산화탄소·분말·할론·할로겐화합물 및 불활성기체 소화설비</th><td>{{검량계}}, 기동관누설시험기, 그 밖에 소화약제의 저장량을 측정할 수 있는 점검기구</td><td>–</td></tr>" +
-      "<tr><th>자동화재탐지설비<br>시각경보기</th><td>열감지기시험기, 연(煙)감지기시험기, 공기주입시험기, 감지기시험기 연결막대, 음량계</td><td>–</td></tr>" +
-      "<tr><th>누전경보기</th><td>{{누전계}}</td><td>누전전류 측정용</td></tr>" +
-      "<tr><th>무선통신보조설비</th><td>{{무선기}}</td><td>통화시험용</td></tr>" +
-      "<tr><th>제연설비</th><td>{{풍속풍압계}}, 폐쇄력측정기, 차압계(압력차 측정기)</td><td>–</td></tr>" +
-      "<tr><th>통로유도등<br>비상조명등</th><td>조도계(밝기 측정기)</td><td>최소 눈금이 {{0.1럭스}} 이하인 것</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>모든 소방시설</b></td><td style=\"text-align:left\">{{방수압력측정계}}, 절연저항계(절연저항측정기), 전류전압측정계</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>소화기구</b></td><td style=\"text-align:left\">저울</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>옥내소화전설비<br>옥외소화전설비</b></td><td style=\"text-align:left\">소화전밸브압력계</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>스프링클러설비<br>포소화설비</b></td><td style=\"text-align:left\">헤드결합렌치(볼트, 너트, 나사 등을 죄거나 푸는 공구)</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>이산화탄소·분말·할론·할로겐화합물 및 불활성기체 소화설비</b></td><td style=\"text-align:left\">{{검량계}}, 기동관누설시험기, 그 밖에 소화약제의 저장량을 측정할 수 있는 점검기구</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>자동화재탐지설비<br>시각경보기</b></td><td style=\"text-align:left\">열감지기시험기, 연(煙)감지기시험기, 공기주입시험기, 감지기시험기 연결막대, 음량계</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>누전경보기</b></td><td style=\"text-align:left\">{{누전계}}</td><td>누전전류 측정용</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>무선통신보조설비</b></td><td style=\"text-align:left\">{{무선기}}</td><td>통화시험용</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>제연설비</b></td><td style=\"text-align:left\">{{풍속풍압계}}, 폐쇄력측정기, 차압계(압력차 측정기)</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>통로유도등<br>비상조명등</b></td><td style=\"text-align:left\">조도계(밝기 측정기)</td><td>최소 눈금이 {{0.1럭스}} 이하인 것</td></tr>" +
       "</tbody></table>",
     body:
       "<p class=\"cl\">자체점검 점검 장비</p>" +
-      "<p>자체점검은 다음의 점검 장비를 이용하여 점검해야 합니다.</p>" +
       "<table class=\"ctab\"><caption>[별표 3] 7. 소방시설별 점검 장비</caption>" +
       "<thead><tr><th>소방시설</th><th>점검 장비</th><th>규격</th></tr></thead><tbody>" +
-      "<tr><th>모든 소방시설</th><td>방수압력측정계, 절연저항계(절연저항측정기), 전류전압측정계</td><td>–</td></tr>" +
-      "<tr><th>소화기구</th><td>저울</td><td>–</td></tr>" +
-      "<tr><th>옥내소화전설비<br>옥외소화전설비</th><td>소화전밸브압력계</td><td>–</td></tr>" +
-      "<tr><th>스프링클러설비<br>포소화설비</th><td>헤드결합렌치(볼트, 너트, 나사 등을 죄거나 푸는 공구)</td><td>–</td></tr>" +
-      "<tr><th>이산화탄소·분말·할론·할로겐화합물 및 불활성기체 소화설비</th><td>검량계, 기동관누설시험기, 그 밖에 소화약제의 저장량을 측정할 수 있는 점검기구</td><td>–</td></tr>" +
-      "<tr><th>자동화재탐지설비<br>시각경보기</th><td>열감지기시험기, 연(煙)감지기시험기, 공기주입시험기, 감지기시험기 연결막대, 음량계</td><td>–</td></tr>" +
-      "<tr><th>누전경보기</th><td>누전계</td><td>누전전류 측정용</td></tr>" +
-      "<tr><th>무선통신보조설비</th><td>무선기</td><td>통화시험용</td></tr>" +
-      "<tr><th>제연설비</th><td>풍속풍압계, 폐쇄력측정기, 차압계(압력차 측정기)</td><td>–</td></tr>" +
-      "<tr><th>통로유도등<br>비상조명등</th><td>조도계(밝기 측정기)</td><td>최소 눈금이 0.1럭스 이하인 것</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>모든 소방시설</b></td><td style=\"text-align:left\">방수압력측정계, 절연저항계(절연저항측정기), 전류전압측정계</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>소화기구</b></td><td style=\"text-align:left\">저울</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>옥내소화전설비<br>옥외소화전설비</b></td><td style=\"text-align:left\">소화전밸브압력계</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>스프링클러설비<br>포소화설비</b></td><td style=\"text-align:left\">헤드결합렌치(볼트, 너트, 나사 등을 죄거나 푸는 공구)</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>이산화탄소·분말·할론·할로겐화합물 및 불활성기체 소화설비</b></td><td style=\"text-align:left\">검량계, 기동관누설시험기, 그 밖에 소화약제의 저장량을 측정할 수 있는 점검기구</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>자동화재탐지설비<br>시각경보기</b></td><td style=\"text-align:left\">열감지기시험기, 연(煙)감지기시험기, 공기주입시험기, 감지기시험기 연결막대, 음량계</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>누전경보기</b></td><td style=\"text-align:left\">누전계</td><td>누전전류 측정용</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>무선통신보조설비</b></td><td style=\"text-align:left\">무선기</td><td>통화시험용</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>제연설비</b></td><td style=\"text-align:left\">풍속풍압계, 폐쇄력측정기, 차압계(압력차 측정기)</td><td>–</td></tr>" +
+      "<tr><td style=\"text-align:left;width:22%\"><b>통로유도등<br>비상조명등</b></td><td style=\"text-align:left\">조도계(밝기 측정기)</td><td>최소 눈금이 0.1럭스 이하인 것</td></tr>" +
       "</tbody></table>" +
       "<p>규격이 따로 정해진 것은 누전계(누전전류 측정용), 무선기(통화시험용), 조도계(최소 눈금이 0.1럭스 이하인 것) 세 가지이고, 나머지 장비에는 별표에 따로 규격을 두지 않았습니다. 방수압력측정계·절연저항계·전류전압측정계는 소방시설의 종류와 관계없이 모든 소방시설에 공통으로 갖추어야 합니다.</p>",
   },
