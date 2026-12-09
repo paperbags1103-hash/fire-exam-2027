@@ -380,6 +380,12 @@
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function isoOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
   function today() { return isoOf(new Date()); }
+  // 공부 기록·초시계는 새벽 3시에 날짜가 바뀐다 — 새벽 1~2시에 끝낸 공부는 전날 밤 기록으로 남긴다.
+  function studyToday(dt) {
+    const d = dt ? new Date(dt) : new Date();
+    if (d.getHours() < 3) d.setDate(d.getDate() - 1);
+    return isoOf(d);
+  }
   function addDays(iso, n) {
     const p = iso.split("-").map(Number);
     const d = new Date(p[0], p[1] - 1, p[2]);
@@ -586,7 +592,7 @@
   let timer = blankTimer();
   let timerResetArmed = false;
   let timerBigArmed = false;
-  let tlIso = today();          // 하루 타임라인이 보여 주는 날짜
+  let tlIso = studyToday();     // 하루 타임라인이 보여 주는 날짜
   let dayView = "14";           // 기록 보기: 14(최근 14일) | month(월별) | all(전체)
   let dayMonth = "";            // 월별 보기에서 고른 달 ('YYYY-MM')
   let tlDelArmed = 0;           // 세션 삭제 두 번 누르기용 (세션 시작 시각)
@@ -753,14 +759,14 @@
   }
   function studyStreak() {
     const hit = iso => studyMs(iso) >= STUDY_DAY_MIN;
-    let d = today();
+    let d = studyToday();
     if (!hit(d)) d = addDays(d, -1);   // 오늘 아직 안 했으면 어제까지의 연속
     let n = 0;
     while (hit(d) && n < 3660) { n++; d = addDays(d, -1); }
     return n;
   }
   function studyStats() {
-    const t = today();
+    const t = studyToday();
     let total = 0, studied = 0;
     Object.keys(study.days).forEach(k => {
       total += study.days[k];
@@ -858,7 +864,7 @@
     }
     timerBigArmed = false;
     const now = Date.now();
-    const iso = today();
+    const iso = studyToday();   // 새벽 3시 전에 저장하면 전날(밤) 기록으로 붙는다
     const before = studyMs(iso);
     setStudyMs(iso, before + ms);
     const added = studyMs(iso) - before;
@@ -886,8 +892,8 @@
   /* ---------- 직접 입력 · 목표 ---------- */
   function studyFormIso() {
     const el = $("#stDate");
-    let v = el && el.value ? el.value : today();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > today()) v = today();
+    let v = el && el.value ? el.value : studyToday();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > studyToday()) v = studyToday();
     return v;
   }
   function studyFormMinutes() {
@@ -938,7 +944,7 @@
   }
   function focusStudyEdit(iso) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return;
-    tlIso = iso <= today() ? iso : today();
+    tlIso = iso <= studyToday() ? iso : studyToday();
     tlDelArmed = 0;
     paintTimeline();
     const d = $("#stDate"), m = $("#stMin");
@@ -955,12 +961,12 @@
   function paintTimer() {
     const el = timerElapsed();
     const running = timer.running;
-    const live = studyMs(today()) + el;
+    const live = studyMs(studyToday()) + el;
     const goal = (study.goalMin || 0) * 60000;
 
     $$("[data-timer='hms']").forEach(n => { const v = fmtHMS(el); if (n.textContent !== v) n.textContent = v; });
     $$("[data-timer='today']").forEach(n => { const v = fmtDur(live); if (n.textContent !== v) n.textContent = v; });
-    $$("[data-timer='savedToday']").forEach(n => { const v = fmtDur(studyMs(today())); if (n.textContent !== v) n.textContent = v; });
+    $$("[data-timer='savedToday']").forEach(n => { const v = fmtDur(studyMs(studyToday())); if (n.textContent !== v) n.textContent = v; });
     $$("[data-timer='stateText']").forEach(n => {
       const v = running ? "측정 중" : el > 0 ? "일시정지" : "대기 중";
       if (n.textContent !== v) n.textContent = v;
@@ -1158,7 +1164,7 @@
     const e = examPct("1차");
     $("#navExam").textContent = e.pct + "%";
     $("#navKit").textContent = tapeDoneCount() + "/" + TAPES.length;
-    if ($("#navStudy")) $("#navStudy").textContent = fmtMinShort(studyMs(today()) + timerElapsed());
+    if ($("#navStudy")) $("#navStudy").textContent = fmtMinShort(studyMs(studyToday()) + timerElapsed());
     $("#themeIcon").textContent = document.documentElement.dataset.theme === "dark" ? "☀️" : "🌙";
     $("#themeLabel").textContent = document.documentElement.dataset.theme === "dark" ? "라이트 모드" : "다크 모드";
     paintSaved();
@@ -1334,7 +1340,7 @@
   }
 
   function renderStudy() {
-    const t = today();
+    const t = studyToday();
     const st = studyStats();
     const goal = study.goalMin || 0;
     let h = "";
@@ -1380,7 +1386,7 @@
   }
 
   function studyWeekBars() {
-    const t = today();
+    const t = studyToday();
     const ws = weekStartIso(t);
     const goal = (study.goalMin || 0) * 60000;
     const vals = [];
@@ -1426,7 +1432,7 @@
   }
 
   function studyDayList() {
-    const t = today();
+    const t = studyToday();
     let studied = 0;
     for (let i = 0; i < 14; i++) { if (studyMs(addDays(t, -i)) >= STUDY_DAY_MIN) studied++; }
     let h = '<div class="dsum">' +
@@ -1459,7 +1465,7 @@
   // 기록이 있는 달 + 이번 달(항상 포함) — 최신순.
   function studyMonths() {
     const seen = {};
-    seen[today().slice(0, 7)] = 1;
+    seen[studyToday().slice(0, 7)] = 1;
     studyRecordedDates().forEach(d => { seen[d.slice(0, 7)] = 1; });
     return Object.keys(seen).sort().reverse();
   }
@@ -1476,7 +1482,7 @@
   }
 
   function studyDaysSectionHtml() {
-    const t = today();
+    const t = studyToday();
     const views = [["14", "최근 14일"], ["month", "월별"], ["all", "전체"]];
     const sub = dayView === "month" ? "공부한 달을 골라 날짜별로 봅니다"
       : dayView === "all" ? "기록이 있는 날 전부 · 최신순"
@@ -1530,7 +1536,7 @@
   }
 
   function studyHeatmap() {
-    const t = today();
+    const t = studyToday();
     const weeks = 8;
     const first = addDays(weekStartIso(t), -(weeks - 1) * 7);
     const goal = (study.goalMin || 0) * 60000;
@@ -1564,7 +1570,7 @@
   }
 
   function studyFormHtml() {
-    const t = today();
+    const t = studyToday();
     return '<div class="studyform" id="studyForm">' +
       '<div class="sf-row">' +
         '<label class="sf-f"><span>날짜</span><input type="date" id="stDate" value="' + t + '" max="' + t + '"></label>' +
@@ -1593,6 +1599,9 @@
     const p = iso.split("-").map(Number);
     return new Date(p[0], p[1] - 1, p[2]).getTime();
   }
+  // 공부 하루는 새벽 3시에 시작한다 — 타임라인도 03:00 ~ 다음 날 03:00.
+  const STUDY_DAY_SHIFT = 3 * 3600000;
+  function studyDayStart(iso) { return dayStartMs(iso) + STUDY_DAY_SHIFT; }
   function hmOf(ms) {
     const d = new Date(ms);
     return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
@@ -1602,7 +1611,7 @@
     return WD[new Date(p[0], p[1] - 1, p[2]).getDay()] + "요일";
   }
   function tlIsoSafe() {
-    const t = today();
+    const t = studyToday();
     return (/^\d{4}-\d{2}-\d{2}$/.test(tlIso) && tlIso <= t) ? tlIso : t;
   }
   function pctAt(ts, base) {
@@ -1639,9 +1648,9 @@
 
   function timelineSectionHtml() {
     const iso = tlIsoSafe();
-    const t = today();
+    const t = studyToday();
     return '<div class="sec" id="tlSec"><div class="sec-head"><h2>하루 타임라인</h2>' +
-        '<span class="sub">00:00 ~ 24:00 · 언제 공부하고 언제 쉬었는지</span></div>' +
+        '<span class="sub">03:00 ~ 다음 날 03:00 · 언제 공부하고 언제 쉬었는지</span></div>' +
       '<div class="tlcard">' +
         '<div class="tlhead">' +
           '<div class="tlnav">' +
@@ -1658,13 +1667,18 @@
   }
 
   function timelineBodyHtml(iso) {
-    const base = dayStartMs(iso);
+    const base = studyDayStart(iso);
     const saved = studyMs(iso);
-    const isToday = iso === today();
+    const isToday = iso === studyToday();
     const live = isToday ? liveSession() : null;
 
     const rows = [];
     daySessions(iso).forEach(x => rows.push({ s: x.s, e: x.e, ms: x.ms, p: x.p || [], live: false }));
+    // 새벽 3시 경계를 걸친 세션: 다음 날 키에 저장됐지만 이 날 밤(03:00 전)에 시작한 몫을 막대 끝에 이어 그린다.
+    daySessions(addDays(iso, 1)).forEach(x => {
+      if (x.s >= base + DAY_MS) return;
+      rows.push({ s: x.s, e: x.e, ms: x.ms, p: x.p || [], live: false, cont: true, fromS: x.s, fromIso: addDays(iso, 1) });
+    });
     if (live) rows.push(live);
     rows.sort((a, b) => a.s - b.s);
 
@@ -1672,7 +1686,8 @@
     rows.forEach(r => {
       const s = Math.max(r.s, base), e = Math.min(r.e, base + DAY_MS);
       if (e <= s) return;
-      vis.push({ s: s, e: e, ms: r.ms, p: r.p || [], live: r.live, running: r.running, first: r.s });
+      vis.push({ s: s, e: e, ms: r.ms, p: r.p || [], live: r.live, running: r.running, first: r.s,
+        cont: r.cont, fromS: r.fromS, fromIso: r.fromIso, late: r.s < base, spills: r.e > base + DAY_MS });
     });
 
     let bars = "", prevEnd = 0;
@@ -1687,18 +1702,22 @@
         if (pe - ps < 1000 || span <= 0) return;
         inner += '<i class="tlpause" style="left:' + ((ps - r.s) / span * 100).toFixed(3) + '%;width:' + ((pe - ps) / span * 100).toFixed(3) + '%"></i>';
       });
-      const label = hmOf(r.s) + "~" + hmOf(r.e) + " · " + fmtDur(r.ms) + (r.live ? (r.running ? " · 진행 중" : " · 일시정지") : "");
-      bars += '<i class="tlseg' + (r.live ? " live" : "") + '"' + (r.live ? ' id="tlLive"' : "") +
+      const label = (r.cont ? r.fromIso.slice(5).replace("-", "/") + " " + hmOf(r.fromS) + "부터 이어짐 · " : r.late ? "03:00 이전 시작 · " : "") +
+        hmOf(r.s) + "~" + hmOf(r.e) + " · " + fmtDur(r.ms) +
+        (r.spills ? " · 03:00 이후로 이어짐" : "") +
+        (r.live ? (r.running ? " · 진행 중" : " · 일시정지") : "");
+      bars += '<i class="tlseg' + (r.live ? " live" : "") + (r.cont ? " cont" : "") + '"' + (r.live ? ' id="tlLive"' : "") +
         ' style="left:' + pctAt(r.s, base) + '%;width:' + pctW(span) + '%" title="' + esc(label) + '">' + inner + '</i>';
       prevEnd = r.e;
     });
 
     let ticks = "";
     for (let h = 1; h < 24; h++) {
-      ticks += '<i class="tltick' + (h % 6 === 0 ? " major" : "") + '" style="left:' + (h / 24 * 100).toFixed(3) + '%"></i>';
+      const hour = (3 + h) % 24;
+      ticks += '<i class="tltick' + (hour % 6 === 0 ? " major" : "") + '" style="left:' + (h / 24 * 100).toFixed(3) + '%"></i>';
     }
     const bar = '<div class="tlbarwrap"><div class="tlbar">' + ticks + bars + '</div>' +
-      '<div class="tlaxis"><span>0시</span><span>6시</span><span>12시</span><span>18시</span><span>24시</span></div></div>';
+      '<div class="tlaxis"><span>3시</span><span>9시</span><span>15시</span><span>21시</span><span>3시</span></div></div>';
     const legend = '<div class="tllegend"><span><i class="sw study"></i>공부</span>' +
       '<span><i class="sw pause"></i>짧은 휴식(일시정지)</span>' +
       '<span><i class="sw gap"></i>세션 사이</span>' +
@@ -1712,7 +1731,7 @@
       return bar + legend + '<div class="tlempty">' + note + '</div>';
     }
 
-    let pauseMs = 0, gapMs = 0, first = 0, last = 0, sesMs = 0;
+    let pauseMs = 0, gapMs = 0, first = 0, last = 0, sesMs = 0, nSes = 0, contMs = 0, contN = 0;
     vis.forEach((r, i) => {
       (r.p || []).forEach(q => {
         const ps = Math.max(q[0], r.s), pe = Math.min(q[1], r.e);
@@ -1721,7 +1740,8 @@
       if (i > 0) { const gap = r.s - vis[i - 1].e; if (gap > 0) gapMs += gap; }
       first = first ? Math.min(first, r.s) : r.s;
       last = last ? Math.max(last, r.e) : r.e;
-      sesMs += r.ms;
+      if (r.cont) { contMs += Math.max(0, r.e - r.s); contN++; }
+      else { sesMs += r.ms; nSes++; }
     });
     const total = saved + (live ? live.ms : 0);
     const stay = Math.max(0, last - first);
@@ -1732,8 +1752,9 @@
     const overMs = Math.max(0, sessStoredMs - saved);
     const drawnMs = Math.min(saved, sessStoredMs) + (live ? live.ms : 0);
     const ratio = stay > 0 ? Math.round(Math.min(1, drawnMs / stay) * 100) : 0;
-    const nSes = vis.length;
     const avg = nSes ? Math.round(sesMs / nSes) : 0;
+    const contDates = [];
+    vis.forEach(r => { if (r.cont && contDates.indexOf(r.fromIso) < 0) contDates.push(r.fromIso); });
 
     const stats = '<div class="sgrid tlgrid">' +
       sstat("", "총 공부", fmtDur(total), live ? "측정 중 " + fmtDur(live.ms) + " 포함"
@@ -1743,6 +1764,9 @@
       sstat("", "집중 세션", nSes + "<small>회</small>", avg ? "평균 " + fmtDur(avg) : "세션 없음") +
       sstat("", "활동 시간대", hmOf(first) + "–" + hmOf(last), "첫 시작 ~ 마지막 종료") +
       '</div>' +
+      (contMs >= 60000
+        ? '<div class="anote tlnote">다음 날(' + contDates.map(md).join(", ") + ') 03:00 전에 시작한 세션 <b>' + fmtDur(contMs) + '</b>이 막대 끝에 이어져 그려졌습니다 — 그 기록은 다음 날에 들어 있습니다.</div>'
+        : '') +
       (offMs >= 60000
         ? '<div class="anote tlnote">이 날은 시간대가 없는 기록 <b>' + fmtDur(offMs) + '</b>이 따로 있습니다 — 직접 입력했거나, 하루 타임라인이 없던 예전 버전에서 저장한 시간입니다. 하루·주간·전체 합계에는 이미 들어 있어요.</div>'
         : overMs >= 60000
@@ -1752,14 +1776,16 @@
     let log = '<div class="tllog">';
     vis.forEach(r => {
       const ps = (r.p || []).reduce((a, q) => a + Math.max(0, Math.min(q[1], r.e) - Math.max(q[0], r.s)), 0);
-      log += '<div class="tlrow' + (r.live ? " live" : "") + '">' +
-        '<span class="tlt">' + hmOf(r.s) + ' ~ ' + hmOf(r.e) + '</span>' +
-        '<span class="tlm">' + (r.live ? (r.running ? "진행 중 · " : "일시정지 · ") : "") + fmtDur(r.ms) +
+      log += '<div class="tlrow' + (r.live ? " live" : "") + (r.cont ? " cont" : "") + '">' +
+        '<span class="tlt">' + (r.cont ? (r.fromIso.slice(5).replace("-", "/") + " ") : "") + hmOf(r.s) + ' ~ ' + hmOf(r.e) + '</span>' +
+        '<span class="tlm">' + (r.live ? (r.running ? "진행 중 · " : "일시정지 · ") : r.cont ? "다음 날 기록 · " : "") + fmtDur(r.ms) +
           (ps > 0 ? '<em>휴식 ' + fmtDur(ps) + '</em>' : '') + '</span>' +
         (r.live
           ? '<span class="tlnow">' + (r.running ? "측정 중" : "일시정지") + '</span>'
-          : '<button class="tldel' + (tlDelArmed === r.first ? " armed" : "") + '" type="button" data-act="tl-del" data-s="' + r.first + '">' +
-            (tlDelArmed === r.first ? "정말 삭제" : "삭제") + '</button>') +
+          : r.cont
+            ? '<span class="tlnow">다음 날 기록</span>'
+            : '<button class="tldel' + (tlDelArmed === r.first ? " armed" : "") + '" type="button" data-act="tl-del" data-s="' + r.first + '">' +
+              (tlDelArmed === r.first ? "정말 삭제" : "삭제") + '</button>') +
         '</div>';
     });
     log += '</div>';
@@ -1770,7 +1796,7 @@
   function paintTimeline() {
     if (view !== "study") return;
     const iso = tlIsoSafe();
-    const t = today();
+    const t = studyToday();
     const input = $("#tlDate");
     if (input) { input.value = iso; input.max = t; }
     const nextBtn = $('[data-act="tl-next"]');
@@ -1784,14 +1810,14 @@
   }
 
   function tlSet(iso) {
-    const t = today();
+    const t = studyToday();
     tlIso = (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") && iso <= t) ? iso : t;
     tlDelArmed = 0;
     paintTimeline();
   }
 
   function openTimeline(iso) {
-    const t = today();
+    const t = studyToday();
     tlIso = (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") && iso <= t) ? iso : t;
     tlDelArmed = 0;
     if (view !== "study") show("study");
@@ -1832,12 +1858,12 @@
 
   // 1초마다: 진행 중인 세션 막대만 늘립니다 (전체 다시 그리지 않음)
   function paintTimelineLive() {
-    if (view !== "study" || tlIsoSafe() !== today()) return;
+    if (view !== "study" || tlIsoSafe() !== studyToday()) return;
     const live = liveSession();
     const seg = $("#tlLive");
     if (!live) { if (seg) paintTimeline(); return; }   // 타이머가 끝났는데 막대만 남아 있으면 한 번 다시 그립니다
     if (!seg) { paintTimeline(); return; }              // 타이머를 새로 켠 경우 진행 막대 추가
-    const base = dayStartMs(today());
+    const base = studyDayStart(studyToday());
     const s = Math.max(live.s, base);
     const e = Math.min(base + DAY_MS, live.running ? Date.now() : live.e);
     if (e <= s) return;
@@ -1849,7 +1875,7 @@
 
   /* ---------- 시간대별 패턴 · 골든타임 · 기억 효율 ---------- */
   function patternRange(days) {
-    const t = today();
+    const t = studyToday();
     const from = addDays(t, -(days - 1));
     const buckets = [];
     for (let i = 0; i < 12; i++) buckets.push({ ms: 0, blocks: 0 });
@@ -1860,7 +1886,7 @@
       const iso = addDays(from, d);
       const ms = studyMs(iso);
       if (ms >= STUDY_DAY_MIN) studied++; else restDays++;
-      const base = dayStartMs(iso);
+      const base = studyDayStart(iso);
       const list = daySessions(iso).slice();
       if (iso === t) { const lv = liveSession(); if (lv) list.push(lv); }
       list.forEach(ses => {
@@ -1903,7 +1929,7 @@
   }
 
   function cardEffHtml() {
-    const since = dayStartMs(addDays(today(), -29));
+    const since = dayStartMs(addDays(studyToday(), -29));
     const logs = (study.cardLogs || []).filter(o => o && o.t >= since);
     const parts = HP_PARTS.map(p => ({ name: p[0], from: p[1], to: p[2], n: 0, pass: 0, sum: 0 }));
     logs.forEach(o => {
@@ -2502,7 +2528,7 @@
       '<div class="bkinfo"><div><span>저장된 키</span><span>' + st.keys + '개</span></div>' +
       '<div><span>NFTC 1회독</span><span>' + nftcDoneItems() + '/34 · ' + nftcDoneTopics() + '/179</span></div>' +
       '<div><span>암기카드</span><span>' + cardsSeen() + '/' + CARDS.length + ' 훑음 · 오늘 ' + cardsTodayCount() + '장</span></div>' +
-      '<div><span>공부시간</span><span>오늘 ' + fmtDur(studyMs(today())) + ' · 전체 ' + fmtDur(studyStats().total) + '</span></div>' +
+      '<div><span>공부시간</span><span>오늘 ' + fmtDur(studyMs(studyToday())) + ' · 전체 ' + fmtDur(studyStats().total) + '</span></div>' +
       '<div><span>용량</span><span>' + (st.bytes / 1024).toFixed(1) + ' KB</span></div>' +
       '<div><span>마지막 저장</span><span>' + ($("#footSaved") ? $("#footSaved").textContent : "–") + '</span></div></div></div>';
 
@@ -2570,6 +2596,80 @@
   }
 
   function isLeech(st) { return !!(st && (Number(st.lapses) || 0) >= 3); }
+
+  /* ---------- Anki식 부하 분산 ----------
+     다음 복습일을 고정 날짜로 꽂지 않고, 전후 범위 안에서 그날 예정 카드가 가장 적은 날로 보낸다. */
+  function activeDueCounts() {
+    const m = activeCardMap();
+    const out = {};
+    Object.keys(m).forEach(id => {
+      const st = m[id];
+      if (!st || !st.nextReview) return;
+      out[st.nextReview] = (out[st.nextReview] || 0) + 1;
+    });
+    return out;
+  }
+
+  function balancedNextDays(nextIv, baseIso) {
+    const base = baseIso || today();
+    if (!(nextIv >= 3)) return nextIv;
+    let lo, hi;
+    if (nextIv <= 4) { lo = Math.max(2, nextIv - 1); hi = nextIv + 1; }
+    else if (nextIv <= 14) { lo = nextIv - 1; hi = nextIv + 2; }
+    else { const span = Math.max(2, Math.round(nextIv * 0.1)); lo = nextIv - span; hi = nextIv + span; }
+    const counts = activeDueCounts();
+    let best = nextIv, bestN = Infinity;
+    for (let d = lo; d <= hi; d++) {
+      const n = counts[addDays(base, d)] || 0;
+      if (n < bestN || (n === bestN && Math.abs(d - nextIv) < Math.abs(best - nextIv))) { best = d; bestN = n; }
+    }
+    if (best > 90) best = 90;          // SM-2 간격 상한과 같게
+    return Math.max(1, best);
+  }
+
+  // 평가 버튼의 예상 일수와 저장될 실제 날짜를 같은 계산으로 맞춘다.
+  function planNextReview(st, g, baseIso) {
+    const base = baseIso || today();
+    const nx = calcNextAnki(st, g);
+    if (g === 0 || nx.days < 3) return { iso: addDays(base, nx.days), days: nx.days, ease: nx.ease, shifted: false };
+    const days = balancedNextDays(nx.days, base);
+    return { iso: addDays(base, days), days: days, ease: nx.ease, shifted: days !== nx.days };
+  }
+
+  /* ---------- 2026-12-12 몰림 1회 분산 ----------
+     12-12에 20장 이상 몰려 있으면 12-12~12-14 합계가 고르도록 다시 나눈다.
+     Gist를 직접 고칠 수 없는 기기(브라우저)에서도 같은 결과가 나오도록 앱이 스스로 보정한다.
+     나뉜 뒤에는 어느 날도 20장 이상이 아니므로 다시 돌지 않는다(여러 번 실행해도 결과 동일). */
+  const REBALANCE_KEY = "fx27_rebalance_20261212";
+  const PILE_DAYS = ["2026-12-12", "2026-12-13", "2026-12-14"];
+
+  function rebalancePile1212() {
+    if (today() > PILE_DAYS[0]) return null;          // 지난 날짜는 건드리지 않는다
+    const raw = readJSON("fx27_cards");
+    if (!raw || typeof raw !== "object") return null;
+    const pile = Object.keys(raw).filter(id => raw[id] && raw[id].nextReview === PILE_DAYS[0]);
+    if (pile.length < 20) return null;                 // 이미 나뉘었거나 몰림이 없다
+    const load = {}, moved = {};
+    load[PILE_DAYS[0]] = 0;
+    PILE_DAYS.slice(1).forEach(d => {
+      load[d] = Object.keys(raw).filter(id => raw[id] && raw[id].nextReview === d).length;
+    });
+    PILE_DAYS.forEach(d => { moved[d] = 0; });
+    pile.sort().forEach(id => {
+      let pick = PILE_DAYS[0];
+      PILE_DAYS.forEach(d => { if (load[d] < load[pick]) pick = d; });
+      const st = raw[id];
+      const last = /^\d{4}-\d{2}-\d{2}$/.test(String(st.last || "")) ? String(st.last) : today();
+      st.nextReview = pick;
+      st.interval = Math.max(1, diffDays(pick, last));   // 이후 SM-2 계산과 어긋나지 않게
+      load[pick] += 1;
+      moved[pick] += 1;
+      if (S.cards[id]) { S.cards[id].nextReview = st.nextReview; S.cards[id].interval = st.interval; }
+    });
+    lsSet("fx27_cards", JSON.stringify(raw));
+    lsSet(REBALANCE_KEY, JSON.stringify({ at: Date.now(), total: pile.length, days: moved }));
+    return { total: pile.length, days: moved };
+  }
 
   function cardDeckBase(filter) {
     const f = filter || cardFilter;
@@ -2859,8 +2959,8 @@
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
         '<div class="grades">' +
           GRADES.map(g => {
-            const nx = calcNextAnki(st, g.g);
-            const subTxt = nx.days === 0 ? "오늘 다시" : nx.days + "일";
+            const pl = planNextReview(st, g.g);
+            const subTxt = pl.days === 0 ? "오늘 다시" : pl.shifted ? pl.days + "일·분산" : pl.days + "일";
             return '<button class="gbtn ' + g.cls + '" type="button" data-act="card-grade" data-g="' + g.g + '">' +
               '<b>' + g.label + '</b><small>' + subTxt + '</small><em>' + g.key + '</em></button>';
           }).join("") +
@@ -2897,8 +2997,8 @@
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
         '<div class="grades">' +
           GRADES.map(g => {
-            const nx = calcNextAnki(st, g.g);
-            const subTxt = nx.days === 0 ? "오늘 다시" : nx.days + "일";
+            const pl = planNextReview(st, g.g);
+            const subTxt = pl.days === 0 ? "오늘 다시" : pl.shifted ? pl.days + "일·분산" : pl.days + "일";
             return '<button class="gbtn ' + g.cls + '" type="button" data-act="card-grade" data-g="' + g.g + '">' +
               '<b>' + g.label + '</b><small>' + subTxt + '</small><em>' + g.key + '</em></button>';
           }).join("") +
@@ -2979,9 +3079,9 @@
     const oldIdx = prevDeck.findIndex(x => x.id === c.id);
     const m = activeCardMap();
     const st = m[c.id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null, ease: 2.5, lapses: 0, relearn: false };
-    const nx = calcNextAnki(st, g);
-    st.interval = nx.days;
-    st.ease = nx.ease;
+    const plan = planNextReview(st, g);
+    st.interval = plan.days;
+    st.ease = plan.ease;
     st.reps = (Number(st.reps) || 0) + 1;
     st.last = today();
     st.grade = g;
@@ -2992,7 +3092,7 @@
       setActiveRelearnQueue(activeRelearnQueue().filter(id => id !== c.id).concat([c.id]));
     } else {
       st.relearn = false;
-      st.nextReview = addDays(today(), nx.days);
+      st.nextReview = plan.iso;      // 부하 분산으로 고른 날
       setActiveRelearnQueue(activeRelearnQueue().filter(id => id !== c.id));
     }
     m[c.id] = st;
@@ -3019,7 +3119,7 @@
     }
     cardStep = 0;
     if (g === 0) toast("다시 · 오늘 세션 마지막에 한 번 더 나옵니다" + (st.lapses >= 3 ? " (거머리 카드)" : ""));
-    else toast(gr.label + " · " + nx.days + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다" + (subHit ? " · 세부 " + subHit + " 복습도 기록" : ""));
+    else toast(gr.label + " · " + st.interval + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다" + (subHit ? " · 세부 " + subHit + " 복습도 기록" : ""));
     syncCardTabs();
     paintStage();
     renderChrome();
@@ -4647,8 +4747,11 @@
         sync.dirty = false;
         syncState = "ok";
         saveSync();
-        loadAll(); renderView();
+        loadAll();
+        const reb = rebalancePile1212();   // 다른 기기 진도를 그대로 받아 와도 12-12 몰림은 다시 나눈다
+        renderView();
         toast(n + "개 항목을 다른 기기 진도로 불러왔습니다");
+        if (reb) { toast("토요일(12/12)에 몰린 " + reb.total + "장을 12~14일로 나눠 다시 저장했습니다"); await pushGist(); }
       } else {
         sync.dirty = false;
         syncState = "ok"; syncMsg = "";
@@ -4951,7 +5054,7 @@
     if (act === "study-tl") { openTimeline(btn.getAttribute("data-date")); return; }
     if (act === "tl-prev") { tlSet(addDays(tlIsoSafe(), -1)); return; }
     if (act === "tl-next") { tlSet(addDays(tlIsoSafe(), 1)); return; }
-    if (act === "tl-today") { tlSet(today()); return; }
+    if (act === "tl-today") { tlSet(studyToday()); return; }
     if (act === "tl-edit") { focusStudyEdit(tlIsoSafe()); return; }
     if (act === "tl-del") { deleteTlSession(+btn.getAttribute("data-s")); return; }
     if (act === "go-review") { nftcFilter = "today"; show("nftc"); return; }
@@ -5397,8 +5500,10 @@
   seed();
   loadAll();
   applyAddedTapes();
+  const rebInit = rebalancePile1212();   // 12-12 몰림이 있으면 앱을 열 때 한 번 나눈다
   renderChrome();
   route();
+  if (rebInit) toast("토요일(12/12)에 몰린 " + rebInit.total + "장을 12~14일로 고르게 나눴습니다");
   notifyTick();
   setInterval(notifyTick, 60000);
   paintSyncBadge();
