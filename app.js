@@ -2637,18 +2637,23 @@
   }
 
   /* ---------- 2026-12-12 몰림 1회 분산 ----------
-     12-12에 20장 이상 몰려 있으면 12-12~12-14 합계가 고르도록 다시 나눈다.
+     12-12에 카드가 몰려 있으면 12-12~12-14 합계가 고르도록 다시 나눈다.
+     일반 암기카드(fx27_cards)와 빈칸 퀴즈 덱(fx27_cloze_cards)은 따로 저장되므로 각각 따로 나눈다.
      Gist를 직접 고칠 수 없는 기기(브라우저)에서도 같은 결과가 나오도록 앱이 스스로 보정한다.
-     나뉜 뒤에는 어느 날도 20장 이상이 아니므로 다시 돌지 않는다(여러 번 실행해도 결과 동일). */
-  const REBALANCE_KEY = "fx27_rebalance_20261212";
+     나뉜 뒤에는 다시 돌지 않는다 — 남은 12-12 물량이 지난번 결과와 같으면 건너뛴다(여러 번 실행해도 결과 동일). */
+  const REBALANCE_KEY = "fx27_rebalance_20261212";               // 일반 암기카드 (v=20261210a에서 1회 실행)
+  const REBALANCE_CLOZE_KEY = "fx27_rebalance_cloze_20261212";   // 빈칸 퀴즈 덱 — 기록을 따로 두어 일반 카드만 나눈 기기에서도 이번에 실행된다
   const PILE_DAYS = ["2026-12-12", "2026-12-13", "2026-12-14"];
 
-  function rebalancePile1212() {
+  function rebalanceDeckPile1212(key, memMap, flagKey, minPile) {
     if (today() > PILE_DAYS[0]) return null;          // 지난 날짜는 건드리지 않는다
-    const raw = readJSON("fx27_cards");
+    const raw = readJSON(key);
     if (!raw || typeof raw !== "object") return null;
     const pile = Object.keys(raw).filter(id => raw[id] && raw[id].nextReview === PILE_DAYS[0]);
-    if (pile.length < 20) return null;                 // 이미 나뉘었거나 몰림이 없다
+    if (pile.length < minPile) return null;            // 이미 나뉘었거나 몰림이 없다
+    const prev = readJSON(flagKey);
+    // 지난번에 나눈 뒤 12-12에 남긴 장수와 지금 몰린 장수가 같으면 이미 끝난 상태다.
+    if (prev && prev.days && Number(prev.days[PILE_DAYS[0]]) === pile.length) return null;
     const load = {}, moved = {};
     load[PILE_DAYS[0]] = 0;
     PILE_DAYS.slice(1).forEach(d => {
@@ -2664,11 +2669,26 @@
       st.interval = Math.max(1, diffDays(pick, last));   // 이후 SM-2 계산과 어긋나지 않게
       load[pick] += 1;
       moved[pick] += 1;
-      if (S.cards[id]) { S.cards[id].nextReview = st.nextReview; S.cards[id].interval = st.interval; }
+      if (memMap && memMap[id]) { memMap[id].nextReview = st.nextReview; memMap[id].interval = st.interval; }
     });
-    lsSet("fx27_cards", JSON.stringify(raw));
-    lsSet(REBALANCE_KEY, JSON.stringify({ at: Date.now(), total: pile.length, days: moved }));
+    lsSet(key, JSON.stringify(raw));
+    lsSet(flagKey, JSON.stringify({ at: Date.now(), total: pile.length, days: moved }));
     return { total: pile.length, days: moved };
+  }
+
+  // 일반 카드(20장 이상)와 빈칸 퀴즈(15장 이상)를 한 번에 점검한다.
+  function rebalancePiles1212() {
+    const out = [];
+    const a = rebalanceDeckPile1212("fx27_cards", S.cards, REBALANCE_KEY, 20);
+    if (a) out.push(Object.assign({ deck: "일반 카드" }, a));
+    const b = rebalanceDeckPile1212("fx27_cloze_cards", S.clozeCards, REBALANCE_CLOZE_KEY, 15);
+    if (b) out.push(Object.assign({ deck: "빈칸 퀴즈" }, b));
+    return out.length ? out : null;
+  }
+
+  function rebalanceText(list, tail) {
+    return "토요일(12/12)에 몰린 " + list.map(r => r.deck + " " + r.total + "장").join(" · ") +
+      "을 12~14일로 고르게 " + (tail || "나눴습니다");
   }
 
   function cardDeckBase(filter) {
@@ -4748,10 +4768,10 @@
         syncState = "ok";
         saveSync();
         loadAll();
-        const reb = rebalancePile1212();   // 다른 기기 진도를 그대로 받아 와도 12-12 몰림은 다시 나눈다
+        const reb = rebalancePiles1212();   // 다른 기기 진도를 그대로 받아 와도 12-12 몰림은 다시 나눈다(일반 카드 + 빈칸 퀴즈)
         renderView();
         toast(n + "개 항목을 다른 기기 진도로 불러왔습니다");
-        if (reb) { toast("토요일(12/12)에 몰린 " + reb.total + "장을 12~14일로 나눠 다시 저장했습니다"); await pushGist(); }
+        if (reb) { toast(rebalanceText(reb, "나눠 다시 저장했습니다")); await pushGist(); }
       } else {
         sync.dirty = false;
         syncState = "ok"; syncMsg = "";
@@ -5500,10 +5520,10 @@
   seed();
   loadAll();
   applyAddedTapes();
-  const rebInit = rebalancePile1212();   // 12-12 몰림이 있으면 앱을 열 때 한 번 나눈다
+  const rebInit = rebalancePiles1212();   // 12-12 몰림이 있으면 앱을 열 때 한 번 나눈다(일반 카드 + 빈칸 퀴즈)
   renderChrome();
   route();
-  if (rebInit) toast("토요일(12/12)에 몰린 " + rebInit.total + "장을 12~14일로 고르게 나눴습니다");
+  if (rebInit) toast(rebalanceText(rebInit));
   notifyTick();
   setInterval(notifyTick, 60000);
   paintSyncBadge();
