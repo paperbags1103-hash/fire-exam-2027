@@ -3888,6 +3888,8 @@
     d.ended = true;
     d.elapsed = Math.max(1, Math.round((Date.now() - d.startedAt) / 1000));
     d.grade = gameDGrade(d.rightVerdict, d.queue.length);
+    // 한 현장도 판정하지 않고 그만둔 판은 기록에 남기지 않는다.
+    if (!d.log.length) { renderGame(); return; }
     const rec = gameRecD();
     rec.plays += 1;
     d.newBest = d.score > rec.bestScore;
@@ -3987,8 +3989,10 @@
     if (need.length) {
       h += '<div class="gwrong"><b>틀리거나 헷갈린 현장 ' + need.length + '건</b> <span class="xs muted">필요한 조문만 골라 약점으로 남기세요</span>' +
         need.map(gameDWeakRow).join("") + '</div>';
-    } else {
+    } else if (d.log.length >= total) {
       h += '<div class="gwrong allok">' + total + '건 모두 판정과 이유를 맞혔습니다. 현장 감각이 붙었습니다.</div>';
+    } else {
+      h += '<div class="gwrong">' + (total - d.log.length) + '건은 점검하지 못했습니다. 그만두지 않고 끝까지 돌면 등급이 나옵니다.</div>';
     }
     h += '<div class="btns"><button class="btn primary" type="button" data-act="game-again">한 판 더</button>' +
       '<button class="btn" type="button" data-act="game-exit">모드 선택</button></div></div>';
