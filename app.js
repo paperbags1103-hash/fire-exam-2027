@@ -1133,7 +1133,7 @@
     $("#navOv").textContent = reviewCodes().length;
     $("#navNftc").textContent = nftcDoneItems() + "/34";
     if ($("#navCards")) $("#navCards").textContent = dueCards().length;
-    if ($("#navGame")) $("#navGame").textContent = (Number(gameStats.A.plays) || 0) + (Number(gameStats.B.plays) || 0);
+    if ($("#navGame")) $("#navGame").textContent = (Number(gameStats.A.plays) || 0) + (Number(gameStats.B.plays) || 0) + (Number(gameStats.C.plays) || 0);
     const e = examPct("1차");
     $("#navExam").textContent = e.pct + "%";
     $("#navKit").textContent = tapeDoneCount() + "/" + TAPES.length;
@@ -3140,12 +3140,23 @@
   const GAME_PENALTY = 2;      // 모드 B 실수 1회 = +2초
   const GAME_AUTO_NEXT = 8000; // 모드 A 정답 확인 후 자동 진행
 
-  let gameMode = null;         // null(모드 선택) | "A" | "B"
+  /* 모드 C · 60초 수치·OX 타임어택 — 문항은 cards.js 의 FX_TIMEATTACK 에서 읽는다. */
+  const TIME_BANK = Array.isArray(window.FX_TIMEATTACK) ? window.FX_TIMEATTACK : [];
+  const TIME_SECONDS = 60;      // 제한시간
+  const TIME_BONUS_EVERY = 5;   // 5연속 정답마다
+  const TIME_BONUS_SEC = 3;     // +3초
+  const TIME_FEED_RIGHT = 260;  // 정답 피드백 뒤 다음 문제까지
+  const TIME_FEED_WRONG = 1000; // 오답 정답 근거를 보여 주는 시간
+
+  let gameMode = null;         // null(모드 선택) | "A" | "B" | "C"
   let gameUnit = "all";
   let gameA = null;
   let gameB = null;
+  let gameC = null;
   let gameTick = null;         // 모드 B 타이머
   let gameAuto = null;         // 모드 A 자동 진행
+  let gameCTimer = null;       // 모드 C 카운트다운
+  let gameCFeed = null;        // 모드 C 피드백 뒤 다음 문제
   let gamePauseAt = 0;         // 다른 탭에 다녀온 시간은 기록에서 뺀다
   const GAME_TOKENS = {};      // 카드별 토큰 캐시
 
@@ -3153,7 +3164,8 @@
     return {
       v: 1, updated: null,
       A: { plays: 0, bestScore: 0, bestCombo: 0, byUnit: {} },
-      B: { plays: 0, bestTime: null, byUnit: {} }
+      B: { plays: 0, bestTime: null, byUnit: {} },
+      C: { plays: 0, bestScore: 0, bestRight: 0, bestCombo: 0, byUnit: {} }
     };
   }
 
@@ -3192,6 +3204,24 @@
         });
       }
     }
+    if (o.C && typeof o.C === "object") {
+      st.C.plays = Number(o.C.plays) || 0;
+      st.C.bestScore = Number(o.C.bestScore) || 0;
+      st.C.bestRight = Number(o.C.bestRight) || 0;
+      st.C.bestCombo = Number(o.C.bestCombo) || 0;
+      if (o.C.byUnit && typeof o.C.byUnit === "object") {
+        Object.keys(o.C.byUnit).forEach(k => {
+          const v = o.C.byUnit[k];
+          if (!v || typeof v !== "object") return;
+          st.C.byUnit[k] = {
+            plays: Number(v.plays) || 0,
+            bestScore: Number(v.bestScore) || 0,
+            bestRight: Number(v.bestRight) || 0,
+            bestCombo: Number(v.bestCombo) || 0
+          };
+        });
+      }
+    }
     return st;
   }
 
@@ -3204,6 +3234,10 @@
   function gameRecB() {
     if (!gameStats.B.byUnit[gameUnit]) gameStats.B.byUnit[gameUnit] = { plays: 0, bestTime: null };
     return gameStats.B.byUnit[gameUnit];
+  }
+  function gameRecC() {
+    if (!gameStats.C.byUnit[gameUnit]) gameStats.C.byUnit[gameUnit] = { plays: 0, bestScore: 0, bestRight: 0, bestCombo: 0 };
+    return gameStats.C.byUnit[gameUnit];
   }
 
   /* ---------- 두문자 토큰화 ----------
@@ -3258,6 +3292,14 @@
     return gameAllCards().filter(c => (code === "all" || c.code === code) && gamePlayable(c)).length;
   }
 
+  // 모드 C 문항 — cards.js 의 FX_TIMEATTACK 에서 단원별로 고른다.
+  function gameCProblems() {
+    return TIME_BANK.filter(q => gameUnit === "all" || q.code === gameUnit);
+  }
+  function gameCUnitCount(code) {
+    return TIME_BANK.filter(q => code === "all" || q.code === code).length;
+  }
+
   function gameShuffle(arr) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) {
@@ -3286,19 +3328,27 @@
   function clearGameTimers() {
     if (gameTick) { clearInterval(gameTick); gameTick = null; }
     if (gameAuto) { clearTimeout(gameAuto); gameAuto = null; }
+    if (gameCTimer) { clearInterval(gameCTimer); gameCTimer = null; }
+    if (gameCFeed) { clearTimeout(gameCFeed); gameCFeed = null; }
   }
-  function gameOnLeave() { clearGameTimers(); if (!gamePauseAt) gamePauseAt = Date.now(); }
+  function gameOnLeave() {
+    // 모드 C 는 판을 살려 두고 시계만 멈춘다 — 돌아오면 이어서 센다.
+    if (gameMode === "C") gameCPause();
+    else clearGameTimers();
+    if (!gamePauseAt) gamePauseAt = Date.now();
+  }
   function gameOnEnter() {
     if (!gamePauseAt) return;
     const gap = Date.now() - gamePauseAt;
     gamePauseAt = 0;
     if (gameA && !gameA.ended) gameA.startedAt += gap;
     if (gameB && !gameB.done) gameB.startedAt += gap;
+    if (gameMode === "C") gameCResume();
   }
   function gameExit() {
     clearGameTimers();
     gamePauseAt = 0;
-    gameMode = null; gameA = null; gameB = null;
+    gameMode = null; gameA = null; gameB = null; gameC = null;
     renderGame();
   }
 
@@ -3519,6 +3569,169 @@
     renderGame();
   }
 
+  /* ---------- 모드 C · ⚡ 60초 수치·OX 타임어택 ----------
+     · 문항은 cards.js 의 FX_TIMEATTACK(102·103·203·501 카드의 수치·기준만 옮긴 것)에서 단원별로 뽑는다.
+     · 점수·최다 정답·최고 콤보는 fx27_game_stats 의 C 에만 쌓는다. 복습 일정은 건드리지 않는다. */
+  function gameCLeft() {
+    const c = gameC;
+    if (!c) return 0;
+    const at = c.paused ? c.pauseAt : Date.now();
+    return Math.max(0, c.endsAt - at);
+  }
+
+  function gameCStartClock() {
+    if (gameCTimer) return;
+    gameCTimer = setInterval(gameCTick, 100);
+  }
+
+  function gameStartC() {
+    const pool = gameCProblems();
+    if (!pool.length) { toast("이 단원에는 출제할 수치·OX 문항이 없습니다."); return; }
+    clearGameTimers();
+    gamePauseAt = 0;
+    gameA = null;
+    gameB = null;
+    gameMode = "C";
+    gameC = {
+      pool: pool,
+      queue: gameShuffle(pool),
+      qi: 0,
+      cur: null,
+      answered: 0, right: 0, wrong: 0,
+      score: 0, combo: 0, maxCombo: 0,
+      endsAt: Date.now() + TIME_SECONDS * 1000,
+      paused: false, pauseAt: 0,
+      locked: true, pick: null, result: null, gotPoints: 0, gotBonus: false,
+      feedPending: false,
+      wrongList: [],
+      ended: false, endReason: "",
+      newBestScore: false, newBestRight: false, newBestCombo: false
+    };
+    gameCNext();
+  }
+
+  function gameCNext() {
+    const c = gameC;
+    if (!c || c.ended) return;
+    if (c.qi >= c.queue.length) {
+      c.queue = gameShuffle(c.pool);
+      if (c.cur && c.queue.length > 1 && c.queue[0].id === c.cur.id) {
+        const t = c.queue[0]; c.queue[0] = c.queue[1]; c.queue[1] = t;
+      }
+      c.qi = 0;
+    }
+    c.cur = c.queue[c.qi];
+    c.qi += 1;
+    c.pick = null;
+    c.result = null;
+    c.gotPoints = 0;
+    c.gotBonus = false;
+    c.locked = false;
+    paintGameStage();
+    gameCStartClock();
+  }
+
+  function gameCAnswer(idx) {
+    const c = gameC;
+    if (!c || c.ended || c.paused || c.locked || !c.cur) return;
+    const item = c.cur;
+    const correctIdx = item.type === "ox" ? (item.a ? 0 : 1) : Number(item.a);
+    const ok = idx === correctIdx;
+    c.pick = idx;
+    c.result = ok ? "right" : "wrong";
+    c.answered += 1;
+    if (ok) {
+      c.right += 1;
+      c.combo += 1;
+      if (c.combo > c.maxCombo) c.maxCombo = c.combo;
+      c.gotPoints = 100 + Math.min(c.combo, 5) * 20;
+      c.score += c.gotPoints;
+      if (c.combo % TIME_BONUS_EVERY === 0) {
+        c.endsAt += TIME_BONUS_SEC * 1000;
+        c.gotBonus = true;
+      }
+    } else {
+      c.wrong += 1;
+      c.combo = 0;
+      if (!c.wrongList.some(w => w.id === item.id)) {
+        c.wrongList.push({ id: item.id, item: item, my: idx, correct: correctIdx });
+      }
+    }
+    c.locked = true;
+    paintGameStage();
+    clearTimeout(gameCFeed);
+    gameCFeed = setTimeout(function () {
+      gameCFeed = null;
+      if (!gameC || gameC !== c || c.ended) return;
+      if (c.paused) { c.feedPending = true; return; }
+      gameCNext();
+    }, ok ? TIME_FEED_RIGHT : TIME_FEED_WRONG);
+  }
+
+  function gameCTick() {
+    const c = gameC;
+    if (!c || c.ended) { if (gameCTimer) { clearInterval(gameCTimer); gameCTimer = null; } return; }
+    if (c.paused) return;
+    const left = gameCLeft();
+    const clock = $("#gcClock"), bar = $("#gcBar");
+    if (clock) clock.textContent = (left / 1000).toFixed(1) + "초";
+    if (bar) bar.style.width = Math.min(100, left / (TIME_SECONDS * 1000) * 100) + "%";
+    if (left <= 0) gameCFinish("time");
+  }
+
+  function gameCPause() {
+    const c = gameC;
+    if (!c || c.ended || c.paused) return;
+    c.paused = true;
+    c.pauseAt = Date.now();
+    if (gameCTimer) { clearInterval(gameCTimer); gameCTimer = null; }
+    if (gameCFeed) { clearTimeout(gameCFeed); gameCFeed = null; c.feedPending = true; }
+    paintGameStage();
+  }
+
+  function gameCResume() {
+    const c = gameC;
+    if (!c || c.ended || !c.paused) return;
+    const gap = Date.now() - c.pauseAt;
+    c.pauseAt = 0;
+    c.paused = false;
+    c.endsAt += gap;
+    gameCStartClock();
+    if (c.feedPending) { c.feedPending = false; gameCNext(); return; }
+    paintGameStage();
+  }
+
+  function gameCFinish(reason) {
+    const c = gameC;
+    if (!c || c.ended) return;
+    clearGameTimers();
+    c.ended = true;
+    c.endReason = reason || "time";
+    c.paused = false;
+    c.pauseAt = 0;
+    const rec = gameRecC();
+    rec.plays += 1;
+    c.newBestScore = c.score > rec.bestScore;
+    c.newBestRight = c.right > rec.bestRight;
+    c.newBestCombo = c.maxCombo > rec.bestCombo;
+    if (c.newBestScore) rec.bestScore = c.score;
+    if (c.newBestRight) rec.bestRight = c.right;
+    if (c.newBestCombo) rec.bestCombo = c.maxCombo;
+    gameStats.C.plays = (Number(gameStats.C.plays) || 0) + 1;
+    if (c.score > (Number(gameStats.C.bestScore) || 0)) gameStats.C.bestScore = c.score;
+    if (c.right > (Number(gameStats.C.bestRight) || 0)) gameStats.C.bestRight = c.right;
+    if (c.maxCombo > (Number(gameStats.C.bestCombo) || 0)) gameStats.C.bestCombo = c.maxCombo;
+    gameStats.updated = new Date().toISOString();
+    save(GAME_KEY, gameStats);
+    renderGame();
+  }
+
+  /* 브라우저 탭을 벗어나도 모드 C 시계는 멈춘다(보고 있지 않은 시간은 빼 준다). */
+  document.addEventListener("visibilitychange", function () {
+    if (view !== "game" || gameMode !== "C") return;
+    if (document.hidden) gameCPause(); else gameCResume();
+  });
+
   /* ---------- 약점 마킹 (사용자가 누를 때만) ---------- */
   function gameIsWeak(id) {
     const st = S.cards[id];
@@ -3552,7 +3765,7 @@
     const box = $("#view-game");
     if (!box) return;
     let h = "";
-    h += '<div class="gintro"><b>두문자 퍼즐</b><span>암기카드의 두문자 힌트를 게임으로 돌립니다 · 문제는 카드 데이터에서 자동으로 뽑습니다</span></div>';
+    h += '<div class="gintro"><b>두문자 퍼즐 · 60초 타임어택</b><span>암기카드의 두문자와 수치를 게임으로 돌립니다 · 문제는 카드 데이터에서 자동으로 뽑습니다</span></div>';
     h += '<div class="toolbar"><div class="tabs gfilter">';
     GAME_UNITS.forEach(u => {
       h += '<button class="tab' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '">' +
@@ -3564,6 +3777,7 @@
     box.innerHTML = h;
     paintGameStage();
     if (gameMode === "B" && gameB && !gameB.done && !gameTick) gameTick = setInterval(gameBTick, 100);
+    if (gameMode === "C" && gameC && !gameC.ended && !gameC.paused) gameCStartClock();
     if (gameMode === "A" && gameA && gameA.cur && gameA.cur.done && !gameA.ended && !gameAuto) {
       gameAuto = setTimeout(function () { gameAdvance(); }, GAME_AUTO_NEXT);
     }
@@ -3571,16 +3785,16 @@
   }
 
   function gameRecordsHtml() {
-    const a = gameRecA(), b = gameRecB();
+    const a = gameRecA(), b = gameRecB(), c = gameRecC();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
     const unitLabel = gameUnit === "all" ? "전체 단원" : "NFTC " + gameUnit + " 단원";
     let h = '<div class="sec"><div class="sec-head"><h2>게임 기록</h2><span class="sub">' + esc(unitLabel) + ' · 이 브라우저에만</span></div><div class="stats grec">';
-    h += '<div class="stat blue"><div class="k">모드 A 최고 점수</div><div class="v">' + a.bestScore + '<small>점</small></div><div class="s">' + a.plays + '판</div></div>';
-    h += '<div class="stat green"><div class="k">모드 A 최대 콤보</div><div class="v">' + a.bestCombo + '<small>연속</small></div><div class="s">한 글자도 안 틀리면 콤보가 쌓입니다</div></div>';
-    h += '<div class="stat amber"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회 +2초</div></div>';
-    h += '<div class="stat"><div class="k">출제 가능 카드</div><div class="v">' + gameUnitCount(gameUnit) + '<small>장</small></div><div class="s">두문자 2~10토큰 카드가 출제됩니다</div></div>';
+    h += '<div class="stat blue"><div class="k">모드 A 최고 점수</div><div class="v">' + a.bestScore + '<small>점</small></div><div class="s">최대 콤보 ' + a.bestCombo + ' · ' + a.plays + '판</div></div>';
+    h += '<div class="stat green"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회 +2초</div></div>';
+    h += '<div class="stat amber"><div class="k">모드 C 최고 점수</div><div class="v">' + c.bestScore + '<small>점</small></div><div class="s">' + c.plays + '판 · 60초</div></div>';
+    h += '<div class="stat hot"><div class="k">모드 C 최다 정답</div><div class="v">' + c.bestRight + '<small>문제</small></div><div class="s">최고 콤보 ' + c.bestCombo + ' · 문항 ' + gameCUnitCount(gameUnit) + '개</div></div>';
     h += '</div>';
-    h += '<div class="note">모드 A는 조문 제목만 보고 셔플된 글자＋함정 2개 중에서 순서대로 골라 조립합니다(정답 칸을 누르면 되돌리기). 모드 B는 제목과 두문자를 짝지어 없애는 4×2 타임어택입니다. 점수·콤보·최단 시간은 <code>fx27_game_stats</code>에만 쌓이고, 1·3·7·14일 복습 일정은 바뀌지 않습니다.</div>';
+    h += '<div class="note">모드 A는 조문 제목만 보고 셔플된 글자＋함정 2개 중에서 순서대로 골라 조립합니다(정답 칸을 누르면 되돌리기). 모드 B는 제목과 두문자를 짝지어 없애는 4×2 타임어택입니다. 모드 C는 60초 안에 수치 OX·3지선다를 풀고, 5연속 정답마다 +3초를 받습니다. 점수·콤보·최단 시간은 <code>fx27_game_stats</code>에만 쌓이고, 1·3·7·14일 복습 일정은 바뀌지 않습니다.</div>';
     h += '</div>';
     return h;
   }
@@ -3590,11 +3804,12 @@
     if (!box) return;
     if (gameMode === "A" && gameA) box.innerHTML = gameA.ended ? gameAResultHtml() : gameAProblemHtml();
     else if (gameMode === "B" && gameB) box.innerHTML = gameB.done ? gameBResultHtml() : gameBBoardHtml();
+    else if (gameMode === "C" && gameC) box.innerHTML = gameC.ended ? gameCResultHtml() : gameCProblemHtml();
     else box.innerHTML = gameMenuHtml();
   }
 
   function gameMenuHtml() {
-    const a = gameRecA(), b = gameRecB();
+    const a = gameRecA(), b = gameRecB(), c = gameRecC();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
     let h = '<div class="gmenu">';
     h += '<div class="gmode"><div class="gm-h"><span class="badge info">모드 A</span><h3>두문자 순서 조립</h3></div>' +
@@ -3607,7 +3822,114 @@
       '맞히면 사라지고, 틀리면 흔들리며 실수 1회당 +2초가 붙습니다. 클리어까지 걸린 시간을 잽니다.</p>' +
       '<div class="gm-best">최단 ' + esc(bt) + '초 · ' + b.plays + '판</div>' +
       '<button class="btn blue" type="button" data-act="game-start" data-mode="B">모드 B 시작</button></div>';
+    h += '<div class="gmode gmode-c"><div class="gm-h"><span class="badge warn">모드 C</span><h3>⚡ 60초 수치·OX 타임어택</h3></div>' +
+      '<p>60초 안에 수치 OX와 3지선다를 번갈아 풉니다. 맞히면 초록으로 넘어가고, 틀리면 콤보가 끊기면서 ' +
+      '정답 근거를 1초 보여 줍니다. ' + TIME_BONUS_EVERY + '연속 정답마다 <b>+' + TIME_BONUS_SEC + '초</b>. ' +
+      '만료되거나 그만하면 틀린 문제를 한 줄로 모아 줍니다.</p>' +
+      '<div class="gm-best">최고 ' + c.bestScore + '점 · 최다 ' + c.bestRight + '문제 · 콤보 ' + c.bestCombo + ' · ' + c.plays + '판 · 이 단원 ' + gameCUnitCount(gameUnit) + '문항</div>' +
+      '<button class="btn gcta" type="button" data-act="game-start" data-mode="C">모드 C 시작</button></div>';
     h += '</div>';
+    return h;
+  }
+
+  /* ---------- 모드 C 화면 ---------- */
+  function gameCCodeBadge(code) {
+    const cls = code === "102" ? "top7" : code === "103" ? "info" : code === "203" ? "warn" : "ok";
+    return '<span class="badge ' + cls + '">NFTC ' + esc(code) + '</span>';
+  }
+  function gameCOpts(item) {
+    if (item.type === "ox") return ["O", "X"];
+    return item.opts || [];
+  }
+  function gameCAnswerText(item, idx) {
+    const opts = gameCOpts(item);
+    return idx >= 0 && idx < opts.length ? opts[idx] : "–";
+  }
+
+  function gameCProblemHtml() {
+    const c = gameC;
+    if (!c || !c.cur) return "";
+    const item = c.cur;
+    const isOx = item.type === "ox";
+    const opts = gameCOpts(item);
+    const correctIdx = isOx ? (item.a ? 0 : 1) : Number(item.a);
+    let h = '<div class="gpanel gcp">';
+    h += '<div class="gbar"><span class="gcclock" id="gcClock">' + (gameCLeft() / 1000).toFixed(1) + '초</span>' +
+      '<span>점수 <b>' + c.score + '</b></span>' +
+      '<span>콤보 <b class="' + (c.combo >= 2 ? "gccombo on" : "gccombo") + '">' + c.combo + '</b></span>' +
+      '<span>정답 <b>' + c.right + '</b> / ' + c.answered + '</span>' +
+      '<button class="linklike gquit" type="button" data-act="game-quit">그만하기</button></div>';
+    h += '<div class="gcbar"><i id="gcBar" style="width:' + Math.min(100, gameCLeft() / (TIME_SECONDS * 1000) * 100) + '%"></i></div>';
+    h += '<div class="gcq"><div class="gq-k">' + gameCCodeBadge(item.code) + '<span class="gctype">' + (isOx ? "OX" : "3지선다") + '</span>' +
+      (c.gotBonus ? '<span class="gcbonus">+' + TIME_BONUS_SEC + '초</span>' : '') + '</div>' +
+      '<div class="gcq-q">' + esc(item.q) + '</div></div>';
+    if (c.paused) {
+      h += '<div class="gcpause">⏸ 일시정지 — 남은 ' + (gameCLeft() / 1000).toFixed(1) + '초. 이 화면으로 돌아오면 이어서 셉니다.</div>';
+    } else {
+      h += '<div class="gcopts' + (isOx ? " ox" : "") + '">';
+      opts.forEach((t, i) => {
+        let cls = "gcopt";
+        if (c.result) {
+          if (i === correctIdx) cls += " right";
+          else if (i === c.pick) cls += " wrong";
+          else cls += " dim";
+        }
+        h += '<button class="' + cls + '" type="button" data-act="game-answer" data-i="' + i + '"' +
+          (c.result ? " disabled" : "") + '>' + esc(t) + '</button>';
+      });
+      h += '</div>';
+    }
+    if (c.result === "wrong") {
+      h += '<div class="gcfeed bad"><b>✗ 오답</b> <span>내 답 <b>' + esc(gameCAnswerText(item, c.pick)) + '</b> · 기준 <b>' + esc(gameCAnswerText(item, correctIdx)) + '</b></span>' +
+        '<div class="gcwhy">' + esc(item.why) + '</div></div>';
+    } else if (c.result === "right") {
+      h += '<div class="gcfeed ok"><b>✓ 정답 +' + c.gotPoints + '</b>' +
+        (c.gotBonus ? '<span class="gcbonust">' + TIME_BONUS_EVERY + '연속 · +' + TIME_BONUS_SEC + '초</span>' : '') + '</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function gameCWrongRow(w) {
+    const item = w.item;
+    const card = CARDS.find(x => x.id === item.cardId);
+    const title = card ? card.title : ("NFTC " + item.code);
+    const marked = card ? gameIsWeak(card.id) : false;
+    let h = '<div class="gwrow gcw"><div class="gcw-main">' +
+      '<div class="gcw-q">' + esc(item.q) + '</div>' +
+      '<div class="gcw-a">내 답 <b>' + esc(gameCAnswerText(item, w.my)) + '</b> · 실제 기준 <b>' + esc(gameCAnswerText(item, w.correct)) + '</b></div>' +
+      '<div class="gcw-why">' + esc(item.why) + '</div></div>';
+    h += '<div class="gcw-side">' + gameCCodeBadge(item.code) + '<span class="gcw-t">' + esc(title) + '</span>' +
+      (card ? '<button class="btn gweak' + (marked ? " on" : "") + '" type="button" data-act="game-weak" data-id="' + esc(card.id) + '">' +
+        (marked ? "✓ 약점 마킹됨" : "! 약점 마킹") + '</button>' : '') + '</div></div>';
+    return h;
+  }
+
+  function gameCResultHtml() {
+    const c = gameC;
+    const rate = c.answered ? Math.round(c.right / c.answered * 100) : 0;
+    const reason = c.endReason === "quit" ? "그만하기로 끝냈습니다" : "60초가 끝났습니다";
+    const badges = [];
+    if (c.newBestScore) badges.push('<span class="badge ok">최고 점수 갱신</span>');
+    if (c.newBestRight) badges.push('<span class="badge ok">최다 정답 갱신</span>');
+    if (c.newBestCombo) badges.push('<span class="badge ok">최고 콤보 갱신</span>');
+    let h = '<div class="gpanel"><div class="gres-h">' + esc(reason) + ' ' + badges.join(" ") + '</div>';
+    h += '<div class="stats gres">' +
+      '<div class="stat amber"><div class="k">총점</div><div class="v">' + c.score + '<small>점</small></div><div class="s">정답 1개 100점 + 콤보 보너스</div></div>' +
+      '<div class="stat green"><div class="k">맞힌 문제</div><div class="v">' + c.right + '<small>/ ' + c.answered + '</small></div><div class="s">정답률 ' + rate + '%</div></div>' +
+      '<div class="stat hot"><div class="k">최대 콤보</div><div class="v">' + c.maxCombo + '<small>연속</small></div><div class="s">' + TIME_BONUS_EVERY + '연속마다 +' + TIME_BONUS_SEC + '초</div></div>' +
+      '<div class="stat blue"><div class="k">틀린 문제</div><div class="v">' + c.wrong + '<small>개</small></div><div class="s">아래에서 약점으로 남길 수 있습니다</div></div>' +
+      '</div>';
+    if (c.wrongList.length) {
+      h += '<div class="gwrong"><b>틀린 문제 ' + c.wrongList.length + '개</b> <span class="xs muted">내 답과 실제 기준을 나란히 놓았습니다 · 필요한 카드만 약점으로 남기세요</span>' +
+        c.wrongList.map(gameCWrongRow).join("") + '</div>';
+    } else if (c.answered) {
+      h += '<div class="gwrong allok">틀린 문제 없이 끝냈습니다. 수치가 손에 붙었습니다.</div>';
+    } else {
+      h += '<div class="gwrong">아직 푼 문제가 없습니다.</div>';
+    }
+    h += '<div class="btns"><button class="btn primary" type="button" data-act="game-again">한 판 더</button>' +
+      '<button class="btn" type="button" data-act="game-exit">모드 선택</button></div></div>';
     return h;
   }
 
@@ -4253,21 +4575,24 @@
       if (u !== gameUnit) {
         clearGameTimers();
         gamePauseAt = 0;
-        gameMode = null; gameA = null; gameB = null;
+        gameMode = null; gameA = null; gameB = null; gameC = null;
         gameUnit = u;
         renderGame();
       }
       return;
     }
     if (act === "game-start") {
-      if (btn.getAttribute("data-mode") === "B") gameStartB(); else gameStartA();
+      const m = btn.getAttribute("data-mode");
+      if (m === "B") gameStartB(); else if (m === "C") gameStartC(); else gameStartA();
       return;
     }
     if (act === "game-again") {
-      if (gameMode === "B") gameStartB(); else gameStartA();
+      if (gameMode === "B") gameStartB(); else if (gameMode === "C") gameStartC(); else gameStartA();
       return;
     }
     if (act === "game-exit") { gameExit(); return; }
+    if (act === "game-answer") { gameCAnswer(parseInt(btn.getAttribute("data-i"), 10)); return; }
+    if (act === "game-quit") { gameCFinish("quit"); return; }
     if (act === "game-token") { gameTapToken(parseInt(btn.getAttribute("data-i"), 10)); return; }
     if (act === "game-slot") { gameUndoSlot(parseInt(btn.getAttribute("data-idx"), 10)); return; }
     if (act === "game-next") { gameAdvance(); return; }
