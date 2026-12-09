@@ -3601,7 +3601,7 @@
       score: 0, combo: 0, maxCombo: 0,
       endsAt: Date.now() + TIME_SECONDS * 1000,
       paused: false, pauseAt: 0,
-      locked: true, pick: null, result: null, gotPoints: 0, gotBonus: false,
+      locked: true, pick: null, result: null, gotPoints: 0, gotBonus: false, bonusAt: 0,
       feedPending: false,
       wrongList: [],
       ended: false, endReason: "",
@@ -3649,6 +3649,12 @@
       if (c.combo % TIME_BONUS_EVERY === 0) {
         c.endsAt += TIME_BONUS_SEC * 1000;
         c.gotBonus = true;
+        c.bonusAt = Date.now();
+        // +3초 배지는 다음 문제로 넘어간 뒤에도 잠깐 남겼다가 직접 지운다(판을 다시 그리는 순간까지 붙어 있지 않게).
+        setTimeout(function () {
+          const el = $(".gcbonus");
+          if (el && el.parentNode) el.parentNode.removeChild(el);
+        }, 1800);
       }
     } else {
       c.wrong += 1;
@@ -3861,7 +3867,7 @@
       '<button class="linklike gquit" type="button" data-act="game-quit">그만하기</button></div>';
     h += '<div class="gcbar"><i id="gcBar" style="width:' + Math.min(100, gameCLeft() / (TIME_SECONDS * 1000) * 100) + '%"></i></div>';
     h += '<div class="gcq"><div class="gq-k">' + gameCCodeBadge(item.code) + '<span class="gctype">' + (isOx ? "OX" : "3지선다") + '</span>' +
-      (c.gotBonus ? '<span class="gcbonus">+' + TIME_BONUS_SEC + '초</span>' : '') + '</div>' +
+      (c.bonusAt && Date.now() - c.bonusAt < 1800 ? '<span class="gcbonus">+' + TIME_BONUS_SEC + '초</span>' : '') + '</div>' +
       '<div class="gcq-q">' + esc(item.q) + '</div></div>';
     if (c.paused) {
       h += '<div class="gcpause">⏸ 일시정지 — 남은 ' + (gameCLeft() / 1000).toFixed(1) + '초. 이 화면으로 돌아오면 이어서 셉니다.</div>';
