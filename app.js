@@ -1053,7 +1053,7 @@
     study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 14일·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
     cards: ["암기카드", "46장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
-    game: ["🎮 두문자 퍼즐", "두문자 순서 조립 5문제 릴레이 · 제목↔두문자 4×2 타임어택"],
+    game: ["🎮 두문자 퍼즐 · 60초 타임어택", "두문자 순서 조립 5문제 릴레이 · 제목↔두문자 4×2 · ⚡60초 수치·OX"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
   };
@@ -3768,7 +3768,7 @@
     h += '<div class="gintro"><b>두문자 퍼즐 · 60초 타임어택</b><span>암기카드의 두문자와 수치를 게임으로 돌립니다 · 문제는 카드 데이터에서 자동으로 뽑습니다</span></div>';
     h += '<div class="toolbar"><div class="tabs gfilter">';
     GAME_UNITS.forEach(u => {
-      h += '<button class="tab' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '">' +
+      h += '<button class="tab' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '" title="모드 A·B 두문자 카드 ' + gameUnitCount(u.code) + '장 · 모드 C 출제 문항 ' + gameCUnitCount(u.code) + '개">' +
         esc(u.label) + ' <b>' + gameUnitCount(u.code) + '</b></button>';
     });
     h += '</div><span class="xs muted">게임 기록은 암기카드 복습 일정(fx27_cards)과 분리된 <code>fx27_game_stats</code>에만 저장됩니다</span></div>';
@@ -3916,7 +3916,7 @@
     let h = '<div class="gpanel"><div class="gres-h">' + esc(reason) + ' ' + badges.join(" ") + '</div>';
     h += '<div class="stats gres">' +
       '<div class="stat amber"><div class="k">총점</div><div class="v">' + c.score + '<small>점</small></div><div class="s">정답 1개 100점 + 콤보 보너스</div></div>' +
-      '<div class="stat green"><div class="k">맞힌 문제</div><div class="v">' + c.right + '<small>/ ' + c.answered + '</small></div><div class="s">정답률 ' + rate + '%</div></div>' +
+      '<div class="stat green"><div class="k">맞힌 문제</div><div class="v">' + c.right + '<small>/' + c.answered + '</small></div><div class="s">정답률 ' + rate + '%</div></div>' +
       '<div class="stat hot"><div class="k">최대 콤보</div><div class="v">' + c.maxCombo + '<small>연속</small></div><div class="s">' + TIME_BONUS_EVERY + '연속마다 +' + TIME_BONUS_SEC + '초</div></div>' +
       '<div class="stat blue"><div class="k">틀린 문제</div><div class="v">' + c.wrong + '<small>개</small></div><div class="s">아래에서 약점으로 남길 수 있습니다</div></div>' +
       '</div>';
