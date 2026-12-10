@@ -46,7 +46,7 @@
   ];
   const TOTAL_TOPICS = 179;
 
-  // 출퇴근 암기테이프 41편 + 옥내소화전·자탐 자필노트 테이프
+  // 출퇴근 암기테이프 41편 + 옥내소화전·자탐·제연·특별피난계단 제연 자필노트 테이프
   const TAPES = [
     { id: "ep01", ep: "ep01", code: "102",  name: "옥내소화전설비" },
     { id: "ep02", ep: "ep02", code: "103",  name: "스프링클러설비" },
@@ -92,7 +92,8 @@
     { id: "custom102", ep: "노트", code: "102", name: "옥내소화전 자필 노트 · 18트랙", alt: true },
     { id: "custom103", ep: "노트", code: "103", name: "스프링클러 자필 노트 · 14트랙", alt: true },
     { id: "custom203", ep: "노트", code: "203", name: "자탐 자필 노트 · 14트랙", alt: true },
-    { id: "custom501", ep: "노트", code: "501", name: "제연설비 자필 노트 · 10트랙", alt: true }
+    { id: "custom501", ep: "노트", code: "501", name: "제연설비 자필 노트 · 10트랙", alt: true },
+    { id: "custom501A", ep: "노트", code: "501A", name: "특별피난계단 제연 자필 노트 · 12트랙", alt: true }
   ];
   const TAPE_SEED = {
     ep01: { done: "2026-11-25", memo: "트랙 2~20 청취" },
@@ -2471,7 +2472,7 @@
         '</div>';
     });
     h += '</div>';
-    h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>을 따로 듣습니다.</div>';
+    h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>을 따로 듣습니다.</div>';
     return h;
   }
 
@@ -2523,7 +2524,7 @@
     const st = storageStats();
     let h = "";
     h += '<div class="bk">';
-    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 43 · 과목 체크리스트 · 9주 밴드스터디 · 암기카드 ' + CARDS.length + '장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
+    h += '<div class="bkcard"><h3>JSON 내보내기</h3><p>지금 이 브라우저에 저장된 진도 전체(34개 NFTC · 테이프 ' + TAPES.length + ' · 과목 체크리스트 · 9주 밴드스터디 · 암기카드 ' + CARDS.length + '장 복습 기록 · 일별 공부시간)를 파일 하나로 내려받습니다. 다른 PC나 폰에서 불러오면 그대로 이어집니다.</p>' +
       '<div class="btns"><button class="btn primary" type="button" data-act="export">⬇ JSON 내보내기</button></div>' +
       '<div class="bkinfo"><div><span>저장된 키</span><span>' + st.keys + '개</span></div>' +
       '<div><span>NFTC 1회독</span><span>' + nftcDoneItems() + '/34 · ' + nftcDoneTopics() + '/179</span></div>' +
@@ -2548,7 +2549,7 @@
       '<b>주의</b> · 브라우저 방문 기록·사이트 데이터를 지우면 함께 사라집니다. 시험 전에는 한 번씩 내보내 두세요.</div>';
 
     h += '<div class="sec"><div class="sec-head"><h2>초기화</h2><span class="sub">이 브라우저의 기록만 지웁니다</span></div>' +
-      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 43개, 과목 체크리스트, 암기카드 복습 기록, 공부시간 기록, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
+      '<div class="card"><p class="sm muted" style="margin-bottom:10px">34개 NFTC 체크, 테이프 ' + TAPES.length + '개, 과목 체크리스트, 암기카드 복습 기록, 공부시간 기록, 메모가 모두 지워지고 처음 상태(102 1회독 · ep01~ep05 완료)로 돌아갑니다.</p>' +
       '<button class="btn danger" type="button" data-act="reset">' + (resetArmed ? "정말 지우려면 한 번 더 누르세요" : "모든 기록 지우기") + '</button></div></div>';
 
     return h;
@@ -2799,6 +2800,7 @@
       tabBtn("103", "NFTC 103") +
       tabBtn("203", "NFTC 203") +
       tabBtn("501", "NFTC 501") +
+      tabBtn("501A", "NFTC 501A") +
       tabBtn("별표3", "별표 3") +
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
@@ -3382,7 +3384,8 @@
     { code: "102", label: "102 옥내소화전" },
     { code: "103", label: "103 스프링클러" },
     { code: "203", label: "203 자동화재탐지" },
-    { code: "501", label: "501 제연" }
+    { code: "501", label: "501 제연" },
+    { code: "501A", label: "501A 특별피난계단 제연" }
   ];
   const GAME_RELAY = 5;        // 모드 A 한 판 문제 수
   const GAME_PAIR_N = 4;       // 모드 B 한 판 짝 수
