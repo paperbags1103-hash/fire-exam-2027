@@ -2809,6 +2809,7 @@
       tabBtn("501", "NFTC 501") +
       tabBtn("501A", "NFTC 501A") +
       tabBtn("별표3", "별표 3") +
+      tabBtn("별표4", "별표 4") +
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
@@ -2954,8 +2955,8 @@
       '<i class="' + (cardStep >= 1 ? "on" : "") + '"></i>' +
       '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
 
-    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "별표3" ? "crule3" : "c103";
-    const codeLabel = c.code === "별표3" ? "별표 3" : "NFTC " + esc(c.code);
+    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "별표3" ? "crule3" : c.code === "별표4" ? "cbyly4" : "c103";
+    const codeLabel = c.code === "별표3" ? "별표 3" : c.code === "별표4" ? "별표 4" : "NFTC " + esc(c.code);
     const head = '<div class="scard-top">' +
       '<span class="badge ' + codeCls + '">' + codeLabel + '</span>' +
       (c.kind === "num" ? '<span class="cdue" style="background:rgba(37,99,235,.12);color:#1d4ed8">🔢 숫자</span>' : '') +
@@ -3392,7 +3393,8 @@
     { code: "103", label: "103 스프링클러" },
     { code: "203", label: "203 자동화재탐지" },
     { code: "501", label: "501 제연" },
-    { code: "501A", label: "501A 특별피난계단 제연" }
+    { code: "501A", label: "501A 특별피난계단 제연" },
+    { code: "별표4", label: "별표 4 시행령" }
   ];
   /* 한 판은 '선택한 단원 전체'를 카드 순서대로 끝까지 도는 것이 기본이다(랜덤 5문제로 끊지 않는다). */
   const GAME_PAIR_N = 4;       // 모드 B 한 라운드 짝 수 — 단원 전체를 4쌍씩 이어서 완주
@@ -4771,7 +4773,7 @@
     if (window.FX_DRILL_META && Array.isArray(window.FX_DRILL_META.units)) return window.FX_DRILL_META.units;
     const out = [{ code: "all", label: "전체" }];
     drillCardPool().forEach(c => {
-      if (!out.some(u => u.code === c.code)) out.push({ code: c.code, label: c.code === "별표3" ? "별표 3" : c.code });
+      if (!out.some(u => u.code === c.code)) out.push({ code: c.code, label: c.code === "별표3" ? "별표 3" : c.code === "별표4" ? "별표 4" : c.code });
     });
     return out;
   }
@@ -5657,7 +5659,7 @@
 
     h += '<div class="sec"><div class="sec-head"><h2>소방링고 진도</h2><span class="sub">' + done + ' / ' + total + ' 레슨 완료' + (need ? ' · 확인 필요 ' + need : '') + (drillUnit !== "all" ? ' · 전체 ' + drillPoolDone(allPool) + ' / ' + allPool.length : '') + '</span></div>' +
       '<div class="dsum"><div class="dsum-bar"><i style="width:' + (total ? Math.round(done / total * 100) : 0) + '%"></i></div>' +
-      '<span class="xs muted">3단계를 모두 통과해야 금색 완료로 남습니다. 다시 풀기에서 또 틀린 단계가 있으면 주황 표시로 남기고 다음에 다시 시작하세요. 진행률은 수작업 24개가 아니라 이 단원의 훈련 가능한 조문 ' + total + '개 전체를 기준으로 셉니다.</span></div></div>';
+      '<span class="xs muted">3단계를 모두 통과해야 금색 완료로 남습니다. 다시 풀기에서 또 틀린 단계가 있으면 주황 표시로 남기고 다음에 다시 시작하세요. 진행률은 수작업 레슨이 아니라 이 단원의 훈련 가능한 조문 ' + total + '개 전체를 기준으로 셉니다.</span></div></div>';
 
     /* 🔥 재학습 많은 조문 — 암기카드에서 '다시/애매'를 눌러 재학습한 조문 (수작업·자동 모두) */
     const retrain = drillRetrainList(12).filter(x => drillUnit === "all" || x.card.code === drillUnit);
@@ -5734,9 +5736,9 @@
     renderChrome();
   }
 
-  function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === DRILL_CLUE_ID ? "단서" : code === "별표3" ? "별표 3" : "NFTC " + code; }
+  function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === DRILL_CLUE_ID ? "단서" : code === "별표3" ? "별표 3" : code === "별표4" ? "별표 4" : "NFTC " + code; }
   function drillCodeCls(code) {
-    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "별표3" ? "crule3" : code === "501A" ? "c501a" : "c103";
+    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "별표3" ? "crule3" : code === "별표4" ? "cbyly4" : code === "501A" ? "c501a" : "c103";
   }
 
   function paintDrillStage() {
