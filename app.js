@@ -5123,6 +5123,7 @@
     const items = drillWrongSteps();
     if (!items.length) { drillFinish(false); return; }
     drillRun.requeue = { items: items, pos: 0, res: {}, attempt: 1 };
+    drillRun.phase = "play";
     drillRun.step = items[0];
     drillRunStepState(items[0]);
     paintDrillStage();
@@ -5150,6 +5151,7 @@
       drillFinish(Object.keys(q.res).some(k => q.res[k] === "need"));
       return;
     }
+    drillRun.phase = "play";
     drillRun.step = q.items[q.pos];
     drillRunStepState(drillRun.step);
     paintDrillStage();
@@ -5214,6 +5216,8 @@
         if (st.grade === 0) bits.push("최근 '다시'");
         else if (st.grade === 1) bits.push("최근 '애매'");
         if (st.relearn) bits.push("재학습 대기");
+        if (Array.isArray(st.weakItems) && st.weakItems.length) bits.push("약점 표시 " + st.weakItems.length + "항");
+        if (bits.length < 1) bits.push("복습 간격이 자주 줄어든 카드");
         h += '<button class="dweak-i hot" type="button" data-act="drill-start" data-id="' + esc(lesson.id) + '">' +
           '<span class="dcode ' + drillCodeCls(x.card.code) + '">' + esc(drillCodeLabel(x.card.code)) + '</span>' +
           '<b>' + esc(x.card.title) + '</b>' +
@@ -5470,7 +5474,7 @@
       h += '<div class="dbig">' + (gold ? '🏅 레슨 완료' : '확인 필요') + '</div>';
       h += '<div class="dnote ' + (gold ? "ok" : "warn") + '">' +
         (gold ? '틀린 단계를 다시 풀어 모두 맞혔습니다. 이 조문은 금색 완료로 기록됐습니다.'
-              : '다시 풀기에서 <b>' + need.map(s => DRILL_STEPS[s - 1]).join(" · ") + '</b> 단계를 또 틀렸습니다. 정답을 확인했으니 다음에 이 레슨을 다시 시작해 보세요.') +
+              : '다시 풀기에서 <b>' + (need.length ? need.map(s => DRILL_STEPS[s - 1]).join(" · ") : "일부 단계") + '</b> 단계를 또 틀렸습니다. 정답을 확인했으니 다음에 이 레슨을 다시 시작해 보세요.') +
         '</div>';
     } else if (drillRun.finished) {
       h += '<div class="dbig">🏅 레슨 완료</div>';
