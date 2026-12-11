@@ -4762,7 +4762,8 @@
   }
 
   /* ---------- 자동 생성 fallback — 수작업 블록이 없는 카드도 훈련할 수 있게 ----------
-     카드 본문(정본 조문)을 문장·숫자 단위로 나눠 4단계를 만든다. 수작업 레슨이 있는 조문은 이 경로를 쓰지 않는다. */
+     카드 본문(정본 조문)을 문장·숫자 단위로 나눠 ① 워밍업·② 핵심어 빈칸을 만든다(③ 어구 블록은 drillS3Sentences 가 본문 문장으로 만든다).
+     수작업 레슨이 있는 조문은 이 경로를 쓰지 않는다. */
   const DRILL_AUTO_CACHE = {};
   const DRILL_NUM_RE = /\d[\d,]*(?:\.\d+)?\s*(?:제곱미터|세제곱미터|센티미터|밀리미터|메가파스칼|미터 매초|시간|개월|퍼센트|분|초|년|일|층|개|리터|도|배|미터|m)?/g;
 
@@ -4780,6 +4781,103 @@
       parts.forEach(p => { const t = p.trim(); if (t.length > 6) out.push(t); });
     });
     return out;
+  }
+
+  function drillAutoLesson(card) {
+    if (DRILL_AUTO_CACHE[card.id]) return DRILL_AUTO_CACHE[card.id];
+    const sents = drillCardSentences(card);
+    const blocks = drillCardBlocks(card);
+    const texts = [];
+    sents.forEach(s => texts.push(s));
+    if (!texts.length) blocks.forEach(b => texts.push(b));
+    const joined = texts.join(" ");
+
+    /* ② 핵심어 빈칸 — 숫자(단위 포함) 위주로 2~3개 */
+    const nums = [];
+    (joined.match(DRILL_NUM_RE) || []).forEach(raw => {
+      const t = String(raw).trim();
+      if (!t || t.length < 1) return;
+      if (nums.some(x => x.tok === t)) return;
+      if (!/[가-힣a-z]/.test(t) && t.length < 2) return;
+      nums.push({ tok: t, si: texts.findIndex(s => s.indexOf(t) >= 0) });
+    });
+    let picks = nums.filter(x => /[가-힣]/.test(x.tok)).slice(0, 3);
+    if (!picks.length) picks = nums.slice(0, 2);
+    let s2text = "";
+    let decoyGuess = [];
+    if (picks.length) {
+      const sis = [];
+      picks.forEach(p => { if (p.si >= 0 && sis.indexOf(p.si) < 0 && sis.length < 2) sis.push(p.si); });
+      s2text = (sis.length ? sis : [0]).map(i => texts[i]).join(" ");
+      picks.forEach(p => {
+        if (s2text.indexOf(p.tok) >= 0) s2text = s2text.replace(p.tok, "{{" + p.tok + "}}");
+      });
+      picks = picks.filter(p => s2text.indexOf("{{" + p.tok + "}}") >= 0);
+    }
+    if (!picks.length) {
+      /* 숫자가 거의 없는 조문 — 문장 앞머리를 피해 한 번만 나오는 핵심 단어를 빈칸으로 */
+      const cnt = {};
+      (joined.match(/[가-힣]{3,10}/g) || []).forEach(w => { cnt[w] = (cnt[w] || 0) + 1; });
+      const base = texts.slice(0, 2).join(" ");
+      const head = (texts[0] || "").split(" ").slice(0, 2).join(" ");
+      const cand = (base.match(/[가-힣]{3,10}/g) || []).filter(w => cnt[w] === 1 && head.indexOf(w) < 0);
+      const chosen = [];
+      cand.forEach(w => { if (chosen.length < 2 && chosen.indexOf(w) < 0) chosen.push(w); });
+      s2text = base;
+      chosen.forEach(w => { s2text = s2text.replace(w, "{{" + w + "}}"); });
+      picks = chosen.filter(w => s2text.indexOf("{{" + w + "}}") >= 0).map(w => ({ tok: w }));
+      decoyGuess = Object.keys(cnt).filter(w => chosen.indexOf(w) < 0 && base.indexOf(w) >= 0 && head.indexOf(w) < 0).slice(0, 2);
+    }
+    const decoys = decoyGuess.length ? decoyGuess : drillShuffle(
+      CARDS.filter(c => c.id !== card.id && c.hint).map(c => (String(c.hint).match(DRILL_NUM_RE) || [""])[0]).filter(t => t && joined.indexOf(t) < 0),
+      card.id + "-auto-d"
+    ).slice(0, 2);
+    if (s2text.indexOf("{{") < 0) {
+      // 마지막 안전장치 — 빈칸을 하나도 못 만들면 첫 문장의 마지막 단어를 뚫는다.
+      const first = texts[0] || String(card.title || "조문");
+      const words = first.split(" ").filter(w => w.length >= 2);
+      const lastW = words.length ? words[words.length - 1] : first;
+      s2text = first.replace(lastW, "{{" + lastW + "}}") || ("{{" + first + "}}");
+      picks = [{ tok: lastW }];
+    }
+
+    /* ① 워밍업 — 두문자(없으면 항목 수) */
+    let s1;
+    if (card.hint) {
+      const pool = CARDS.filter(c => c.id !== card.id && c.hint && c.hint !== card.hint);
+      const short = pool.filter(c => String(c.hint).length <= 26);
+      const others = drillShuffle((short.length >= 2 ? short : pool).map(c => c.hint), card.id + "-h").slice(0, 2);
+      const opts = drillShuffle([card.hint].concat(others), card.id + "-s1");
+      const ai = opts.indexOf(card.hint);
+      s1 = {
+        q: "이 조문의 두문자로 맞는 것은?",
+        opts: opts,
+        a: ai >= 0 ? ai : 0,
+        why: "정답 두문자는 「" + card.hint + "」입니다."
+      };
+    } else {
+      const n = Math.max(2, blocks.length);
+      s1 = {
+        q: "이 조문의 핵심 항목은 몇 가지로 나뉘는가?",
+        opts: [n + "가지", (n + 1) + "가지", Math.max(2, n - 1) + "가지"],
+        a: 0,
+        why: "카드 본문이 " + n + "개 항목으로 나뉘어 있습니다."
+      };
+    }
+
+    const lesson = {
+      id: "auto-" + card.id,
+      card: card.id,
+      code: card.code,
+      t: card.title,
+      ref: card.ref || ("NFTC " + card.code + " · 카드 " + card.id),
+      why: "카드 본문에서 자동으로 만든 훈련입니다. 조문 본문을 문장별로 나눠 같은 3단계(워밍업·핵심어 빈칸·어구 블록)로 훈련합니다 — 암기카드에서 원문을 함께 확인하세요.",
+      auto: true,
+      s1: s1,
+      s2: { lead: "정본 조문의 숫자·핵심어를 뚫었습니다.", text: s2text, decoys: decoys }
+    };
+    DRILL_AUTO_CACHE[card.id] = lesson;
+    return lesson;
   }
 
   /* ---------- ③ 어구 블록 — 조문 본문 전체를 짧은 의미 어구로 ----------
