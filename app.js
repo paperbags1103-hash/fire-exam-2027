@@ -4780,17 +4780,32 @@
     return out;
   }
   function drillAutoBlocks(sentence, target) {
-    const words = String(sentence).replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
-    if (!words.length) return [];
-    const n = Math.max(2, Math.min(target || 6, words.length));
-    const per = words.length / n;
-    const out = [];
-    for (let i = 0; i < n; i++) {
-      const from = Math.round(i * per), to = Math.round((i + 1) * per);
-      const chunk = words.slice(from, to).join(" ");
-      if (chunk) out.push(chunk);
+    const src = String(sentence).replace(/\s+/g, " ").trim();
+    if (!src) return [];
+    const goal = Math.max(4, Math.min(target || 6, 7));
+    /* 문장을 쉼표 단위로 먼저 나눕니다 — 어구 덩어리가 살아 있습니다. */
+    let parts = (src.match(/[^,]+,\s*|[^,]+$/g) || [src]).map(s => s.trim()).filter(Boolean);
+    const wordsOf = s => s.split(" ").filter(Boolean).length;
+    /* 가장 긴 덩어리를 단어 경계에서 반으로 쪼개 4~6덩어리에 맞춥니다. */
+    let guard = 0;
+    while (parts.length < goal && guard++ < 8) {
+      let bi = -1, bw = 0;
+      parts.forEach((p, i) => { const w = wordsOf(p); if (w > bw && w >= 4) { bw = w; bi = i; } });
+      if (bi < 0) break;
+      const ws = parts[bi].split(" ");
+      const half = Math.ceil(ws.length / 2);
+      parts.splice(bi, 1, ws.slice(0, half).join(" "), ws.slice(half).join(" "));
     }
-    return out;
+    /* 덩어리가 너무 많으면 짧은 이웃끼리 합칩니다. */
+    while (parts.length > 7) {
+      let mi = 0, ml = Infinity;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const l = parts[i].length + parts[i + 1].length;
+        if (l < ml) { ml = l; mi = i; }
+      }
+      parts.splice(mi, 2, parts[mi] + " " + parts[mi + 1]);
+    }
+    return parts;
   }
   function drillAutoTrap(blocks) {
     const cand = blocks.filter(b => /\d/.test(b));
@@ -4824,6 +4839,7 @@
     let picks = nums.filter(x => /[가-힣]/.test(x.tok)).slice(0, 3);
     if (!picks.length) picks = nums.slice(0, 2);
     let s2text = "";
+    let decoyGuess = [];
     if (picks.length) {
       const sis = [];
       picks.forEach(p => { if (p.si >= 0 && sis.indexOf(p.si) < 0 && sis.length < 2) sis.push(p.si); });
@@ -4834,15 +4850,20 @@
       picks = picks.filter(p => s2text.indexOf("{{" + p.tok + "}}") >= 0);
     }
     if (!picks.length) {
-      /* 숫자가 거의 없는 조문 — 한 번만 나오는 긴 단어를 빈칸으로 */
-      const uniq = {};
-      (joined.match(/[가-힣]{3,}/g) || []).forEach(w => { uniq[w] = (uniq[w] || 0) + 1; });
-      const words = Object.keys(uniq).filter(w => uniq[w] === 1).sort((a, b) => b.length - a.length).slice(0, 2);
-      s2text = texts.slice(0, 2).join(" ");
-      words.forEach(w => { s2text = s2text.replace(w, "{{" + w + "}}"); });
-      picks = words.filter(w => s2text.indexOf("{{" + w + "}}") >= 0).map(w => ({ tok: w }));
+      /* 숫자가 거의 없는 조문 — 문장 앞머리를 피해 한 번만 나오는 핵심 단어를 빈칸으로 */
+      const cnt = {};
+      (joined.match(/[가-힣]{3,10}/g) || []).forEach(w => { cnt[w] = (cnt[w] || 0) + 1; });
+      const base = texts.slice(0, 2).join(" ");
+      const head = (texts[0] || "").split(" ").slice(0, 2).join(" ");
+      const cand = (base.match(/[가-힣]{3,10}/g) || []).filter(w => cnt[w] === 1 && head.indexOf(w) < 0);
+      const chosen = [];
+      cand.forEach(w => { if (chosen.length < 2 && chosen.indexOf(w) < 0) chosen.push(w); });
+      s2text = base;
+      chosen.forEach(w => { s2text = s2text.replace(w, "{{" + w + "}}"); });
+      picks = chosen.filter(w => s2text.indexOf("{{" + w + "}}") >= 0).map(w => ({ tok: w }));
+      decoyGuess = Object.keys(cnt).filter(w => chosen.indexOf(w) < 0 && base.indexOf(w) >= 0).slice(0, 2);
     }
-    const decoys = drillShuffle(
+    const decoys = decoyGuess.length ? decoyGuess : drillShuffle(
       CARDS.filter(c => c.id !== card.id && c.hint).map(c => (String(c.hint).match(DRILL_NUM_RE) || [""])[0]).filter(t => t && joined.indexOf(t) < 0),
       card.id + "-auto-d"
     ).slice(0, 2);
