@@ -5973,6 +5973,61 @@
     return h;
   }
 
+  /* ---------- 완료 화면의 '다음 레슨' — 목록으로 나가지 않고 이어서 푼다 ----------
+     순서는 화면에 보이는 그대로: 지금 단원 필터의 수작업 레슨(훈련 레슨 목록) → 같은 필터의 자동 생성 레슨(전체 조문 훈련).
+     이 순서의 길이는 진행률의 분모(이 단원 훈련 가능한 조문 수)와 같아서 (n / 전체)가 진도와 맞는다. */
+  function drillSeqLessons() {
+    const auto = drillUnitPool()
+      .filter(c => !DRILLS.some(d => d.card === c.id))
+      .map(c => drillLessonForCard(c))
+      .filter(l => !!l);
+    return drillList().concat(auto);
+  }
+  function drillAllLessons() {
+    const auto = drillCardPool()
+      .filter(c => !DRILLS.some(d => d.card === c.id))
+      .map(c => drillLessonForCard(c))
+      .filter(l => !!l);
+    return DRILLS.slice().concat(auto);
+  }
+  /* 지금 레슨의 바로 다음 레슨(같은 필터 안) — 없으면 null */
+  function drillNextLessonOf(id) {
+    const seq = drillSeqLessons();
+    const i = seq.findIndex(l => l && l.id === id);
+    if (i < 0) return null;
+    const nx = seq[i + 1];
+    if (!nx || nx.id === id) return null;
+    return { lesson: nx, pos: i + 2, total: seq.length };
+  }
+  /* 필터의 마지막 레슨을 끝냈을 때 — 다른 단원까지 포함해 아직 안 푼 첫 레슨 */
+  function drillNextUndoneLesson(excludeIds) {
+    const all = drillAllLessons();
+    const skip = excludeIds || [];
+    return all.filter(l => skip.indexOf(l.id) < 0 && !drillDone[l.id])[0] || null;
+  }
+
+  function drillNextHtml(gold) {
+    const nxt = drillNextLessonOf(drillRun.lid);
+    let nextBtn = "";
+    if (nxt) {
+      const l = nxt.lesson;
+      nextBtn = '<button class="btn' + (gold ? " primary" : "") + ' dnext" type="button" data-act="drill-start" data-id="' + esc(l.id) + '">' +
+        '<span class="dnext-main">다음 레슨 →</span>' +
+        '<span class="dnext-sub">' + esc(drillCodeLabel(l.code)) + ' · ' + esc(l.t) + ' (' + nxt.pos + ' / ' + nxt.total + ')</span></button>';
+    } else {
+      const first = drillNextUndoneLesson([drillRun.lid]);
+      if (first) {
+        const sameUnit = drillUnit === "all" || first.code === drillUnit;
+        nextBtn = '<button class="btn' + (gold ? " primary" : "") + ' dnext" type="button" data-act="drill-start" data-id="' + esc(first.id) + '">' +
+          '<span class="dnext-main">' + (sameUnit ? "안 푼 레슨 이어 풀기 →" : "다른 단원 레슨 이어 풀기 →") + '</span>' +
+          '<span class="dnext-sub">' + esc(drillCodeLabel(first.code)) + ' · ' + esc(first.t) + (sameUnit ? '' : ' — 이 단원은 마지막 레슨까지 마쳤습니다') + '</span></button>';
+      } else {
+        nextBtn = '<span class="dnote ok" style="width:100%">🎉 ' + (drillUnit === "all" ? "모든 조문 레슨" : esc(drillCodeLabel(drillUnit)) + ' 단원 레슨') + '을 모두 마쳤습니다 — 다음은 🔥 약점 문장 복습이나 암기카드로 복습하세요.</span>';
+      }
+    }
+    return nextBtn;
+  }
+
   function drillSummaryHtml(d) {
     if (drillRun && drillRun.clueMode) return drillClueSummaryHtml();
     if (drillRun && drillRun.weakMode) return drillWeakSummaryHtml();
@@ -6006,7 +6061,9 @@
     }
 
     h += '<div class="dnote">' + esc(d.why) + '</div>';
-    h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-again">이 레슨 다시</button>' +
+    const nextHtml = drillNextHtml(gold);
+    const againBtn = '<button class="btn' + (gold ? "" : " primary") + '" type="button" data-act="drill-again">이 레슨 다시</button>';
+    h += '<div class="dacts">' + (gold ? nextHtml + againBtn : againBtn + nextHtml) +
       '<button class="btn" type="button" data-act="drill-exit">레슨 목록</button>' +
       '<button class="btn blue" type="button" data-act="go-cards-code" data-code="' + esc(d.code) + '">암기카드로 보기</button></div>';
     h += '</div>';
