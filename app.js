@@ -2808,8 +2808,6 @@
       tabBtn("203", "NFTC 203") +
       tabBtn("501", "NFTC 501") +
       tabBtn("501A", "NFTC 501A") +
-      tabBtn("별표3", "별표 3") +
-      tabBtn("별표4", "별표 4") +
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
@@ -2955,8 +2953,8 @@
       '<i class="' + (cardStep >= 1 ? "on" : "") + '"></i>' +
       '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
 
-    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "별표3" ? "crule3" : c.code === "별표4" ? "cbyly4" : "c103";
-    const codeLabel = c.code === "별표3" ? "별표 3" : c.code === "별표4" ? "별표 4" : "NFTC " + esc(c.code);
+    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : "c103";
+    const codeLabel = "NFTC " + esc(c.code);
     const head = '<div class="scard-top">' +
       '<span class="badge ' + codeCls + '">' + codeLabel + '</span>' +
       (c.kind === "num" ? '<span class="cdue" style="background:rgba(37,99,235,.12);color:#1d4ed8">🔢 숫자</span>' : '') +
@@ -3393,12 +3391,11 @@
     { code: "103", label: "103 스프링클러" },
     { code: "203", label: "203 자동화재탐지" },
     { code: "501", label: "501 제연" },
-    { code: "501A", label: "501A 특별피난계단 제연" },
-    { code: "별표4", label: "별표 4 시행령" }
+    { code: "501A", label: "501A 특별피난계단 제연" }
   ];
-  /* 단원 코드 → 표시 이름 (별표 3·4는 NFTC 번호가 아니다) */
+  /* 단원 코드 → 표시 이름 */
   function gameCodeLabel(code) {
-    return code === "별표3" ? "별표 3" : code === "별표4" ? "별표 4" : "NFTC " + code;
+    return "NFTC " + code;
   }
   /* 한 판은 '선택한 단원 전체'를 카드 순서대로 끝까지 도는 것이 기본이다(랜덤 5문제로 끊지 않는다). */
   const GAME_PAIR_N = 4;       // 모드 B 한 라운드 짝 수 — 단원 전체를 4쌍씩 이어서 완주
@@ -4082,7 +4079,7 @@
   });
 
   /* ---------- 모드 D · 🚨 현장 점검 시뮬레이션 ----------
-     · 시나리오는 cards.js 의 FX_INSPECT(현행 정본 카드에서 옮긴 26건)에서 단원별로 뽑는다.
+     · 시나리오는 cards.js 의 FX_INSPECT(현행 정본 카드에서 옮긴 36건)에서 단원별로 뽑는다.
      · 1단계 적합/부적합 판정 → 부적합을 맞히면 2단계 위반 이유 3지선다.
        판정·이유 모두 맞히면 100점, 판정만 맞히고 이유를 틀리면 40점(부분 실수), 판정을 틀리면 0점.
      · 등급·점수는 fx27_game_stats 의 D 에만 쌓는다. 복습 일정은 건드리지 않는다. */
@@ -4777,7 +4774,7 @@
     if (window.FX_DRILL_META && Array.isArray(window.FX_DRILL_META.units)) return window.FX_DRILL_META.units;
     const out = [{ code: "all", label: "전체" }];
     drillCardPool().forEach(c => {
-      if (!out.some(u => u.code === c.code)) out.push({ code: c.code, label: c.code === "별표3" ? "별표 3" : c.code === "별표4" ? "별표 4" : c.code });
+      if (!out.some(u => u.code === c.code)) out.push({ code: c.code, label: c.code });
     });
     return out;
   }
@@ -5740,9 +5737,9 @@
     renderChrome();
   }
 
-  function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === DRILL_CLUE_ID ? "단서" : code === "별표3" ? "별표 3" : code === "별표4" ? "별표 4" : "NFTC " + code; }
+  function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === DRILL_CLUE_ID ? "단서" : "NFTC " + code; }
   function drillCodeCls(code) {
-    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "별표3" ? "crule3" : code === "별표4" ? "cbyly4" : code === "501A" ? "c501a" : "c103";
+    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "501A" ? "c501a" : "c103";
   }
 
   function paintDrillStage() {
