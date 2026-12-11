@@ -1281,6 +1281,10 @@ html[data-theme="dark"] .gslot.on{color:var(--brand2)}
 .dcode.c501{background:rgba(13,148,136,.14);color:#0f766e}
 .dcode.c501a{background:rgba(124,58,237,.13);color:#6d28d9}
 .dcode.crule3{background:rgba(124,58,237,.12);color:#6d28d9}
+.dcode.cweak{background:var(--red-soft);color:var(--red)}
+.dweakbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--red);border-radius:var(--r);padding:11px 14px;margin-bottom:14px;box-shadow:var(--shadow-sm)}
+.dweakbar .xs{flex:1;min-width:180px}
+.dord{display:inline-flex;align-items:center;justify-content:center;align-self:center;min-width:34px;padding:6px 10px;border:1.5px solid var(--line2);border-radius:9px;background:var(--card2);color:var(--muted);font-size:12px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;cursor:default}
 
 .dintro{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-sm);padding:18px 20px;margin-bottom:16px}
 .dintro-t{font-size:16px;font-weight:800;letter-spacing:-.03em;margin-bottom:6px}
