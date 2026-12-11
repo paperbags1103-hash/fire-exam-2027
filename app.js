@@ -4437,7 +4437,7 @@
   /* ---------- 모드 C 화면 ---------- */
   function gameCCodeBadge(code) {
     const cls = code === "102" ? "top7" : code === "103" ? "info" : code === "203" ? "warn" : "ok";
-    return '<span class="badge ' + cls + '">NFTC ' + esc(code) + '</span>';
+    return '<span class="badge ' + cls + '">' + esc(gameCodeLabel(code)) + '</span>';
   }
   function gameCOpts(item) {
     if (item.type === "ox") return ["O", "X"];
@@ -4554,7 +4554,7 @@
       '<span>콤보 <b id="gCombo">' + a.combo + '</b></span>' +
       '<span>실수 <b id="gMistakes">' + a.mistakes + '</b></span>' +
       '<button class="linklike gquit" type="button" data-act="game-exit">그만두기</button></div>';
-    h += '<div class="gq"><div class="gq-k"><span class="badge ' + (c.code === "102" || c.code === "103" ? "top7" : "info") + '">NFTC ' + esc(c.code) + '</span><span>' + esc(c.unit || "") + '</span></div>' +
+    h += '<div class="gq"><div class="gq-k"><span class="badge ' + (c.code === "102" || c.code === "103" ? "top7" : "info") + '">' + esc(gameCodeLabel(c.code)) + '</span><span>' + esc(c.unit || "") + '</span></div>' +
       '<div class="gq-title">' + esc(c.title) + '</div>' +
       '<div class="gq-sub">토큰 <b>' + total + '개</b>를 순서대로 · 함정 2개 섞임 · 채운 칸을 누르면 되돌립니다</div></div>';
     h += '<div class="gslots" id="gSlots">';
@@ -4596,7 +4596,7 @@
   function gameWeakRow(c) {
     const marked = gameIsWeak(c.id);
     return '<div class="gwrow"><span class="gw-t">' + esc(c.title) + '</span>' +
-      '<span class="badge no1">NFTC ' + esc(c.code) + '</span>' +
+      '<span class="badge no1">' + esc(gameCodeLabel(c.code)) + '</span>' +
       '<button class="btn gweak' + (marked ? " on" : "") + '" type="button" data-act="game-weak" data-id="' + esc(c.id) + '">' +
       (marked ? "✓ 약점 마킹됨" : "! 약점 마킹") + '</button></div>';
   }
