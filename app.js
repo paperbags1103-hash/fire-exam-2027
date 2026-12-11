@@ -5763,7 +5763,7 @@
     const clueN = drillCluePool().length;
     return '<div class="dintro">' +
       '<div class="dintro-t">🦉 소방링고</div>' +
-      '<p>훈련 가능한 조문 <b>' + drillCardPool().length + '개</b>(수작업 레슨 ' + DRILLS.length + ' + 자동 생성)를 3단계로 훈련합니다. ① 워밍업 → ② 핵심어 빈칸 → ③ <b>어구 블록 조립</b> — 마지막 단계는 조문 본문을 <b>짧은 어구 블록으로 문장마다 끝까지</b> 조립합니다(백지 인출은 암기카드에서). <b>「첫째,」·「①」 같은 서수는 블록이 아니라 고정 라벨</b>로 칸 앞에 붙여 둡니다 — 조립할 것은 내용 어구뿐입니다.</p>' +
+      '<p>훈련 가능한 조문 <b>' + drillCardPool().length + '개</b>(수작업 레슨 ' + DRILLS.filter(d => drillCardPool().some(c => c.id === d.card)).length + ' + 자동 생성)를 3단계로 훈련합니다. ① 워밍업 → ② 핵심어 빈칸 → ③ <b>어구 블록 조립</b> — 마지막 단계는 조문 본문을 <b>짧은 어구 블록으로 문장마다 끝까지</b> 조립합니다(백지 인출은 암기카드에서). <b>「첫째,」·「①」 같은 서수는 블록이 아니라 고정 라벨</b>로 칸 앞에 붙여 둡니다 — 조립할 것은 내용 어구뿐입니다.</p>' +
       '<div class="dsteps">' + DRILL_STEPS.map((t, i) => '<span><i>' + (i + 1) + '</i>' + esc(t) + '</span>').join("") + '</div>' +
       '<div class="btns">' +
         (clueN ? '<button class="btn" type="button" data-act="drill-clue-start">⚖️ 단서·예외 집중 (' + clueN + '문장)</button>' : '') +
