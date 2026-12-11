@@ -2584,7 +2584,11 @@
       nextEase = Math.max(1.3, +(curEase - 0.2).toFixed(2));
     } else if (g === 1) {
       nextEase = Math.max(1.3, +(curEase - 0.15).toFixed(2));
-      nextIv = curIv <= 1 ? 3 : Math.max(curIv + 1, Math.round(curIv * 1.2));
+      // 애매(Hard)는 '오늘(0) · 애매(1) · 확실(3) · 완벽(7)'의 사다리를 지킨다.
+      // 처음 보는 카드·'오늘'로 리셋된 카드(curIv 0)에서 확실과 같은 3일이 되지 않게 1일로 둔다.
+      if (curIv <= 0) nextIv = 1;
+      else if (curIv === 1) nextIv = 2;
+      else nextIv = Math.max(curIv + 1, Math.round(curIv * 1.2));
     } else if (g === 2) {
       if (curIv <= 0) nextIv = 3;
       else if (curIv <= 3) nextIv = 7;
@@ -5060,10 +5064,6 @@
       s.bad = i;
       s.mistakes++;
       drillRun.wrong[3] = true;
-      clearTimeout(drillBlock._t);
-      drillBlock._t = setTimeout(function () {
-        if (drillRun && drillRun.s === s && !s.res) { s.bad = -1; paintDrillStage(); }
-      }, 700);
     }
     paintDrillStage();
   }
@@ -5403,6 +5403,9 @@
     });
     h += '</div>';
     h += '<div class="dcount xs muted">' + s.placed.length + ' / ' + total + ' 블록</div>';
+    if (s.bad >= 0 && !s.res) {
+      h += '<div class="dfeed bad"><b>✗ 순서가 다릅니다</b><span>이 블록은 이 문장의 다음 블록이 아닙니다 — 함정 블록일 수 있으니 다시 골라 보세요.</span></div>';
+    }
     if (s.res === "ok") {
       h += '<div class="dfeed ok"><b>✓ 완성</b><span>문장을 정확히 조립했습니다.</span></div>';
       if (s.mistakes) h += '<div class="dnote">함정 블록에 ' + s.mistakes + '번 걸렸습니다 — 레슨 끝에서 다시 풉니다.</div>';
