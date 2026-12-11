@@ -1339,13 +1339,12 @@ html[data-theme="dark"] .gslot.on{color:var(--brand2)}
 .dnote.ok{background:var(--green-soft);color:var(--green);border-color:transparent}
 .dnote.warn{background:var(--amber-soft);color:var(--amber);border-color:transparent}
 
-.dfield{display:block;margin-bottom:11px}
-.dfield span{display:block;font-size:12.4px;font-weight:800;color:var(--ink2);margin-bottom:6px;line-height:1.5;word-break:keep-all}
-.drill-in{width:100%;max-width:320px;border:1.5px solid var(--line2);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;font-weight:800;color:var(--ink);background:var(--card)}
-.drill-in:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)}
-.dsay{border:1.5px solid var(--amber);background:var(--amber-soft);border-radius:12px;padding:14px 15px;margin-bottom:12px}
-.dsay-k{font-size:11.5px;font-weight:800;color:var(--amber);margin-bottom:7px}
-.dsay-t{font-size:13.4px;font-weight:700;color:var(--ink);line-height:1.85;word-break:keep-all}
+.dsent{display:flex;gap:5px;margin-bottom:11px}
+.dsent i{height:5px;flex:1;border-radius:99px;background:var(--line2);display:block}
+.dsent i.done{background:var(--green)}
+.dsent i.now{background:var(--brand)}
+.dchips-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.dchips-b .dblock{font-size:13px;padding:9px 12px}
 
 .dres .dbig{font-size:20px;font-weight:800;letter-spacing:-.03em;margin:4px 0 10px}
 
@@ -1392,5 +1391,4 @@ html[data-theme="dark"] .gslot.on{color:var(--brand2)}
   .dtext{line-height:2}
   .dq{font-size:15px}
   .drun{padding:14px}
-  .drill-in{max-width:none}
 }
