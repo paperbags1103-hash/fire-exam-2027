@@ -4687,6 +4687,7 @@
   const DRILLS = Array.isArray(window.FX_DRILLS) ? window.FX_DRILLS : [];
   const DRILL_KEY = "fx27_drill_done";
   const DRILL_WEAK_KEY = "fx27_drill_weak_sentences";
+  const DRILL_DAILY_KEY = "fx27_drill_daily";
   const DRILL_STEPS = ["워밍업", "핵심어 빈칸", "어구 블록"];
   const DRILL_MAX_TRIES = 2;   // 다시 풀기에서 같은 단계를 낼 수 있는 최대 횟수
   const DRILL_WEAK_ID = "__weak__";
@@ -4696,11 +4697,22 @@
     ref: "순서를 틀린 문장만 다시",
     why: "3단계 어구 블록에서 순서를 한 번이라도 틀린 문장만 모았습니다. 실수 없이 한 번에 조립한 문장은 약점에서 빠집니다(졸업)."
   };
+  /* ⚖️ 단서·예외 집중 — 2차 서술형에서 가장 감점이 잦은 '다만, ~ 제외한다' 문장만 모아 3단계 어구 블록으로 조립한다. */
+  const DRILL_CLUE_ID = "__clue__";
+  const DRILL_CLUE = {
+    id: DRILL_CLUE_ID, code: DRILL_CLUE_ID,
+    t: "⚖️ 단서·예외 집중",
+    ref: "다만 · 제외 · 그러하지 아니하다 · 예외 · ~에 한정 · ~할 수 있다",
+    why: "단서·예외 문장은 본문을 그대로 외워도 '다만' 이하를 빠뜨리면 감점됩니다. 문장을 어구로 직접 조립해 조건의 순서까지 손에 붙이세요."
+  };
+  const DRILL_CLUE_BATCH = 5;          // 전체 단원에서는 한 번에 5문장씩
+  const DRILL_GOAL = 3;                // 일일 목표 레슨 수
 
   let drillUnit = "all";
   let drillRun = null;
   let drillDone = loadDrillDone();
   let drillWeak = loadDrillWeak();
+  let drillDaily = loadDrillDaily();
 
   function loadDrillDone() {
     const out = {};
@@ -4721,6 +4733,8 @@
   }
 
   function drillFind(id) {
+    if (id === DRILL_CLUE_ID) return DRILL_CLUE;
+    if (id === DRILL_WEAK_ID) return DRILL_WEAK;
     const m = DRILLS.filter(d => d.id === id)[0];
     if (m) return m;
     if (String(id).indexOf("auto-") === 0) {
@@ -4831,6 +4845,68 @@
     return { items: items, dropped: dropped };
   }
   function drillWeakCount() { return drillWeakResolve(false).items.length; }
+
+  /* ---------- 🔥 일일 목표(하루 3레슨) & 연속 학습일(스트릭) ----------
+     날짜 기준은 공부 기록과 같은 studyToday()(새벽 03:00 기준).
+     기록은 fx27_drill_daily 한 키에만 쌓고 Gist SYNC_EXACT 로 PC↔폰이 함께 쓴다. */
+  function loadDrillDaily() {
+    const out = { days: {}, clueAt: 0, clueDay: null };
+    const o = readJSON(DRILL_DAILY_KEY);
+    if (!o || typeof o !== "object") return out;
+    if (o.days && typeof o.days === "object") {
+      Object.keys(o.days).forEach(k => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+        const n = Number(o.days[k]);
+        if (n > 0) out.days[k] = Math.min(99, Math.floor(n));
+      });
+    }
+    out.clueAt = Math.max(0, Math.floor(Number(o.clueAt) || 0));
+    out.clueDay = typeof o.clueDay === "string" ? o.clueDay : null;
+    return out;
+  }
+  function saveDrillDaily() {
+    const keys = Object.keys(drillDaily.days).sort();
+    while (keys.length > 180) {
+      const k = keys.shift();
+      if (k) delete drillDaily.days[k];
+    }
+    save(DRILL_DAILY_KEY, { days: drillDaily.days, clueAt: drillDaily.clueAt, clueDay: drillDaily.clueDay });
+  }
+  function drillTodayCount() { return Number(drillDaily.days[studyToday()]) || 0; }
+  function drillDailyAdd(n) {
+    const t = studyToday();
+    drillDaily.days[t] = (Number(drillDaily.days[t]) || 0) + (n || 1);
+    saveDrillDaily();
+  }
+  /* 연속 학습일 — 오늘 아직 안 했어도 어제까지 이어진 연속은 보여 준다(오늘 하면 하나 더 늘어난다). */
+  function drillStreak() {
+    let d = studyToday();
+    if (!drillDaily.days[d]) d = addDays(d, -1);
+    let n = 0;
+    while (n < 400 && Number(drillDaily.days[d]) > 0) { n++; d = addDays(d, -1); }
+    return n;
+  }
+  function drillDailyHtml() {
+    const n = drillTodayCount();
+    const done = n >= DRILL_GOAL;
+    const stk = drillStreak();
+    const pct = Math.min(100, Math.round(n / DRILL_GOAL * 100));
+    let h = '<div class="ddaily">';
+    h += '<span class="ddaily-t' + (done ? " done" : "") + '">' + (done ? '<b>🎉 오늘 목표 달성</b>' : '오늘 <b>' + n + '</b>/' + DRILL_GOAL + ' 레슨') + '</span>';
+    h += '<span class="ddaily-dots" aria-hidden="true">' + [1, 2, 3].map(i => '<i class="' + (i <= n ? "on" : "") + '"></i>').join("") + '</span>';
+    h += '<span class="ddaily-bar"><i style="width:' + pct + '%"></i></span>';
+    h += '<span class="dstk' + (stk ? "" : " zero") + '" title="연속 학습일 — 하루에 레슨 1개 이상이면 이어집니다(새벽 03:00 기준)">' +
+      (stk ? "🔥 " + stk + "일 연속" : "🔥 연속 0일") + '</span>';
+    h += '<span class="xs muted ddaily-note">일일 목표 ' + DRILL_GOAL + '레슨 · 오늘 ' + n + '개 완료' + (done ? " · 내친김에 한 개 더" : "") + '</span>';
+    h += '</div>';
+    return h;
+  }
+  function drillTodayChip() {
+    const n = drillTodayCount();
+    const stk = drillStreak();
+    return '<span class="drun-daily" title="오늘 푼 레슨 / 일일 목표">' + (n >= DRILL_GOAL ? "🎉 " : "") + n + '/' + DRILL_GOAL +
+      (stk ? ' · 🔥' + stk : '') + '</span>';
+  }
 
   /* ---------- 재학습 점수 — 암기카드에서 다시/애매를 누른 기록 ----------
      grade 0(다시)·1(애매), lapses(오답 누적), relearn, ease 하락, weakItems 를 그대로 읽어 점수로 만든다.
@@ -5138,6 +5214,69 @@
     return list;
   }
 
+  /* ---------- ⚖️ 단서·예외 문장 풀 ----------
+     cards.js 정본 본문에서 '다만 · 제외 · 그러하지 아니하다 · 예외 · ~에 한정 · ~할 수 있다' 가 들어간
+     문장만 추린다. 문장 객체는 drillS3Sentences 가 만든 것을 그대로 쓰므로 서수 고정 라벨·어구 블록·
+     약점 키(문장 해시)가 본 훈련과 완전히 같다 — 단서 모드에서 틀린 문장도 그대로 '약점 문장'에 쌓인다. */
+  const DRILL_CLUE_RES = [
+    /다만\s*[,，]?/,
+    /제외/,
+    /그러하지\s*아니하(?:다|는|며|고|여)/,
+    /예외/,
+    /에\s*한정/,
+    /(?:하지|되지)\s*않을\s*수\s*있다/,
+    /수\s*있다/
+  ];
+  const DRILL_CLUE_CACHE = {};
+  function drillClueTest(text) {
+    const t = String(text == null ? "" : text);
+    if (!t) return false;
+    return DRILL_CLUE_RES.some(re => re.test(t));
+  }
+  function drillCluePoolFor(unit) {
+    const u = unit || "all";
+    if (DRILL_CLUE_CACHE[u]) return DRILL_CLUE_CACHE[u];
+    const out = [];
+    const seen = {};
+    drillCardPool().forEach(c => {
+      if (u !== "all" && c.code !== u) return;
+      const lesson = drillLessonForCard(c);
+      if (!lesson) return;
+      drillS3Sentences(lesson).forEach(it => {
+        if (!it || !it.blocks || it.blocks.length < 2) return;
+        if (seen[it.key]) return;
+        if (!drillClueTest(it.text)) return;
+        seen[it.key] = 1;
+        out.push(it);
+      });
+    });
+    DRILL_CLUE_CACHE[u] = out;
+    return out;
+  }
+  function drillCluePool() { return drillCluePoolFor(drillUnit); }
+  /* 날마다 같은 순서로 시작하도록 오늘 날짜를 씨앗으로 섞는다(하루가 바뀌면 다른 5문장). */
+  function drillClueOrdered() {
+    const pool = drillCluePool();
+    return drillUnit === "all" ? drillShuffle(pool, "clue-" + studyToday()) : pool;
+  }
+  function drillClueAtGet() {
+    return drillDaily.clueDay === studyToday() ? (Number(drillDaily.clueAt) || 0) : 0;
+  }
+  function drillClueAtSet(n) {
+    drillDaily.clueDay = studyToday();
+    drillDaily.clueAt = Math.max(0, Math.floor(Number(n) || 0));
+  }
+  /* 한 번에 5문장 — 단원을 골라 두었으면 그 단원의 단서 문장 전체. */
+  function drillClueBatch() {
+    const pool = drillClueOrdered();
+    if (!pool.length) return [];
+    if (drillUnit !== "all") return pool.slice();
+    const size = Math.min(DRILL_CLUE_BATCH, pool.length);
+    const at = ((drillClueAtGet() % pool.length) + pool.length) % pool.length;
+    const arr = pool.slice(at, at + size);
+    return arr.length === size ? arr : arr.concat(pool.slice(0, size - arr.length));
+  }
+
   function drillHash(s) {
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -5191,8 +5330,10 @@
       };
     } else if (step === 3) {
       /* 조문 본문의 문장을 처음부터 끝까지 하나씩 조립한다. 다시 풀기에서는 틀린 문장만,
-         약점 복습(drillRun.weakMode)에서는 약점으로 쌓인 문장만 낸다. */
-      const all = drillRun.weakMode ? (drillRun.weakItems || []).slice() : drillS3Sentences(d);
+         약점 복습(drillRun.weakMode)·단서 집중(drillRun.clueMode)에서는 그 문장만 낸다. */
+      const all = drillRun.weakMode ? (drillRun.weakItems || []).slice()
+        : drillRun.clueMode ? (drillRun.clueItems || []).slice()
+        : drillS3Sentences(d);
       let list = all.map((_, i) => i);
       if (!drillRun.weakMode && drillRun.requeue && drillRun.s3missed && drillRun.s3missed.length) {
         list = drillRun.s3missed.slice().filter(i => i >= 0 && i < all.length);
@@ -5210,7 +5351,7 @@
     s.item = item;
     s.blocks = (item && item.blocks) ? item.blocks : [];
     s.label = (item && item.label) ? item.label : "";
-    s.pool = drillShuffle(s.blocks.map((_, i) => i), drillRun.lid + "-s3-" + s.si);
+    s.pool = drillShuffle(s.blocks.map((_, i) => i), drillRun.lid + "-s3-" + (drillRun.clueMode ? (item && item.key ? item.key : s.pos) + "-" : "") + s.si);
     s.placed = [];
     s.bad = -1;
     s.done = false;
@@ -5220,7 +5361,7 @@
 
   function drillStart(id) {
     const d = drillFind(id);
-    if (!d) return;
+    if (!d || d.id === DRILL_CLUE_ID) return;
     drillRun = {
       lid: id, step: 1, phase: "play",
       wrong: {}, tries: {}, need: false,
@@ -5250,6 +5391,35 @@
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
+  /* ⚖️ 단서·예외 집중 — 단서 문장 5개(또는 고른 단원 전체)를 3단계 어구 블록으로 바로 조립 */
+  function drillStartClue() {
+    const items = drillClueBatch();
+    if (!items.length) {
+      toast(drillUnit === "all" ? "단서·예외 문장을 찾지 못했습니다." : "이 단원에는 단서·예외 문장이 없습니다.");
+      renderDrill();
+      return;
+    }
+    drillRun = {
+      lid: DRILL_CLUE_ID, clueMode: true, clueItems: items,
+      clueTotal: items.length, clueBatch: items.length, clueGrad: 0,
+      step: 3, phase: "play", wrong: {}, tries: {}, need: false,
+      requeue: null, s3missed: [], s: null
+    };
+    drillRunStepState(3);
+    paintDrillStage();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  function drillClueDone() {
+    if (!drillRun) return;
+    drillRun.finished = true;
+    drillRun.need = false;
+    drillDailyAdd(1);
+    /* 다음에 누르면 다음 5문장이 나오도록 커서를 앞으로 */
+    const pool = drillCluePool();
+    if (drillUnit === "all" && pool.length) drillClueAtSet(drillClueAtGet() + (drillRun.clueBatch || DRILL_CLUE_BATCH));
+    saveDrillDaily();
+    renderDrill();
+  }
   function drillStepOk(step) { return !drillRun.wrong[step]; }
   function drillStepsCorrect() {
     let n = 0;
@@ -5329,6 +5499,10 @@
       if (s.miss === 0) drillWeakAdd(s.item, drillRun);
       s.miss++;
       drillRun.wrong[3] = true;
+      if (drillRun.clueMode && s.item && s.item.key) {
+        drillRun.clueMiss = drillRun.clueMiss || {};
+        drillRun.clueMiss[s.item.key] = 1;
+      }
       if (drillRun.s3missed.indexOf(s.si) < 0) drillRun.s3missed.push(s.si);
     }
     paintDrillStage();
@@ -5358,6 +5532,7 @@
       drillRun.requeue = null;
       /* 한 번에 다 통과한 레슨도 기록(drillDone)해야 진행률이 오른다.
          (원래는 다시 풀기 경로에서만 drillFinish가 불려 클린 완주가 기록되지 않았다) */
+      if (drillRun.clueMode) { drillClueDone(); return; }
       if (drillRun.weakMode) {
         drillRun.finished = true;
         drillRun.need = false;
@@ -5428,6 +5603,7 @@
     else { rec.need = 0; rec.gold = 1; }
     drillDone[drillRun.lid] = rec;
     save(DRILL_KEY, drillDone);
+    drillDailyAdd(1);
     drillRun.finished = true;
     drillRun.need = !!need;
     renderDrill();
@@ -5455,7 +5631,9 @@
     const need = drillPoolNeed(unitPool);
     const total = unitPool.length;
     const weakN = drillWeakCount();
+    const clueN = drillCluePool().length;
     let h = "";
+    h += drillDailyHtml();
     h += '<div class="gintro"><b>🦉 소방링고 — 조문 1개를 3단계로</b><span>① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립(조문 전체를 문장별로). 틀린 단계는 레슨 끝에서 한 번 더 풉니다 · 조문은 암기카드 정본 그대로</span></div>';
     h += '<div class="toolbar"><div class="tabs gfilter">';
     drillUnits().forEach(u => {
@@ -5469,6 +5647,11 @@
       h += '<div class="dweakbar"><button class="btn primary" type="button" data-act="drill-weak-start">🔥 약점 문장 복습 (' + weakN + '문장)</button>' +
         '<span class="xs muted">3단계에서 순서를 틀린 문장만 모았습니다 — 실수 없이 한 번에 조립하면 약점에서 졸업합니다.</span></div>';
     }
+
+    h += '<div class="dcluebar">' +
+      '<button class="btn clue' + (clueN ? ' primary' : '') + '" type="button" data-act="drill-clue-start"' + (clueN ? '' : ' disabled') + '>⚖️ 단서·예외 집중 (' + clueN + '문장)</button>' +
+      '<span class="xs muted">' + (drillUnit === "all" ? '누릅으면 <b>5문장씩</b>' : '<b>' + esc(drillCodeLabel(drillUnit)) + ' 단서 문장 전체</b>') +
+      ' — 「다만 · 제외 · 그러하지 아니하다 · 예외 · ~에 한정 · ~할 수 있다」가 들어간 문장만 3단계 어구 블록으로 바로 조립합니다. 서수 라벨 고정·약점 문장 자동 저장도 그대로.</span></div>';
 
     h += '<div id="drillStage"></div>';
 
@@ -5551,9 +5734,9 @@
     renderChrome();
   }
 
-  function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === "별표3" ? "별표 3" : "NFTC " + code; }
+  function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === DRILL_CLUE_ID ? "단서" : code === "별표3" ? "별표 3" : "NFTC " + code; }
   function drillCodeCls(code) {
-    return code === DRILL_WEAK_ID ? "cweak" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "별표3" ? "crule3" : code === "501A" ? "c501a" : "c103";
+    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "별표3" ? "crule3" : code === "501A" ? "c501a" : "c103";
   }
 
   function paintDrillStage() {
@@ -5574,14 +5757,16 @@
     const rt = drillRetrainList(1)[0];
     const pick = rt ? drillLessonForCard(rt.card) : next;
     const weakN = drillWeakCount();
+    const clueN = drillCluePool().length;
     return '<div class="dintro">' +
       '<div class="dintro-t">🦉 소방링고</div>' +
       '<p>훈련 가능한 조문 <b>' + drillCardPool().length + '개</b>(수작업 레슨 ' + DRILLS.length + ' + 자동 생성)를 3단계로 훈련합니다. ① 워밍업 → ② 핵심어 빈칸 → ③ <b>어구 블록 조립</b> — 마지막 단계는 조문 본문을 <b>짧은 어구 블록으로 문장마다 끝까지</b> 조립합니다(백지 인출은 암기카드에서). <b>「첫째,」·「①」 같은 서수는 블록이 아니라 고정 라벨</b>로 칸 앞에 붙여 둡니다 — 조립할 것은 내용 어구뿐입니다.</p>' +
       '<div class="dsteps">' + DRILL_STEPS.map((t, i) => '<span><i>' + (i + 1) + '</i>' + esc(t) + '</span>').join("") + '</div>' +
       '<div class="btns">' +
+        (clueN ? '<button class="btn" type="button" data-act="drill-clue-start">⚖️ 단서·예외 집중 (' + clueN + '문장)</button>' : '') +
         (weakN ? '<button class="btn primary" type="button" data-act="drill-weak-start">🔥 약점 문장 복습 (' + weakN + '문장)</button>' : '') +
-        (rt ? '<button class="btn' + (weakN ? '' : ' primary') + '" type="button" data-act="drill-start" data-id="' + esc(pick.id) + '">🔥 재학습 많은 조문부터 · ' + esc(rt.card.title) + '</button>' : '') +
-        '<button class="btn' + ((rt || weakN) ? '' : ' primary') + '" type="button" data-act="drill-start" data-id="' + esc(next.id) + '">' + (Object.keys(drillDone).length ? '이어서 훈련' : '첫 레슨 시작') + ' · ' + esc(next.t) + '</button>' +
+        (rt ? '<button class="btn' + ((weakN || clueN) ? '' : ' primary') + '" type="button" data-act="drill-start" data-id="' + esc(pick.id) + '">🔥 재학습 많은 조문부터 · ' + esc(rt.card.title) + '</button>' : '') +
+        '<button class="btn' + ((rt || weakN || clueN) ? '' : ' primary') + '" type="button" data-act="drill-start" data-id="' + esc(next.id) + '">' + (Object.keys(drillDone).length ? '이어서 훈련' : '첫 레슨 시작') + ' · ' + esc(next.t) + '</button>' +
       '</div></div>';
   }
 
@@ -5594,7 +5779,9 @@
     if (step === 3 && drillRun.s && drillRun.s.list && drillRun.s.list.length) {
       frac = (drillRun.s.pos + (drillRun.s.done ? 1 : 0)) / drillRun.s.list.length;
     }
-    const pct = Math.round((rq ? (rq.pos / Math.max(1, rq.items.length)) : ((solved + frac) / totalSteps)) * 100);
+    const pct = drillRun.clueMode
+      ? Math.round(frac * 100)
+      : Math.round((rq ? (rq.pos / Math.max(1, rq.items.length)) : ((solved + frac) / totalSteps)) * 100);
     let h = '<div class="drun">';
     h += '<div class="drun-top">' +
       '<button class="linklike" type="button" data-act="drill-exit">← 레슨 목록</button>' +
@@ -5602,10 +5789,11 @@
       '<b class="drun-t">' + esc(d.t) + '</b>' +
       '<span class="drun-ref">' + esc(d.ref) + '</span>' +
       '<span class="spacer"></span>' +
-      '<span class="dsteps-mini">' + DRILL_STEPS.map((t, i) => '<i class="' + (i + 1 <= solved ? "on" : "") + (drillRun.wrong[i + 1] ? " bad" : "") + '" title="' + esc(t) + '"></i>').join("") + '</span></div>';
+      drillTodayChip() +
+      (drillRun.clueMode ? '' : '<span class="dsteps-mini">' + DRILL_STEPS.map((t, i) => '<i class="' + (i + 1 <= solved ? "on" : "") + (drillRun.wrong[i + 1] ? " bad" : "") + '" title="' + esc(t) + '"></i>').join("") + '</span>') + '</div>';
     h += '<div class="dbar"><i style="width:' + pct + '%"></i></div>';
 
-    h += '<div class="dstepk">' + (rq ? '다시 풀기 ' + (rq.pos + 1) + ' / ' + rq.items.length + ' · ' : 'STEP ' + step + ' · ') + esc(DRILL_STEPS[step - 1]) + '</div>';
+    h += '<div class="dstepk">' + (rq ? '다시 풀기 ' + (rq.pos + 1) + ' / ' + rq.items.length + ' · ' : drillRun.clueMode ? '⚖️ 단서·예외 · ' : 'STEP ' + step + ' · ') + esc(DRILL_STEPS[step - 1]) + '</div>';
 
     if (step === 1) h += drillS1Html(d);
     else if (step === 2) h += drillS2Html(d);
@@ -5683,8 +5871,8 @@
     const total = s.blocks.length;
     const item = s.item || null;
     let h = '<div class="dlead">';
-    if (drillRun.weakMode && item) h += '<b>' + esc(drillCodeLabel(item.code)) + ' · ' + esc(item.t) + '</b> — ';
-    h += (drillRun.weakMode ? '약점으로 남은 문장을 다시 조립합니다.' : '조문 본문을 문장 하나씩 순서대로 조립합니다.');
+    if ((drillRun.weakMode || drillRun.clueMode) && item) h += '<b>' + esc(drillCodeLabel(item.code)) + ' · ' + esc(item.t) + '</b> — ';
+    h += (drillRun.weakMode ? '약점으로 남은 문장을 다시 조립합니다.' : drillRun.clueMode ? '단서·예외 문장을 조립합니다 — 「다만」 이하를 빠뜨리지 마세요.' : '조문 본문을 문장 하나씩 순서대로 조립합니다.');
     h += ' <span class="xs muted">문장 ' + curSent + ' / ' + totalSent + ' · 블록 ' + total + '개' + (s.label ? ' · 라벨 ' + esc(s.label) : '') + '</span></div>';
     if (!total) {
       h += '<div class="dnote">이 조문은 본문 문장을 나눌 수 없어 어구 블록을 건너뜁니다.</div>' +
@@ -5743,7 +5931,44 @@
     return h;
   }
 
+  function drillClueSummaryHtml() {
+    const items = (drillRun && drillRun.clueItems) || [];
+    const miss = (drillRun && drillRun.clueMiss) || {};
+    const pool = drillCluePool();
+    const left = drillWeakCount();
+    const missN = items.filter(it => miss[it.key]).length;
+    const nextN = drillUnit === "all" ? Math.min(DRILL_CLUE_BATCH, pool.length) : pool.length;
+    let h = '<div class="drun dres">';
+    h += '<div class="drun-top"><span class="dcode cclue">단서</span><b class="drun-t">⚖️ 단서·예외 집중</b><span class="spacer"></span>' +
+      drillTodayChip() +
+      '<button class="linklike" type="button" data-act="drill-exit">레슨 목록 →</button></div>';
+    h += '<div class="dbig">' + items.length + ' / ' + items.length + ' 문장 조립</div>';
+    h += '<div class="dnote ' + (missN ? "warn" : "ok") + '">' +
+      (missN ? '이번에 <b>' + missN + '문장</b>은 순서를 틀렸습니다 — 그 문장은 🔥 약점 문장에 자동으로 쌓였습니다.'
+             : items.length + '문장을 모두 한 번에 조립했습니다 — 다음 묶음으로 넘어가세요.') + '</div>';
+    h += '<div class="dclist">';
+    items.forEach((it, i) => {
+      const bad = !!miss[it.key];
+      h += '<div class="dcli ' + (bad ? "bad" : "ok") + '"><b>' + (bad ? "✗" : "✓") + ' ' + (i + 1) + '</b>' +
+        (it.label ? '<span class="dord">' + esc(it.label) + '</span>' : '') +
+        '<span class="dcli-t">' + esc(it.text) + '</span>' +
+        '<span class="dcode ' + drillCodeCls(it.code) + '">' + esc(drillCodeLabel(it.code)) + '</span></div>';
+    });
+    h += '</div>';
+    h += '<div class="dnote">' + esc(DRILL_CLUE.why) + ' 단서 문장 풀 <b>' + pool.length + '문장</b>' +
+      (drillUnit === "all" ? ' · 다음에 누르면 다음 ' + nextN + '문장이 나옵니다.' : ' · 지금 고른 단원의 단서 문장을 모두 냈습니다.') + '</div>';
+    if (left) h += '<div class="dnote warn">🔥 약점 문장 <b>' + left + '문장</b>이 남아 있습니다.</div>';
+    h += '<div class="dacts">';
+    if (drillUnit === "all" && pool.length > items.length) h += '<button class="btn primary" type="button" data-act="drill-clue-start">⚖️ 다음 ' + nextN + '문장</button>';
+    if (left) h += '<button class="btn' + (drillUnit === "all" && pool.length > items.length ? "" : " primary") + '" type="button" data-act="drill-weak-start">🔥 약점 문장 복습 (' + left + ')</button>';
+    if (drillUnit !== "all") h += '<button class="btn primary" type="button" data-act="drill-clue-start">⚖️ 이 단원 단서 문장 다시 (' + pool.length + ')</button>';
+    h += '<button class="btn" type="button" data-act="drill-exit">레슨 목록</button></div>';
+    h += '</div>';
+    return h;
+  }
+
   function drillSummaryHtml(d) {
+    if (drillRun && drillRun.clueMode) return drillClueSummaryHtml();
     if (drillRun && drillRun.weakMode) return drillWeakSummaryHtml();
     const wrongs = drillWrongSteps();
     const correct = drillStepsCorrect();
@@ -5789,7 +6014,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done", "fx27_drill_weak_sentences"];
+  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done", "fx27_drill_weak_sentences", "fx27_drill_daily"];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -5967,6 +6192,9 @@
         syncState = "ok";
         saveSync();
         loadAll();
+        drillDone = loadDrillDone();
+        drillWeak = loadDrillWeak();
+        drillDaily = loadDrillDaily();
         const reb = rebalancePiles1212();   // 다른 기기 진도를 그대로 받아 와도 12-12 몰림은 다시 나눈다(일반 카드 + 빈칸 퀴즈)
         renderView();
         toast(n + "개 항목을 다른 기기 진도로 불러왔습니다");
@@ -6351,7 +6579,8 @@
     }
     if (act === "drill-start") { drillStart(btn.getAttribute("data-id")); return; }
     if (act === "drill-weak-start") { drillStartWeak(); return; }
-    if (act === "drill-again") { if (drillRun && drillRun.weakMode) drillStartWeak(); else drillStart(drillRun ? drillRun.lid : (DRILLS[0] ? DRILLS[0].id : "")); return; }
+    if (act === "drill-clue-start") { drillStartClue(); return; }
+    if (act === "drill-again") { if (drillRun && drillRun.clueMode) drillStartClue(); else if (drillRun && drillRun.weakMode) drillStartWeak(); else drillStart(drillRun ? drillRun.lid : (DRILLS[0] ? DRILLS[0].id : "")); return; }
     if (act === "drill-exit") { drillExit(); return; }
     if (act === "drill-pick") { drillPick(+btn.getAttribute("data-i")); return; }
     if (act === "drill-chip") { drillChip(+btn.getAttribute("data-i")); return; }
