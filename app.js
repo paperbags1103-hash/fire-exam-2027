@@ -1082,6 +1082,7 @@
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
     cards: ["암기카드", CARDS.length + "장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
     game: ["🎮 두문자 퍼즐 · 수치·OX 타임어택 · 🚨 현장 점검", "선택한 단원 전체를 순서대로 — 두문자 순서 조립 · 제목↔두문자 4쌍씩 연속 · ⚡정답마다 +4초 수치·OX · 🚨현장 점검"],
+    drill: ["🦉 소방링고 · 조문 집중 훈련", "조문 1개를 ① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 → ④ 백지 확인 4단계로 — 틀린 단계는 레슨 끝에서 다시"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
   };
@@ -1162,6 +1163,7 @@
     $("#navNftc").textContent = nftcDoneItems() + "/34";
     if ($("#navCards")) $("#navCards").textContent = dueCards().length;
     if ($("#navGame")) $("#navGame").textContent = (Number(gameStats.A.plays) || 0) + (Number(gameStats.B.plays) || 0) + (Number(gameStats.C.plays) || 0) + (Number(gameStats.D ? gameStats.D.plays : 0) || 0);
+    if ($("#navDrill")) $("#navDrill").textContent = drillDoneCount() + "/" + DRILLS.length;
     const e = examPct("1차");
     $("#navExam").textContent = e.pct + "%";
     $("#navKit").textContent = tapeDoneCount() + "/" + TAPES.length;
@@ -1202,6 +1204,7 @@
     else if (view === "nftc") renderNftc();
     else if (view === "cards") renderCards();
     else if (view === "game") renderGame();
+    else if (view === "drill") renderDrill();
     else if (view === "exam") renderExam();
     else if (view === "kit") renderKit();
     paintTimer();
@@ -4669,6 +4672,818 @@
     return h;
   }
 
+  /* ================= 5.56 🦉 소방링고 (듀오링고식 4단계 조문 훈련) =================
+     · 레슨 1개 = 조문 1개. ① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 → ④ 백지 확인.
+     · 어느 단계든 틀리면 레슨 끝에서 '틀린 문제 다시 풀기'로 한 번 더 낸다.
+       다시 푼 것도 틀리면 정답을 보여 주고 그 단계만 '확인 필요'로 남긴다 — 무한 강등 루프는 만들지 않는다.
+     · 완료·오답 기록은 fx27_drill_done 한 키에만 쌓고, 암기카드 복습 일정(fx27_cards)은 건드리지 않는다.
+     · '내 약점 조문'은 암기카드에서 '다시/애매'를 누른 카드(grade 0·1)·거머리(lapses 2 이상)를 그대로 읽어 모은다. */
+
+  const DRILLS = Array.isArray(window.FX_DRILLS) ? window.FX_DRILLS : [];
+  const DRILL_UNITS = (window.FX_DRILL_META && Array.isArray(window.FX_DRILL_META.units))
+    ? window.FX_DRILL_META.units
+    : [{ code: "all", label: "전체" }];
+  const DRILL_KEY = "fx27_drill_done";
+  const DRILL_STEPS = ["워밍업", "핵심어 빈칸", "어구 블록", "백지 확인"];
+  const DRILL_MAX_TRIES = 2;   // 다시 풀기에서 같은 단계를 낼 수 있는 최대 횟수
+
+  let drillUnit = "all";
+  let drillRun = null;
+  let drillDone = loadDrillDone();
+
+  function loadDrillDone() {
+    const out = {};
+    const o = readJSON(DRILL_KEY);
+    if (!o || typeof o !== "object") return out;
+    Object.keys(o).forEach(k => {
+      const v = o[k];
+      if (!v || typeof v !== "object") return;
+      out[k] = {
+        plays: Number(v.plays) || 0,
+        wrong: Number(v.wrong) || 0,
+        gold: v.gold ? 1 : 0,
+        need: v.need ? 1 : 0,
+        last: typeof v.last === "string" ? v.last : null
+      };
+    });
+    return out;
+  }
+
+  function drillFind(id) {
+    const m = DRILLS.filter(d => d.id === id)[0];
+    if (m) return m;
+    if (String(id).indexOf("auto-") === 0) {
+      const card = CARDS.filter(c => c.id === String(id).slice(5))[0];
+      if (card) return drillAutoLesson(card);
+    }
+    return null;
+  }
+  function drillList() { return DRILLS.filter(d => drillUnit === "all" || d.code === drillUnit); }
+  function drillDoneCount() { return DRILLS.filter(d => drillDone[d.id]).length; }
+  function drillNeedCount() { return DRILLS.filter(d => drillDone[d.id] && drillDone[d.id].need).length; }
+
+  /* ---------- 훈련 가능한 모든 조문 (수작업 24 + 자동 생성) ---------- */
+  function drillCardPool() {
+    return CARDS.filter(c => c && c.body && c.title && c.q && !/^(num-|ta-|ins-)/.test(c.id));
+  }
+  function drillCardOf(id) { return CARDS.filter(c => c.id === id)[0] || null; }
+  function drillLessonForCard(card) {
+    if (!card) return null;
+    const m = DRILLS.filter(d => d.card === card.id)[0];
+    return m || drillAutoLesson(card);
+  }
+
+  /* ---------- 재학습 점수 — 암기카드에서 다시/애매를 누른 기록 ----------
+     grade 0(다시)·1(애매), lapses(오답 누적), relearn, ease 하락, weakItems 를 그대로 읽어 점수로 만든다.
+     복습 일정 값은 읽기만 하고 바꾸지 않는다. */
+  function drillRetrainScore(cardId) {
+    const st = S.cards[cardId];
+    if (!st) return 0;
+    let s = 0;
+    s += (Number(st.lapses) || 0) * 4;
+    if (st.grade === 0) s += 4;
+    else if (st.grade === 1) s += 2;
+    if (st.relearn) s += 2;
+    const ease = Number(st.ease) || 2.5;
+    if (ease <= 1.9) s += 2;
+    else if (ease <= 2.1) s += 1;
+    if (Array.isArray(st.weakItems)) s += Math.min(4, st.weakItems.length);
+    return s;
+  }
+  function drillRetrainList(n) {
+    const arr = drillCardPool().map(c => ({ card: c, score: drillRetrainScore(c.id) })).filter(x => x.score >= 2);
+    arr.sort((a, b) => b.score - a.score || String(a.card.id).localeCompare(String(b.card.id)));
+    return arr.slice(0, n || 8);
+  }
+
+  /* ---------- 자동 생성 fallback — 수작업 블록이 없는 카드도 훈련할 수 있게 ----------
+     카드 본문(정본 조문)을 문장·숫자 단위로 나눠 4단계를 만든다. 수작업 레슨이 있는 조문은 이 경로를 쓰지 않는다. */
+  const DRILL_AUTO_CACHE = {};
+  const DRILL_NUM_RE = /\d[\d,]*(?:\.\d+)?\s*(?:제곱미터|세제곱미터|센티미터|밀리미터|메가파스칼|미터 매초|시간|개월|퍼센트|분|초|년|일|층|개|리터|도|배|미터|m)?/g;
+
+  function drillCardBlocks(card) {
+    const raw = String(card.body || "");
+    return raw.split(/<\/(?:p|div|li)>/i)
+      .map(x => x.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+  }
+  function drillCardSentences(card) {
+    const out = [];
+    drillCardBlocks(card).forEach(b => {
+      const parts = b.match(/[^.?!]+[.?!]?/g) || [b];
+      parts.forEach(p => { const t = p.trim(); if (t.length > 6) out.push(t); });
+    });
+    return out;
+  }
+  function drillAutoBlocks(sentence, target) {
+    const words = String(sentence).replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    if (!words.length) return [];
+    const n = Math.max(2, Math.min(target || 6, words.length));
+    const per = words.length / n;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const from = Math.round(i * per), to = Math.round((i + 1) * per);
+      const chunk = words.slice(from, to).join(" ");
+      if (chunk) out.push(chunk);
+    }
+    return out;
+  }
+  function drillAutoTrap(blocks) {
+    const cand = blocks.filter(b => /\d/.test(b));
+    const base = cand[0] || blocks[Math.floor(blocks.length / 2)] || "";
+    if (!base) return null;
+    let t = base.replace(/이상/g, "이하").replace(/제외/g, "포함");
+    if (t === base) t = base.replace(/\d[\d,]*/, m => String((parseInt(m.replace(/,/g, ""), 10) || 1) * 2));
+    if (t === base) t = base.replace(/설치할 것/, "설치하지 않을 것");
+    if (t === base) t = base + " 제외";
+    if (blocks.indexOf(t) >= 0) t = t + " (아님)";
+    return t;
+  }
+  function drillAutoLesson(card) {
+    if (DRILL_AUTO_CACHE[card.id]) return DRILL_AUTO_CACHE[card.id];
+    const sents = drillCardSentences(card);
+    const blocks = drillCardBlocks(card);
+    const texts = [];
+    sents.forEach(s => texts.push(s));
+    if (!texts.length) blocks.forEach(b => texts.push(b));
+    const joined = texts.join(" ");
+
+    /* ② 핵심어 빈칸 — 숫자(단위 포함) 위주로 2~3개 */
+    const nums = [];
+    (joined.match(DRILL_NUM_RE) || []).forEach(raw => {
+      const t = String(raw).trim();
+      if (!t || t.length < 1) return;
+      if (nums.some(x => x.tok === t)) return;
+      if (!/[가-힣a-z]/.test(t) && t.length < 2) return;
+      nums.push({ tok: t, si: texts.findIndex(s => s.indexOf(t) >= 0) });
+    });
+    let picks = nums.filter(x => /[가-힣]/.test(x.tok)).slice(0, 3);
+    if (!picks.length) picks = nums.slice(0, 2);
+    let s2text = "";
+    if (picks.length) {
+      const sis = [];
+      picks.forEach(p => { if (p.si >= 0 && sis.indexOf(p.si) < 0 && sis.length < 2) sis.push(p.si); });
+      s2text = (sis.length ? sis : [0]).map(i => texts[i]).join(" ");
+      picks.forEach(p => {
+        if (s2text.indexOf(p.tok) >= 0) s2text = s2text.replace(p.tok, "{{" + p.tok + "}}");
+      });
+      picks = picks.filter(p => s2text.indexOf("{{" + p.tok + "}}") >= 0);
+    }
+    if (!picks.length) {
+      /* 숫자가 거의 없는 조문 — 한 번만 나오는 긴 단어를 빈칸으로 */
+      const uniq = {};
+      (joined.match(/[가-힣]{3,}/g) || []).forEach(w => { uniq[w] = (uniq[w] || 0) + 1; });
+      const words = Object.keys(uniq).filter(w => uniq[w] === 1).sort((a, b) => b.length - a.length).slice(0, 2);
+      s2text = texts.slice(0, 2).join(" ");
+      words.forEach(w => { s2text = s2text.replace(w, "{{" + w + "}}"); });
+      picks = words.filter(w => s2text.indexOf("{{" + w + "}}") >= 0).map(w => ({ tok: w }));
+    }
+    const decoys = drillShuffle(
+      CARDS.filter(c => c.id !== card.id && c.hint).map(c => (String(c.hint).match(DRILL_NUM_RE) || [""])[0]).filter(t => t && joined.indexOf(t) < 0),
+      card.id + "-auto-d"
+    ).slice(0, 2);
+    if (s2text.indexOf("{{") < 0) {
+      // 마지막 안전장치 — 빈칸을 하나도 못 만들면 첫 문장의 마지막 단어를 뚫는다.
+      const first = texts[0] || String(card.title || "조문");
+      const words = first.split(" ").filter(w => w.length >= 2);
+      const lastW = words.length ? words[words.length - 1] : first;
+      s2text = first.replace(lastW, "{{" + lastW + "}}") || ("{{" + first + "}}");
+      picks = [{ tok: lastW }];
+    }
+
+    /* ③ 어구 블록 — 가장 긴 문장을 5~7 블록으로 */
+    let longest = texts.slice(0).sort((a, b) => b.length - a.length)[0] || "";
+    if (longest.length < 15 && texts.length) longest = texts[0];
+    let s3blocks = drillAutoBlocks(longest, longest.length > 90 ? 7 : 5);
+    if (s3blocks.length < 3) s3blocks = String(longest).split(" ").filter(Boolean);
+    const trap = drillAutoTrap(s3blocks);
+
+    /* ① 워밍업 — 두문자(없으면 항목 수) */
+    let s1;
+    if (card.hint) {
+      const others = drillShuffle(CARDS.filter(c => c.id !== card.id && c.hint && c.hint !== card.hint).map(c => c.hint), card.id + "-h").slice(0, 2);
+      const opts = drillShuffle([card.hint].concat(others), card.id + "-s1");
+      const ai = opts.indexOf(card.hint);
+      s1 = {
+        q: "이 조문의 두문자로 맞는 것은?",
+        opts: opts,
+        a: ai >= 0 ? ai : 0,
+        why: "정답 두문자는 「" + card.hint + "」입니다."
+      };
+    } else {
+      const n = Math.max(2, blocks.length);
+      s1 = {
+        q: "이 조문의 핵심 항목은 몇 가지로 나뉘는가?",
+        opts: [n + "가지", (n + 1) + "가지", Math.max(2, n - 1) + "가지"],
+        a: 0,
+        why: "카드 본문이 " + n + "개 항목으로 나뉘어 있습니다."
+      };
+    }
+
+    /* ④ 백지 확인 — ②의 빈칸을 칩 없이 다시 */
+    const items = picks.slice(0, 2).map(p => {
+      const flat = s2text.replace(/\{\{([^}]+)\}\}/g, "___");
+      const idx = flat.indexOf("___");
+      const around = idx >= 0 ? flat.slice(Math.max(0, idx - 14), Math.min(flat.length, idx + 14)) : "";
+      return { q: "빈칸에 들어갈 값" + (around ? " — …" + around + "…" : ""), a: [p.tok] };
+    });
+    if (!items.length) items.push({ q: "이 조문의 제목", a: [String(card.title)] });
+
+    const lesson = {
+      id: "auto-" + card.id,
+      card: card.id,
+      code: card.code,
+      t: card.title,
+      ref: card.ref || ("NFTC " + card.code + " · 카드 " + card.id),
+      why: "카드 본문에서 자동으로 만든 훈련입니다. 이 조문은 아직 수작업 어구 블록이 없어 문장을 자동으로 나눴습니다 — 암기카드에서 원문을 함께 확인하세요.",
+      auto: true,
+      s1: s1,
+      s2: { lead: "정본 조문의 숫자·핵심어를 뚫었습니다.", text: s2text, decoys: decoys },
+      s3: { prompt: "핵심 문장을 순서대로 조립하세요.", blocks: s3blocks, traps: trap ? [trap] : [] },
+      s4: { items: items, say: longest }
+    };
+    DRILL_AUTO_CACHE[card.id] = lesson;
+    return lesson;
+  }
+
+  // 암기카드의 '다시/애매'·거머리 기록을 그대로 읽는다(여기서 복습 일정은 바꾸지 않는다).
+  function drillCardWeak(cardId) {
+    const st = S.cards[cardId];
+    if (!st) return false;
+    if (st.grade === 0 || st.grade === 1) return true;
+    if (Number(st.lapses) >= 2) return true;
+    return !!st.relearn;
+  }
+  function drillWeakLessons() {
+    return DRILLS.filter(d => drillCardWeak(d.card));
+  }
+
+  function drillHash(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  // 같은 레슨은 다시 열어도 같은 순서로 섞이도록 레슨 id 를 씨앗으로 쓴다.
+  function drillShuffle(arr, seed) {
+    const a = arr.slice();
+    let s = drillHash(String(seed));
+    for (let i = a.length - 1; i > 0; i--) {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      const j = s % (i + 1);
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function drillNorm(s) {
+    return String(s == null ? "" : s).replace(/[\s,]/g, "").replace(/[.]/g, "").toLowerCase();
+  }
+
+  /* ---------- ② 빈칸 파싱 ---------- */
+  function drillParseS2(text) {
+    const parts = [];
+    const ans = [];
+    const re = /\{\{([^}]+)\}\}/g;
+    let m, last = 0;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parts.push({ t: text.slice(last, m.index) });
+      parts.push({ b: ans.length });
+      ans.push(String(m[1]).trim());
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parts.push({ t: text.slice(last) });
+    return { parts: parts, ans: ans };
+  }
+
+  /* ---------- 레슨 상태 ---------- */
+  function drillRunStepState(step) {
+    const d = drillFind(drillRun.lid);
+    if (!d) return;
+    if (step === 1) {
+      drillRun.s = { pick: -1, locked: false, ok: false };
+    } else if (step === 2) {
+      const p = drillParseS2(d.s2.text);
+      const chips = drillShuffle(p.ans.concat(d.s2.decoys || []), d.id + "-s2");
+      drillRun.s = {
+        parts: p.parts, ans: p.ans,
+        chips: chips.map(w => ({ w: w, used: false })),
+        filled: new Array(p.ans.length).fill(-1),
+        res: null
+      };
+    } else if (step === 3) {
+      const pool = drillShuffle(d.s3.blocks.concat(d.s3.traps || []), d.id + "-s3");
+      drillRun.s = { pool: pool, placed: [], bad: -1, mistakes: 0, res: null };
+    } else {
+      drillRun.s = { vals: (d.s4.items || []).map(() => ""), mode: "type", res: null };
+    }
+  }
+
+  function drillStart(id) {
+    const d = drillFind(id);
+    if (!d) return;
+    drillRun = {
+      lid: id, step: 1, phase: "play",
+      wrong: {}, tries: {}, need: false,
+      requeue: null, s: null
+    };
+    drillRunStepState(1);
+    paintDrillStage();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+
+  function drillStepOk(step) { return !drillRun.wrong[step]; }
+  function drillStepsCorrect() {
+    let n = 0;
+    [1, 2, 3, 4].forEach(i => { if (!drillRun.wrong[i]) n++; });
+    return n;
+  }
+  function drillWrongSteps() {
+    return [1, 2, 3, 4].filter(i => drillRun.wrong[i]);
+  }
+
+  /* ---------- ① 워밍업 ---------- */
+  function drillPick(i) {
+    const d = drillFind(drillRun.lid);
+    const s = drillRun.s;
+    if (!d || !s || s.locked) return;
+    s.pick = i;
+    s.locked = true;
+    if (i === d.s1.a) s.ok = true;
+    else { s.ok = false; drillRun.wrong[1] = true; }
+    paintDrillStage();
+  }
+
+  /* ---------- ② 빈칸 ---------- */
+  function drillChip(i) {
+    const s = drillRun.s;
+    if (!s || s.res) return;
+    if (s.chips[i].used) return;
+    const slot = s.filled.indexOf(-1);
+    if (slot < 0) return;
+    s.chips[i].used = true;
+    s.filled[slot] = i;
+    paintDrillStage();
+  }
+  function drillSlot(j) {
+    const s = drillRun.s;
+    if (!s || s.res) return;
+    const ci = s.filled[j];
+    if (ci < 0) return;
+    s.chips[ci].used = false;
+    s.filled[j] = -1;
+    paintDrillStage();
+  }
+  function drillCheckS2() {
+    const s = drillRun.s;
+    if (!s || s.res) return;
+    if (s.filled.indexOf(-1) >= 0) { toast("빈칸을 모두 채우세요."); return; }
+    let ok = true;
+    s.ans.forEach((a, j) => {
+      const w = s.chips[s.filled[j]].w;
+      if (drillNorm(w) !== drillNorm(a)) ok = false;
+    });
+    s.res = ok ? "ok" : "bad";
+    if (!ok) drillRun.wrong[2] = true;
+    paintDrillStage();
+  }
+
+  /* ---------- ③ 어구 블록 ---------- */
+  function drillBlock(i) {
+    const d = drillFind(drillRun.lid);
+    const s = drillRun.s;
+    if (!s || s.res) return;
+    const expect = d.s3.blocks[s.placed.length];
+    if (s.pool[i] === expect) {
+      s.placed.push(i);
+      s.bad = -1;
+      if (s.placed.length === d.s3.blocks.length) s.res = "ok";
+    } else {
+      s.bad = i;
+      s.mistakes++;
+      drillRun.wrong[3] = true;
+      clearTimeout(drillBlock._t);
+      drillBlock._t = setTimeout(function () {
+        if (drillRun && drillRun.s === s && !s.res) { s.bad = -1; paintDrillStage(); }
+      }, 700);
+    }
+    paintDrillStage();
+  }
+  function drillBlockUndo(j) {
+    const s = drillRun.s;
+    if (!s || s.res) return;
+    s.placed = s.placed.slice(0, j);
+    paintDrillStage();
+  }
+
+  /* ---------- ④ 백지 확인 ---------- */
+  function drillCheckS4() {
+    const d = drillFind(drillRun.lid);
+    const s = drillRun.s;
+    if (!s || s.res) return;
+    let ok = true;
+    (d.s4.items || []).forEach((it, i) => {
+      const v = drillNorm(s.vals[i]);
+      if (!v) ok = false;
+      else if (!(it.a || []).some(a => drillNorm(a) === v)) ok = false;
+    });
+    s.res = ok ? "ok" : "bad";
+    if (!ok) drillRun.wrong[4] = true;
+    paintDrillStage();
+  }
+  function drillSayMode() {
+    const s = drillRun.s;
+    if (!s || s.res) return;
+    s.mode = "say";
+    paintDrillStage();
+  }
+  function drillSaySelf(ok) {
+    const s = drillRun.s;
+    if (!s || s.res) return;
+    s.res = ok ? "ok" : "bad";
+    if (!ok) drillRun.wrong[4] = true;
+    paintDrillStage();
+  }
+
+  /* ---------- 단계 이동 · 다시 풀기 ---------- */
+  function drillNext() {
+    if (!drillRun) return;
+    if (drillRun.requeue) { drillRequeueNext(); return; }
+    if (drillRun.step >= 4) {
+      drillRun.phase = "summary";
+      drillRun.requeue = null;
+      paintDrillStage();
+      return;
+    }
+    drillRun.step++;
+    drillRunStepState(drillRun.step);
+    paintDrillStage();
+  }
+
+  function drillStartRequeue() {
+    if (!drillRun) return;
+    const items = drillWrongSteps();
+    if (!items.length) { drillFinish(false); return; }
+    drillRun.requeue = { items: items, pos: 0, res: {}, attempt: 1 };
+    drillRun.step = items[0];
+    drillRunStepState(items[0]);
+    paintDrillStage();
+  }
+
+  function drillRequeueNext() {
+    const q = drillRun.requeue;
+    const step = q.items[q.pos];
+    const solved = !!(drillRun.s && drillRun.s.res === "ok");
+    if (solved) {
+      q.res[step] = "ok";
+    } else if (q.attempt < DRILL_MAX_TRIES) {
+      // 같은 단계를 한 번 더 — 정답을 본 뒤 다시 풀게 한다.
+      q.attempt++;
+      drillRunStepState(step);
+      paintDrillStage();
+      return;
+    } else {
+      q.res[step] = "need";
+    }
+    q.pos++;
+    q.attempt = 1;
+    if (q.pos >= q.items.length) {
+      drillRun.phase = "summary";
+      drillFinish(Object.keys(q.res).some(k => q.res[k] === "need"));
+      return;
+    }
+    drillRun.step = q.items[q.pos];
+    drillRunStepState(drillRun.step);
+    paintDrillStage();
+  }
+
+  function drillFinish(need) {
+    if (!drillRun) return;
+    const rec = drillDone[drillRun.lid] || { plays: 0, wrong: 0, gold: 0, need: 0, last: null };
+    rec.plays++;
+    rec.last = today();
+    rec.wrong = drillWrongSteps().length;
+    if (need) { rec.need = 1; rec.gold = 0; }
+    else { rec.need = 0; rec.gold = 1; }
+    drillDone[drillRun.lid] = rec;
+    save(DRILL_KEY, drillDone);
+    drillRun.finished = true;
+    drillRun.need = !!need;
+    renderDrill();
+  }
+
+  function drillExit() {
+    drillRun = null;
+    renderDrill();
+  }
+
+  /* ---------- 화면 ---------- */
+  function renderDrill() {
+    const box = $("#view-drill");
+    if (!box) return;
+    const done = drillDoneCount();
+    const need = drillNeedCount();
+    const total = DRILLS.length;
+    let h = "";
+    h += '<div class="gintro"><b>🦉 소방링고 — 조문 1개를 4단계로</b><span>① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 → ④ 백지 확인. 틀린 단계는 레슨 끝에서 한 번 더 풉니다 · 조문은 암기카드 정본 그대로</span></div>';
+    h += '<div class="toolbar"><div class="tabs gfilter">';
+    DRILL_UNITS.forEach(u => {
+      const n = DRILLS.filter(d => u.code === "all" || d.code === u.code).length;
+      h += '<button class="tab' + (drillUnit === u.code ? " on" : "") + '" type="button" data-act="drill-unit" data-unit="' + esc(u.code) + '">' +
+        esc(u.label) + ' <b>' + n + '</b></button>';
+    });
+    h += '</div><span class="xs muted">레슨 기록은 <code>fx27_drill_done</code>에 저장되고 암기카드 복습 일정은 바뀌지 않습니다 · 이 단원 조문 <b>' + unitPool.length + '개</b> 모두 훈련 가능</span></div>';
+
+    h += '<div id="drillStage"></div>';
+
+    h += '<div class="sec"><div class="sec-head"><h2>소방링고 진도</h2><span class="sub">' + done + ' / ' + total + ' 레슨 완료' + (need ? ' · 확인 필요 ' + need : '') + '</span></div>' +
+      '<div class="dsum"><div class="dsum-bar"><i style="width:' + (total ? Math.round(done / total * 100) : 0) + '%"></i></div>' +
+      '<span class="xs muted">4단계를 모두 통과해야 금색 완료로 남습니다. 다시 풀기에서 또 틀린 단계가 있으면 주황 표시로 남기고 다음에 다시 시작하세요.</span></div></div>';
+
+    /* 🔥 재학습 많은 조문 — 암기카드에서 '다시/애매'를 눌러 재학습한 조문 (수작업·자동 모두) */
+    const retrain = drillRetrainList(12).filter(x => drillUnit === "all" || x.card.code === drillUnit);
+    h += '<div class="sec"><div class="sec-head"><h2>🔥 재학습 많은 조문</h2><span class="sub">암기카드에서 <b>다시·애매</b>를 많이 누른 조문부터</span></div>';
+    if (retrain.length) {
+      h += '<div class="dweak">';
+      retrain.forEach(x => {
+        const st = S.cards[x.card.id] || {};
+        const lesson = drillLessonForCard(x.card);
+        if (!lesson) return;
+        const rec = drillDone[lesson.id];
+        const bits = [];
+        if (Number(st.lapses)) bits.push("오답 누적 " + Number(st.lapses) + "회");
+        if (st.grade === 0) bits.push("최근 '다시'");
+        else if (st.grade === 1) bits.push("최근 '애매'");
+        if (st.relearn) bits.push("재학습 대기");
+        h += '<button class="dweak-i hot" type="button" data-act="drill-start" data-id="' + esc(lesson.id) + '">' +
+          '<span class="dcode ' + drillCodeCls(x.card.code) + '">' + esc(drillCodeLabel(x.card.code)) + '</span>' +
+          '<b>' + esc(x.card.title) + '</b>' +
+          '<span class="dweak-s">' + esc(bits.join(" · ") || "재학습 기록") + '</span>' +
+          '<span class="dweak-s">' + (rec ? (rec.need ? "확인 필요" : "완료") : "훈련 전") + (lesson.auto ? ' · 자동' : '') + '</span></button>';
+      });
+      h += '</div>';
+    } else {
+      h += '<div class="note">아직 재학습으로 남은 조문이 없습니다. 암기카드에서 <b>다시</b>나 <b>애매</b>를 누르면 그 카드의 조문이 이 자리에 자동으로 올라옵니다.</div>';
+    }
+    h += '</div>';
+
+    /* 레슨 목록 */
+    const list = drillList();
+    h += '<div class="sec"><div class="sec-head"><h2>훈련 레슨</h2><span class="sub">' + esc(drillUnit === "all" ? "전체 단원" : drillCodeLabel(drillUnit)) + ' · 핵심 조문 ' + list.length + '개</span></div>';
+    if (!list.length) {
+      h += '<div class="note">이 단원의 수작업 레슨이 없습니다. 아래 <b>전체 조문 훈련</b>에서 카드 본문으로 자동 생성된 레슨을 쓰세요.</div>';
+    } else {
+      h += '<div class="dpath">';
+      list.forEach((d, i) => {
+        const st = drillDone[d.id];
+        const cls = st ? (st.need ? " need" : " gold") : "";
+        h += '<button class="dnode' + cls + '" type="button" data-act="drill-start" data-id="' + esc(d.id) + '">' +
+          '<span class="dnode-n">' + (st && !st.need ? "✓" : (i + 1)) + '</span>' +
+          '<span class="dnode-b">' +
+            '<span class="dnode-h"><span class="dcode ' + drillCodeCls(d.code) + '">' + esc(drillCodeLabel(d.code)) + '</span>' +
+            '<b>' + esc(d.t) + '</b></span>' +
+            '<span class="dnode-s">' + esc(d.ref) + '</span>' +
+            '<span class="dnode-t">4단계 · ' + DRILL_STEPS.join(" · ") + (st ? ' · ' + (st.need ? '확인 필요' : '완료 ' + md(st.last)) + (st.plays > 1 ? ' · ' + st.plays + '회' : '') : '') + '</span>' +
+          '</span>' +
+        '</button>';
+      });
+      h += '</div>';
+    }
+    h += '</div>';
+
+    /* 전체 조문 훈련 — 수작업 레슨이 없는 카드는 본문으로 자동 생성 */
+    const autoPool = unitPool.filter(c => !DRILLS.some(d => d.card === c.id));
+    h += '<div class="sec"><details class="dall-fold"><summary class="sec-head"><h2>전체 조문 훈련</h2><span class="sub">자동 생성 레슨 ' + autoPool.length + '개 · 펼치기 ▾</span></summary>';
+    h += '<div class="note">수작업 어구 블록이 없는 카드는 본문 문장을 자동으로 나눠 4단계를 만듭니다. 재학습이 많은 조문은 위 <b>🔥 재학습 많은 조문</b>에 먼저 올라오고, 여기 목록에서도 바로 시작할 수 있습니다.</div>';
+    h += '<div class="dall">';
+    autoPool.forEach(c => {
+      const lesson = drillLessonForCard(c);
+      if (!lesson) return;
+      const rec = drillDone[lesson.id];
+      h += '<button class="dall-i' + (rec ? (rec.need ? " need" : " gold") : "") + '" type="button" data-act="drill-start" data-id="' + esc(lesson.id) + '">' +
+        '<span class="dcode ' + drillCodeCls(c.code) + '">' + esc(drillCodeLabel(c.code)) + '</span>' +
+        '<span class="dall-t">' + esc(c.title) + '</span>' +
+        '<span class="dall-s">' + (rec ? (rec.need ? "확인 필요" : "완료") : "미시작") + '</span></button>';
+    });
+    h += '</div></details></div>';
+
+    box.innerHTML = h;
+    paintDrillStage();
+    renderChrome();
+  }
+
+  function drillCodeLabel(code) { return code === "별표3" ? "별표 3" : "NFTC " + code; }
+  function drillCodeCls(code) {
+    return code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "별표3" ? "crule3" : code === "501A" ? "c501a" : "c103";
+  }
+
+  function paintDrillStage() {
+    const box = $("#drillStage");
+    if (!box) return;
+    if (!drillRun) { box.innerHTML = drillIntroHtml(); return; }
+    const d = drillFind(drillRun.lid);
+    if (!d) { box.innerHTML = ""; return; }
+    if (drillRun.phase === "summary") { box.innerHTML = drillSummaryHtml(d); return; }
+    box.innerHTML = drillStepHtml(d);
+  }
+
+  function drillIntroHtml() {
+    const next = DRILLS.filter(d => !drillDone[d.id])[0] || DRILLS[0];
+    if (!next) return '';
+    const rt = drillRetrainList(1)[0];
+    const pick = rt ? drillLessonForCard(rt.card) : next;
+    return '<div class="dintro">' +
+      '<div class="dintro-t">🦉 소방링고</div>' +
+      '<p>긴 서술형·단서·헷갈리는 숫자가 있는 핵심 조문 <b>' + DRILLS.length + '개</b>를 4단계로 훈련합니다. 레슨 하나는 3~5분, 마지막 백지 확인은 <b>키워드 1~2칸만 입력</b>하거나 <b>가리고 말하기</b>로 넘길 수 있습니다. 암기카드에서 <b>다시·애매</b>를 눌러 재학습한 조문은 <b>🔥 재학습 많은 조문</b>에 먼저 올라오고, 나머지 조문도 본문으로 자동 생성해 훈련할 수 있습니다.</p>' +
+      '<div class="dsteps">' + DRILL_STEPS.map((t, i) => '<span><i>' + (i + 1) + '</i>' + esc(t) + '</span>').join("") + '</div>' +
+      '<div class="btns">' +
+        (rt ? '<button class="btn primary" type="button" data-act="drill-start" data-id="' + esc(pick.id) + '">🔥 재학습 많은 조문부터 · ' + esc(rt.card.title) + '</button>' : '') +
+        '<button class="btn' + (rt ? '' : ' primary') + '" type="button" data-act="drill-start" data-id="' + esc(next.id) + '">' + (Object.keys(drillDone).length ? '이어서 훈련' : '첫 레슨 시작') + ' · ' + esc(next.t) + '</button>' +
+      '</div></div>';
+  }
+
+  function drillStepHtml(d) {
+    const step = drillRun.step;
+    const rq = drillRun.requeue;
+    const totalSteps = 4;
+    const solved = drillRun.finished ? 4 : (step - 1);
+    const pct = Math.round((rq ? (rq.pos / Math.max(1, rq.items.length)) : (solved / totalSteps)) * 100);
+    let h = '<div class="drun">';
+    h += '<div class="drun-top">' +
+      '<button class="linklike" type="button" data-act="drill-exit">← 레슨 목록</button>' +
+      '<span class="dcode ' + drillCodeCls(d.code) + '">' + esc(drillCodeLabel(d.code)) + '</span>' +
+      '<b class="drun-t">' + esc(d.t) + '</b>' +
+      '<span class="drun-ref">' + esc(d.ref) + '</span>' +
+      '<span class="spacer"></span>' +
+      '<span class="dsteps-mini">' + DRILL_STEPS.map((t, i) => '<i class="' + (i + 1 <= solved ? "on" : "") + (drillRun.wrong[i + 1] ? " bad" : "") + '" title="' + esc(t) + '"></i>').join("") + '</span></div>';
+    h += '<div class="dbar"><i style="width:' + pct + '%"></i></div>';
+
+    h += '<div class="dstepk">' + (rq ? '다시 풀기 ' + (rq.pos + 1) + ' / ' + rq.items.length + ' · ' : 'STEP ' + step + ' · ') + esc(DRILL_STEPS[step - 1]) + '</div>';
+
+    if (step === 1) h += drillS1Html(d);
+    else if (step === 2) h += drillS2Html(d);
+    else if (step === 3) h += drillS3Html(d);
+    else h += drillS4Html(d);
+
+    h += '</div>';
+    return h;
+  }
+
+  function drillS1Html(d) {
+    const s = drillRun.s;
+    let h = '<div class="dq">' + esc(d.s1.q) + '</div>';
+    h += '<div class="dopts">';
+    d.s1.opts.forEach((o, i) => {
+      let cls = "dopt";
+      if (s.locked) {
+        if (i === d.s1.a) cls += " right";
+        else if (i === s.pick) cls += " wrong";
+        else cls += " dim";
+      }
+      h += '<button class="' + cls + '" type="button" data-act="drill-pick" data-i="' + i + '"' + (s.locked ? " disabled" : "") + '>' + esc(o) + '</button>';
+    });
+    h += '</div>';
+    if (s.locked) {
+      h += '<div class="dfeed ' + (s.ok ? "ok" : "bad") + '"><b>' + (s.ok ? "✓ 정답" : "✗ 오답") + '</b><span>' + esc(d.s1.why) + '</span></div>';
+      h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-next">' + (drillRun.requeue ? "다음" : "② 핵심어 빈칸으로") + '</button></div>';
+    }
+    return h;
+  }
+
+  function drillS2Html(d) {
+    const s = drillRun.s;
+    let h = '<div class="dlead">' + esc(d.s2.lead) + '</div>';
+    h += '<div class="dtext">';
+    s.parts.forEach(p => {
+      if (p.t !== undefined) h += esc(p.t);
+      else {
+        const ci = s.filled[p.b];
+        let cls = "dslot";
+        if (ci >= 0) cls += " filled";
+        if (s.res === "bad") {
+          const w = ci >= 0 ? s.chips[ci].w : "";
+          cls += drillNorm(w) === drillNorm(s.ans[p.b]) ? " right" : " wrong";
+        }
+        h += '<button class="' + cls + '" type="button" data-act="drill-slot" data-j="' + p.b + '">' +
+          (ci >= 0 ? esc(s.chips[ci].w) : '<span class="dslot-n">' + (p.b + 1) + '</span>') + '</button>';
+      }
+    });
+    h += '</div>';
+    if (s.res === "bad") {
+      h += '<div class="dfeed bad"><b>✗ 오답</b><span>정답: ' + s.ans.map(a => '<b>' + esc(a) + '</b>').join(" · ") + '</span></div>';
+    }
+    if (!s.res) {
+      h += '<div class="dchips">';
+      s.chips.forEach((c, i) => {
+        h += '<button class="dchip' + (c.used ? " used" : "") + '" type="button" data-act="drill-chip" data-i="' + i + '"' + (c.used ? " disabled" : "") + '>' + esc(c.w) + '</button>';
+      });
+      h += '</div>';
+      h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-check-s2">확인</button>' +
+        '<span class="xs muted">칩을 누르면 빈칸이 채워집니다 · 채운 칸을 누르면 되돌리기</span></div>';
+    } else if (s.res === "ok") {
+      h += '<div class="dfeed ok"><b>✓ 정답</b><span>빈칸을 모두 정확히 채웠습니다.</span></div>';
+      h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-next">' + (drillRun.requeue ? "다음" : "③ 어구 블록으로") + '</button></div>';
+    } else {
+      h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-next">' + (drillRun.requeue ? "다음" : "③ 어구 블록으로") + '</button></div>';
+    }
+    return h;
+  }
+
+  function drillS3Html(d) {
+    const s = drillRun.s;
+    const total = d.s3.blocks.length;
+    let h = '<div class="dlead">' + esc(d.s3.prompt) + ' <span class="xs muted">(' + total + '블록 · 함정 ' + (d.s3.traps || []).length + '개)</span></div>';
+    h += '<div class="dslots-row" id="dPlaced">';
+    if (!s.placed.length) h += '<span class="dph">첫 블록을 골라 시작하세요</span>';
+    s.placed.forEach((pi, j) => {
+      h += '<button class="dblock placed" type="button" data-act="drill-undo" data-j="' + j + '">' + esc(s.pool[pi]) + '</button>';
+    });
+    h += '</div>';
+    h += '<div class="dcount xs muted">' + s.placed.length + ' / ' + total + ' 블록</div>';
+    if (s.res === "ok") {
+      h += '<div class="dfeed ok"><b>✓ 완성</b><span>문장을 정확히 조립했습니다.</span></div>';
+      if (s.mistakes) h += '<div class="dnote">함정 블록에 ' + s.mistakes + '번 걸렸습니다 — 레슨 끝에서 다시 풉니다.</div>';
+      h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-next">' + (drillRun.requeue ? "다음" : "④ 백지 확인으로") + '</button></div>';
+    } else {
+      h += '<div class="dchips dchips-b">';
+      s.pool.forEach((b, i) => {
+        const used = s.placed.indexOf(i) >= 0;
+        h += '<button class="dblock' + (used ? " used" : "") + (s.bad === i ? " bad" : "") + '" type="button" data-act="drill-block" data-i="' + i + '"' + (used ? " disabled" : "") + '>' + esc(b) + '</button>';
+      });
+      h += '</div>';
+      h += '<div class="dacts"><span class="xs muted">순서대로 누르세요 · 채운 블록을 누르면 그 뒤가 되돌아갑니다</span></div>';
+    }
+    return h;
+  }
+
+  function drillS4Html(d) {
+    const s = drillRun.s;
+    let h = '<div class="dlead">마지막 확인 — 아래 빈칸만 채우면 됩니다. 길게 타이핑하지 않아도 됩니다.</div>';
+    if (s.mode === "say") {
+      h += '<div class="dsay"><div class="dsay-k">가리고 말하기</div>' +
+        '<div class="dsay-t">' + esc(d.s4.say) + '</div>' +
+        '<div class="xs muted">위 문장을 소리 내어 말했으면 아래에서 표시하세요.</div>' +
+        '<div class="dacts"><button class="btn primary" type="button" data-act="drill-say-ok">말했고 맞았어요</button>' +
+        '<button class="btn danger" type="button" data-act="drill-say-no">틀렸어요 — 다시 볼게요</button></div></div>';
+      if (s.res === "ok") h += '<div class="dfeed ok"><b>✓ 통과</b><span>입으로 말해 확인했습니다.</span></div>';
+      else if (s.res === "bad") h += '<div class="dfeed bad"><b>✗ 확인 필요</b><span>이 단계는 레슨 끝에서 한 번 더 나옵니다.</span></div>';
+      if (s.res) h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-next">결과 보기</button></div>';
+      return h;
+    }
+    (d.s4.items || []).forEach((it, i) => {
+      h += '<label class="dfield"><span>' + esc(it.q) + '</span>' +
+        '<input class="drill-in" type="text" data-i="' + i + '" value="' + esc(s.vals[i]) + '" autocomplete="off" spellcheck="false" placeholder="답 입력"></label>';
+    });
+    if (s.res === "bad") {
+      h += '<div class="dfeed bad"><b>✗ 오답</b><span>정답: ' + (d.s4.items || []).map(it => '<b>' + esc(it.a[0]) + '</b>').join(" · ") + '</span></div>';
+    } else if (s.res === "ok") {
+      h += '<div class="dfeed ok"><b>✓ 정답</b><span>핵심 숫자·용어를 정확히 썼습니다.</span></div>';
+    }
+    if (!s.res) {
+      h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-check-s4">확인</button>' +
+        '<button class="btn" type="button" data-act="drill-say">가리고 말하기로 확인</button></div>';
+    } else {
+      h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-next">결과 보기</button></div>';
+    }
+    return h;
+  }
+
+  function drillSummaryHtml(d) {
+    const wrongs = drillWrongSteps();
+    const correct = drillStepsCorrect();
+    const rq = drillRun.requeue;
+    const gold = drillRun.finished && !drillRun.need;
+    let h = '<div class="drun dres">';
+    h += '<div class="drun-top"><span class="dcode ' + drillCodeCls(d.code) + '">' + esc(drillCodeLabel(d.code)) + '</span>' +
+      '<b class="drun-t">' + esc(d.t) + '</b><span class="spacer"></span>' +
+      '<button class="linklike" type="button" data-act="drill-exit">레슨 목록 →</button></div>';
+
+    if (!rq && wrongs.length) {
+      h += '<div class="dbig">' + correct + ' / 4 단계 통과</div>';
+      h += '<div class="dnote warn">틀린 단계 <b>' + wrongs.map(s => DRILL_STEPS[s - 1]).join(" · ") + '</b> — 레슨을 마치려면 한 번 더 풀어야 합니다.</div>';
+      h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-requeue">틀린 문제 다시 풀기 (' + wrongs.length + ')</button>' +
+        '<button class="btn" type="button" data-act="drill-exit">나중에 하기</button></div>';
+      return h + '</div>';
+    }
+
+    if (rq) {
+      const need = Object.keys(rq.res).filter(k => rq.res[k] === "need");
+      h += '<div class="dbig">' + (gold ? '🏅 레슨 완료' : '확인 필요') + '</div>';
+      h += '<div class="dnote ' + (gold ? "ok" : "warn") + '">' +
+        (gold ? '틀린 단계를 다시 풀어 모두 맞혔습니다. 이 조문은 금색 완료로 기록됐습니다.'
+              : '다시 풀기에서 <b>' + need.map(s => DRILL_STEPS[s - 1]).join(" · ") + '</b> 단계를 또 틀렸습니다. 정답을 확인했으니 다음에 이 레슨을 다시 시작해 보세요.') +
+        '</div>';
+    } else if (drillRun.finished) {
+      h += '<div class="dbig">🏅 레슨 완료</div>';
+      h += '<div class="dnote ok">4단계를 한 번에 모두 통과했습니다.</div>';
+    }
+
+    h += '<div class="dnote">' + esc(d.why) + '</div>';
+    h += '<div class="dacts"><button class="btn primary" type="button" data-act="drill-again">이 레슨 다시</button>' +
+      '<button class="btn" type="button" data-act="drill-exit">레슨 목록</button>' +
+      '<button class="btn blue" type="button" data-act="go-cards-code" data-code="' + esc(d.code) + '">암기카드로 보기</button></div>';
+    h += '</div>';
+    return h;
+  }
+
   /* ================= 5.6 GitHub Gist 동기화 (PC ↔ 폰) =================
      토큰은 이 브라우저의 localStorage 에만 저장하고, Gist·코드·로그에는 절대 남기지 않는다. */
 
@@ -4676,7 +5491,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats"];
+  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done"];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -5229,6 +6044,29 @@
     if (act === "game-right") { gameTapRight(btn.getAttribute("data-id")); return; }
     if (act === "game-weak") { gameToggleWeak(btn.getAttribute("data-id")); return; }
 
+    /* ---------- 🦉 소방링고 (조문 훈련) ---------- */
+    if (act === "go-drill") { show("drill"); return; }
+    if (act === "drill-unit") {
+      const u = btn.getAttribute("data-unit") || "all";
+      if (u !== drillUnit) { drillUnit = u; drillRun = null; renderDrill(); }
+      return;
+    }
+    if (act === "drill-start") { drillStart(btn.getAttribute("data-id")); return; }
+    if (act === "drill-again") { drillStart(drillRun ? drillRun.lid : DRILLS[0].id); return; }
+    if (act === "drill-exit") { drillExit(); return; }
+    if (act === "drill-pick") { drillPick(+btn.getAttribute("data-i")); return; }
+    if (act === "drill-chip") { drillChip(+btn.getAttribute("data-i")); return; }
+    if (act === "drill-slot") { drillSlot(+btn.getAttribute("data-j")); return; }
+    if (act === "drill-check-s2") { drillCheckS2(); return; }
+    if (act === "drill-block") { drillBlock(+btn.getAttribute("data-i")); return; }
+    if (act === "drill-undo") { drillBlockUndo(+btn.getAttribute("data-j")); return; }
+    if (act === "drill-check-s4") { drillCheckS4(); return; }
+    if (act === "drill-say") { drillSayMode(); return; }
+    if (act === "drill-say-ok") { drillSaySelf(true); return; }
+    if (act === "drill-say-no") { drillSaySelf(false); return; }
+    if (act === "drill-next") { drillNext(); return; }
+    if (act === "drill-requeue") { drillStartRequeue(); return; }
+
     if (act === "card-filter") {
       cardFilter = btn.getAttribute("data-filter");
       cardPos = 0; cardStep = 0;
@@ -5447,6 +6285,12 @@
       return;
     }
     if (t.id === "nftcQ") { nftcQuery = t.value; renderNftcList(); return; }
+    if (t.classList && t.classList.contains("drill-in")) {
+      if (drillRun && drillRun.s && Array.isArray(drillRun.s.vals)) {
+        drillRun.s.vals[+t.getAttribute("data-i")] = t.value;
+      }
+      return;
+    }
     if (t.id === "recallMemo") {
       const id = t.getAttribute("data-id");
       if (id) recallDrafts[id] = t.value;
@@ -5560,6 +6404,14 @@
     }
     if (e.key === "Enter" && e.target && (e.target.hasAttribute("data-memo") || e.target.hasAttribute("data-tmemo") || e.target.hasAttribute("data-umemo") || e.target.hasAttribute("data-bmemo"))) {
       e.target.blur();
+    }
+    // 소방링고 — 마지막 단계 빈칸에서 Enter 로 바로 채점
+    if (e.key === "Enter" && e.target && e.target.classList && e.target.classList.contains("drill-in")) {
+      e.preventDefault();
+      const all = $$("#drillStage .drill-in");
+      const idx = all.indexOf(e.target);
+      if (idx >= 0 && idx < all.length - 1) all[idx + 1].focus();
+      else drillCheckS4();
     }
   });
 
