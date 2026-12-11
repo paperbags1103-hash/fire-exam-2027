@@ -4043,6 +4043,8 @@
     c.paused = false;
     c.pauseAt = 0;
     c.leftAtEnd = Math.round(gameCLeft() / 1000);
+    // 한 문제도 풀지 않고 그만둔 판은 기록에 남기지 않는다(모드 D 와 같은 규칙).
+    if (!c.answered) { renderGame(); return; }
     const rec = gameRecC();
     rec.plays += 1;
     c.newBestScore = c.score > rec.bestScore;
