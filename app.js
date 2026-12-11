@@ -4779,24 +4779,40 @@
     });
     return out;
   }
+  /* 괄호 안은 자르지 않는다 — 괄호 깊이가 0인 자리에서만 나눈다. */
+  function drillSplitDepth(s, cut) {
+    const out = [];
+    let buf = "", depth = 0;
+    const src = String(s);
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (ch === "(" || ch === "（") depth++;
+      else if (ch === ")" || ch === "）") depth = Math.max(0, depth - 1);
+      buf += ch;
+      if (depth === 0 && ch === cut) {
+        if (buf.trim()) out.push(buf.trim());
+        buf = "";
+      }
+    }
+    if (buf.trim()) out.push(buf.trim());
+    return out;
+  }
   function drillAutoBlocks(sentence, target) {
     const src = String(sentence).replace(/\s+/g, " ").trim();
     if (!src) return [];
-    const goal = Math.max(4, Math.min(target || 6, 7));
-    /* 문장을 쉼표 단위로 먼저 나눕니다 — 어구 덩어리가 살아 있습니다. */
-    let parts = (src.match(/[^,]+,\s*|[^,]+$/g) || [src]).map(s => s.trim()).filter(Boolean);
-    const wordsOf = s => s.split(" ").filter(Boolean).length;
-    /* 가장 긴 덩어리를 단어 경계에서 반으로 쪼개 4~6덩어리에 맞춥니다. */
+    const goal = Math.max(4, Math.min(target || 5, 6));
+    /* 1) 괄호 밖 쉼표로 먼저 나누고 2) 가장 긴 덩어리를 괄호 밖 공백에서 쪼개 4~6덩어리로 맞춘다. */
+    let parts = drillSplitDepth(src, ",");
     let guard = 0;
     while (parts.length < goal && guard++ < 8) {
-      let bi = -1, bw = 0;
-      parts.forEach((p, i) => { const w = wordsOf(p); if (w > bw && w >= 4) { bw = w; bi = i; } });
+      let bi = -1, bl = 0;
+      parts.forEach((p, i) => { if (p.length > bl && p.split(" ").length >= 5) { bl = p.length; bi = i; } });
       if (bi < 0) break;
-      const ws = parts[bi].split(" ");
+      const ws = drillSplitDepth(parts[bi], " ");
+      if (ws.length < 4) break;
       const half = Math.ceil(ws.length / 2);
       parts.splice(bi, 1, ws.slice(0, half).join(" "), ws.slice(half).join(" "));
     }
-    /* 덩어리가 너무 많으면 짧은 이웃끼리 합칩니다. */
     while (parts.length > 7) {
       let mi = 0, ml = Infinity;
       for (let i = 0; i < parts.length - 1; i++) {
@@ -4861,7 +4877,7 @@
       s2text = base;
       chosen.forEach(w => { s2text = s2text.replace(w, "{{" + w + "}}"); });
       picks = chosen.filter(w => s2text.indexOf("{{" + w + "}}") >= 0).map(w => ({ tok: w }));
-      decoyGuess = Object.keys(cnt).filter(w => chosen.indexOf(w) < 0 && base.indexOf(w) >= 0).slice(0, 2);
+      decoyGuess = Object.keys(cnt).filter(w => chosen.indexOf(w) < 0 && base.indexOf(w) >= 0 && head.indexOf(w) < 0).slice(0, 2);
     }
     const decoys = decoyGuess.length ? decoyGuess : drillShuffle(
       CARDS.filter(c => c.id !== card.id && c.hint).map(c => (String(c.hint).match(DRILL_NUM_RE) || [""])[0]).filter(t => t && joined.indexOf(t) < 0),
