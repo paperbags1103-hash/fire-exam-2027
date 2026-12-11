@@ -4893,6 +4893,28 @@
     if (t.length > 600) return true;
     return false;
   }
+  /* 괄호 안은 자르지 않는다 — 괄호 깊이가 0인 자리에서만 나눈다(2,000 처럼 숫자 안의 쉼표도 지킨다). */
+  function drillSplitDepth(s, cut) {
+    const out = [];
+    let buf = "", depth = 0;
+    const src = String(s);
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (ch === "(" || ch === "（") depth++;
+      else if (ch === ")" || ch === "）") depth = Math.max(0, depth - 1);
+      buf += ch;
+      if (depth === 0 && ch === cut) {
+        const prev = src[i - 1] || "", next = src[i + 1] || "";
+        const insideNum = cut === "," && /[0-9]/.test(prev) && /[0-9]/.test(next);
+        if (!insideNum) {
+          if (buf.trim()) out.push(buf.trim());
+          buf = "";
+        }
+      }
+    }
+    if (buf.trim()) out.push(buf.trim());
+    return out;
+  }
   /* 22자를 넘는 덩어리는 쉼표·중점·닫는 괄호 뒤, 그다음 공백 자리에서 끊는다(단어 중간 절단을 줄인다). */
   function drillBreakAt(rest) {
     const win = rest.slice(0, DRILL_BLOCK_MAX + 4);
@@ -4985,6 +5007,42 @@
     }
     DRILL_S3_CACHE[d.id] = list;
     return list;
+  }
+
+  function drillHash(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  // 같은 레슨은 다시 열어도 같은 순서로 섞이도록 레슨 id 를 씨앗으로 쓴다.
+  function drillShuffle(arr, seed) {
+    const a = arr.slice();
+    let s = drillHash(String(seed));
+    for (let i = a.length - 1; i > 0; i--) {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      const j = s % (i + 1);
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function drillNorm(s) {
+    return String(s == null ? "" : s).replace(/[\s,]/g, "").replace(/[.]/g, "").toLowerCase();
+  }
+
+  /* ---------- ② 빈칸 파싱 ---------- */
+  function drillParseS2(text) {
+    const parts = [];
+    const ans = [];
+    const re = /\{\{([^}]+)\}\}/g;
+    let m, last = 0;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parts.push({ t: text.slice(last, m.index) });
+      parts.push({ b: ans.length });
+      ans.push(String(m[1]).trim());
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parts.push({ t: text.slice(last) });
+    return { parts: parts, ans: ans };
   }
 
   /* ---------- 레슨 상태 ---------- */
