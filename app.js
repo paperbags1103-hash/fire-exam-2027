@@ -4886,7 +4886,9 @@
     /* ① 워밍업 — 두문자(없으면 항목 수) */
     let s1;
     if (card.hint) {
-      const others = drillShuffle(CARDS.filter(c => c.id !== card.id && c.hint && c.hint !== card.hint).map(c => c.hint), card.id + "-h").slice(0, 2);
+      const pool = CARDS.filter(c => c.id !== card.id && c.hint && c.hint !== card.hint);
+      const short = pool.filter(c => String(c.hint).length <= 26);
+      const others = drillShuffle((short.length >= 2 ? short : pool).map(c => c.hint), card.id + "-h").slice(0, 2);
       const opts = drillShuffle([card.hint].concat(others), card.id + "-s1");
       const ai = opts.indexOf(card.hint);
       s1 = {
