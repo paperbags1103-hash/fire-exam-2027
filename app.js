@@ -4513,7 +4513,7 @@
       '<div class="stat blue"><div class="k">' + (done ? "남은 시간" : "틀린 문제") + '</div><div class="v">' + (done ? c.leftAtEnd : c.wrong) + '<small>' + (done ? "초" : "개") + '</small></div><div class="s">' + (done ? "다 풀고 남은 시간" : "아래에서 약점으로 남길 수 있습니다") + '</div></div>' +
       '</div>';
     if (!done && total > 0 && c.qi < total) {
-      h += '<div class="note">이번에는 ' + c.qi + ' / ' + total + '문항까지 갔습니다. 정답마다 +' + TIME_GAIN_SEC + '초가 붙으니, 맞히는 속도를 올리면 단원 끝까지 갈 수 있습니다.</div>';
+      h += '<div class="note">이번에는 ' + c.answered + ' / ' + total + '문항을 풀었습니다. 정답마다 +' + TIME_GAIN_SEC + '초가 붙으니, 맞히는 속도를 올리면 단원 끝까지 갈 수 있습니다.</div>';
     }
     if (c.wrongList.length) {
       h += '<div class="gwrong"><b>틀린 문제 ' + c.wrongList.length + '개</b> <span class="xs muted">내 답과 실제 기준을 나란히 놓았습니다 · 필요한 카드만 약점으로 남기세요</span>' +
@@ -4611,7 +4611,7 @@
   function gameBBoardHtml() {
     const b = gameB;
     const roundPairs = Object.keys(b.matched).length;
-    const matchedAll = b.doneCards + roundPairs;
+    const matchedAll = b.roundDone ? b.doneCards : b.doneCards + roundPairs;
     let h = '<div class="gpanel">';
     h += '<div class="gbar"><span class="gp">라운드 <b>' + (b.round + 1) + '</b> / ' + b.rounds + '</span>' +
       '<span>전체 <b>' + matchedAll + '</b> / ' + b.pool.length + '쌍</span>' +
