@@ -5182,6 +5182,7 @@
     const done = drillDoneCount();
     const need = drillNeedCount();
     const total = DRILLS.length;
+    const unitPool = drillCardPool().filter(c => drillUnit === "all" || c.code === drillUnit);
     let h = "";
     h += '<div class="gintro"><b>🦉 소방링고 — 조문 1개를 4단계로</b><span>① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 → ④ 백지 확인. 틀린 단계는 레슨 끝에서 한 번 더 풉니다 · 조문은 암기카드 정본 그대로</span></div>';
     h += '<div class="toolbar"><div class="tabs gfilter">';
