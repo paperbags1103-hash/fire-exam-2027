@@ -4367,7 +4367,7 @@
     const unitLabel = gameUnit === "all" ? "전체 단원" : "NFTC " + gameUnit + " 단원";
     let h = '<div class="sec"><div class="sec-head"><h2>게임 기록</h2><span class="sub">' + esc(unitLabel) + ' · 이 브라우저에만</span></div><div class="stats grec">';
     h += '<div class="stat blue"><div class="k">모드 A 최고 점수</div><div class="v">' + a.bestScore + '<small>점</small></div><div class="s">최대 콤보 ' + a.bestCombo + ' · ' + a.plays + '판</div></div>';
-    h += '<div class="stat green"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회 +2초</div></div>';
+    h += '<div class="stat green"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회당 +2초</div></div>';
     h += '<div class="stat amber"><div class="k">모드 C 최고 점수</div><div class="v">' + c.bestScore + '<small>점</small></div><div class="s">최다 정답 ' + c.bestRight + ' · 콤보 ' + c.bestCombo + ' · ' + c.plays + '판 · 이 단원 ' + gameCUnitCount(gameUnit) + '문항</div></div>';
     h += '<div class="stat hot"><div class="k">모드 D 최고 점수</div><div class="v">' + d.bestScore + '<small>점</small></div><div class="s">' + esc(d.bestGrade || "기록 없음") + ' · ' + d.plays + '판 · 이 단원 현장 ' + gameDUnitCount(gameUnit) + '건</div></div>';
     h += '</div>';
