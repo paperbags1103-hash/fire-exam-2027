@@ -3309,7 +3309,7 @@
       const list = byDate[d];
       const codes = {};
       list.forEach(c => { codes[c.code] = (codes[c.code] || 0) + 1; });
-      const parts = Object.keys(codes).sort().map(k => "NFTC " + k + " " + codes[k] + "장").join(" · ");
+      const parts = Object.keys(codes).sort().map(k => gameCodeLabel(k) + " " + codes[k] + "장").join(" · ");
       events.push({
         uid: "fx27-cards-" + d.replace(/-/g, "") + "@fire-exam-2027",
         date: d,
@@ -3333,7 +3333,7 @@
       const list = subByDate[d];
       const codes = {};
       list.forEach(k => { codes[k] = (codes[k] || 0) + 1; });
-      const parts = Object.keys(codes).sort().map(k => "NFTC " + k + " " + codes[k] + "개").join(" · ");
+      const parts = Object.keys(codes).sort().map(k => gameCodeLabel(k) + " " + codes[k] + "개").join(" · ");
       events.push({
         uid: "fx27-sub-" + d.replace(/-/g, "") + "@fire-exam-2027",
         date: d,
@@ -3396,6 +3396,10 @@
     { code: "501A", label: "501A 특별피난계단 제연" },
     { code: "별표4", label: "별표 4 시행령" }
   ];
+  /* 단원 코드 → 표시 이름 (별표 3·4는 NFTC 번호가 아니다) */
+  function gameCodeLabel(code) {
+    return code === "별표3" ? "별표 3" : code === "별표4" ? "별표 4" : "NFTC " + code;
+  }
   /* 한 판은 '선택한 단원 전체'를 카드 순서대로 끝까지 도는 것이 기본이다(랜덤 5문제로 끊지 않는다). */
   const GAME_PAIR_N = 4;       // 모드 B 한 라운드 짝 수 — 단원 전체를 4쌍씩 이어서 완주
   const GAME_PENALTY = 2;      // 모드 B 실수 1회 = +2초
@@ -4282,7 +4286,7 @@
       '<div class="gdw-b">' + esc(it.building) + '</div>' +
       '<div class="gdw-f">' + esc(it.finding) + '</div>' +
       '<div class="gdw-a"><span class="badge ' + (it.valid ? "ok" : "warn") + '">' + (it.valid ? "적합" : "부적합") + '</span>' +
-      '<span>' + tail + '</span><span class="gdw-t">' + esc(card ? card.title : "NFTC " + it.unit) + '</span></div></div>';
+      '<span>' + tail + '</span><span class="gdw-t">' + esc(card ? card.title : gameCodeLabel(it.unit)) + '</span></div></div>';
     h += '<div class="gdw-side">' + gameCCodeBadge(it.unit) +
       (card ? '<button class="btn gweak' + (marked ? " on" : "") + '" type="button" data-act="game-weak" data-id="' + esc(card.id) + '">' +
         (marked ? "✓ 약점 마킹됨" : "! 약점 마킹") + '</button>' : '') + '</div></div>';
@@ -4373,7 +4377,7 @@
   function gameRecordsHtml() {
     const a = gameRecA(), b = gameRecB(), c = gameRecC(), d = gameRecD();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
-    const unitLabel = gameUnit === "all" ? "전체 단원" : "NFTC " + gameUnit + " 단원";
+    const unitLabel = gameUnit === "all" ? "전체 단원" : gameCodeLabel(gameUnit) + " 단원";
     let h = '<div class="sec"><div class="sec-head"><h2>게임 기록</h2><span class="sub">' + esc(unitLabel) + ' · 이 브라우저에만</span></div><div class="stats grec">';
     h += '<div class="stat blue"><div class="k">모드 A 최고 점수</div><div class="v">' + a.bestScore + '<small>점</small></div><div class="s">최대 콤보 ' + a.bestCombo + ' · ' + a.plays + '판</div></div>';
     h += '<div class="stat green"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회당 +2초</div></div>';
@@ -4398,7 +4402,7 @@
   function gameMenuHtml() {
     const a = gameRecA(), b = gameRecB(), c = gameRecC(), d = gameRecD();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
-    const unitName = gameUnit === "all" ? "전체 단원" : "NFTC " + gameUnit + " 단원";
+    const unitName = gameUnit === "all" ? "전체 단원" : gameCodeLabel(gameUnit) + " 단원";
     const aN = gameUnitCount(gameUnit), cN = gameCUnitCount(gameUnit), dN = gameDUnitCount(gameUnit);
     const bRounds = gameBRoundCount(aN);
     let h = '<div class="gmenu">';
@@ -4492,7 +4496,7 @@
   function gameCWrongRow(w) {
     const item = w.item;
     const card = CARDS.find(x => x.id === item.cardId);
-    const title = card ? card.title : ("NFTC " + item.code);
+    const title = card ? card.title : gameCodeLabel(item.code);
     const marked = card ? gameIsWeak(card.id) : false;
     let h = '<div class="gwrow gcw"><div class="gcw-main">' +
       '<div class="gcw-q">' + esc(item.q) + '</div>' +
