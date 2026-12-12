@@ -598,6 +598,9 @@
   let dayView = "14";           // 기록 보기: 14(최근 14일) | month(월별) | all(전체)
   let dayMonth = "";            // 월별 보기에서 고른 달 ('YYYY-MM')
   let tlDelArmed = 0;           // 세션 삭제 두 번 누르기용 (세션 시작 시각)
+  let tlAddOpen = false;        // 하루 타임라인의 '세션 추가' 입력칸을 펼쳤는지
+  let tlAddS = "";              // 입력 중인 시작 시각 HH:MM
+  let tlAddE = "";              // 입력 중인 종료 시각 HH:MM
   const CARD_LOG_CAP = 500;     // 카드 평가 로그 상한 (시각·점수만)
 
   function blankStudy() { return { v: 1, days: {}, goalMin: 120, sessions: {}, cardLogs: [] }; }
@@ -1651,6 +1654,104 @@
     return out.filter(b => b[1] > b[0]);
   }
 
+  /* ---------- 5.1c 세션 추가 (시작~종료 시각을 직접 넣기) ---------- */
+  // "HH:MM" → 그 날 하루(03:00 기준)에서 몇 분 뒤인지. 00:00~02:59는 다음 날 새벽으로 봅니다.
+  function tlHmToOff(v) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || "").trim());
+    if (!m) return null;
+    const h = +m[1], mi = +m[2];
+    if (h > 23 || mi > 59) return null;
+    return ((h * 60 + mi) - 180 + 1440) % 1440;
+  }
+  function tlOffToHm(off) {
+    const m = (((Math.round(Number(off) || 0) + 180) % 1440) + 1440) % 1440;
+    return pad2(Math.floor(m / 60)) + ":" + pad2(m % 60);
+  }
+  // 입력칸을 열었을 때 미리 넣어 둘 시각 — 마지막 세션 뒤에서 30분, 오늘은 지금까지만.
+  function tlAddDefaults(iso) {
+    const base = studyDayStart(iso);
+    const lastEnd = daySessions(iso).reduce((a, x) => Math.max(a, Number(x.e) || 0), 0);
+    if (!lastEnd && iso !== studyToday()) return { s: "20:00", e: "21:00" };
+    const nowOff = iso === studyToday() ? Math.floor((Date.now() - base) / 60000) : 1440;
+    const limit = Math.max(0, Math.min(1440, nowOff));
+    let sOff = lastEnd ? Math.round((lastEnd - base) / 60000) : 0;
+    if (!(sOff > 0) || sOff >= limit) sOff = Math.max(0, limit - 30);
+    const eOff = Math.min(limit, sOff + 30);
+    return { s: tlOffToHm(sOff), e: tlOffToHm(eOff) };
+  }
+  // 이 날 타임라인에 그려지는 모든 시간 구간 — 겹침 확인용(다음 날로 이어진 새벽 세션·측정 중 세션 포함).
+  function tlDayIntervals(iso) {
+    const base = studyDayStart(iso), end = base + DAY_MS;
+    const out = [];
+    const push = (s, e, tag) => {
+      const cs = Math.max(s, base), ce = Math.min(e, end);
+      if (ce > cs) out.push({ s: cs, e: ce, tag: tag });
+    };
+    daySessions(iso).forEach(x => push(x.s, x.e, "이 날 기록"));
+    daySessions(addDays(iso, 1)).forEach(x => { if (x.s < end) push(x.s, x.e, "다음 날로 이어짐"); });
+    if (iso === studyToday()) { const lv = liveSession(); if (lv) push(lv.s, lv.e, "측정 중"); }
+    return out;
+  }
+  function tlAddBoxHtml(iso) {
+    return '<div class="tladd">' +
+        '<label class="tladd-f"><span>시작</span><input id="tlAddS" type="time" step="60" value="' + esc(tlAddS) + '" aria-label="세션 시작 시각"></label>' +
+        '<span class="tladd-dash" aria-hidden="true">~</span>' +
+        '<label class="tladd-f"><span>종료</span><input id="tlAddE" type="time" step="60" value="' + esc(tlAddE) + '" aria-label="세션 종료 시각"></label>' +
+        '<span class="tladd-btns">' +
+          '<button class="btn primary" type="button" data-act="tl-add-save">추가</button>' +
+          '<button class="btn" type="button" data-act="tl-add-toggle">취소</button>' +
+        '</span>' +
+        '<p class="tladd-note">' + md(iso) + ' 하루(03:00~다음 날 03:00)에 넣습니다. <b>00:00~02:59</b>는 다음 날 새벽 시각으로 봅니다.' +
+          (iso === studyToday() ? ' 지금은 <b>' + hmOf(Date.now()) + '</b>입니다.' : '') + '</p>' +
+      '</div>';
+  }
+  function paintTlAdd() {
+    if (view !== "study") return;
+    const btn = $("#tlAddBtn"), wrap = $("#tlAddWrap");
+    if (btn) {
+      btn.textContent = tlAddOpen ? "닫기" : "+ 세션 추가";
+      btn.classList.toggle("on", tlAddOpen);
+      btn.setAttribute("aria-expanded", tlAddOpen ? "true" : "false");
+    }
+    if (!wrap) return;
+    wrap.hidden = !tlAddOpen;
+    wrap.innerHTML = tlAddOpen ? tlAddBoxHtml(tlIsoSafe()) : "";
+  }
+  function tlAddToggle() {
+    tlAddOpen = !tlAddOpen;
+    if (tlAddOpen) {
+      const d = tlAddDefaults(tlIsoSafe());
+      tlAddS = d.s; tlAddE = d.e;
+    }
+    paintTlAdd();
+  }
+  function addTlSessionFromForm() {
+    const iso = tlIsoSafe();
+    const sOff = tlHmToOff(tlAddS), eOff = tlHmToOff(tlAddE);
+    if (sOff === null || eOff === null) { toast("시작·종료 시각을 00:00 형태로 넣어 주세요."); return; }
+    if (sOff >= eOff) { toast("종료 시각이 시작 시각보다 뒤여야 합니다 (" + tlOffToHm(sOff) + "~" + tlOffToHm(eOff) + ")."); return; }
+    const base = studyDayStart(iso);
+    const sMs = base + sOff * 60000, eMs = base + eOff * 60000;
+    const now = Date.now();
+    if (eMs > now) { toast("아직 오지 않은 시각입니다 — 지금은 " + hmOf(now) + "입니다."); return; }
+    const dur = eMs - sMs;
+    const hit = tlDayIntervals(iso).filter(x => x.s < eMs && x.e > sMs)[0];
+    if (hit) {
+      toast("이미 " + hmOf(hit.s) + "~" + hmOf(hit.e) + " 기록(" + hit.tag + ")이 있어 겹칩니다 — 겹치지 않게 넣어 주세요.");
+      return;
+    }
+    if (studyMs(iso) + dur > STUDY_DAY_CAP) { toast("하루 기록 상한(24시간)을 넘습니다 — 이 날 합계 " + fmtDur(studyMs(iso)) + "."); return; }
+    recordSession(iso, { s: sMs, e: eMs, ms: dur, p: [] });
+    setStudyMs(iso, studyMs(iso) + dur);
+    saveStudyState();          // 연결된 브라우저면 이 저장이 Gist push 대상이 됩니다
+    tlAddOpen = false;
+    tlAddS = ""; tlAddE = "";
+    refreshStudyUI();
+    updateStudyCur();
+    const min = Math.round(dur / 60000);
+    toast("세션을 추가했습니다 · " + tlOffToHm(sOff) + "~" + tlOffToHm(eOff) + " (" + min + "분)");
+  }
+
   function timelineSectionHtml() {
     const iso = tlIsoSafe();
     const t = studyToday();
@@ -1665,8 +1766,11 @@
             '<button class="tlb today" type="button" data-act="tl-today"' + (iso === t ? " disabled" : "") + '>오늘</button>' +
           '</div>' +
           '<div class="tlhead-r"><span class="tlwd">' + wdText(iso) + '</span>' +
+            '<button class="tlb add' + (tlAddOpen ? " on" : "") + '" type="button" id="tlAddBtn" data-act="tl-add-toggle" aria-expanded="' + (tlAddOpen ? "true" : "false") + '">' +
+              (tlAddOpen ? "닫기" : "+ 세션 추가") + '</button>' +
             '<button class="linklike" type="button" data-act="tl-edit">이 날 기록 수정</button></div>' +
         '</div>' +
+        '<div class="tladdwrap" id="tlAddWrap"' + (tlAddOpen ? "" : " hidden") + '>' + (tlAddOpen ? tlAddBoxHtml(iso) : "") + '</div>' +
         '<div id="tlBody">' + timelineBodyHtml(iso) + '</div>' +
       '</div></div>';
   }
@@ -1818,7 +1922,9 @@
     const t = studyToday();
     tlIso = (/^\d{4}-\d{2}-\d{2}$/.test(iso || "") && iso <= t) ? iso : t;
     tlDelArmed = 0;
+    if (tlAddOpen) { const d = tlAddDefaults(tlIso); tlAddS = d.s; tlAddE = d.e; }
     paintTimeline();
+    paintTlAdd();
   }
 
   function openTimeline(iso) {
@@ -6566,6 +6672,8 @@
     if (act === "tl-next") { tlSet(addDays(tlIsoSafe(), 1)); return; }
     if (act === "tl-today") { tlSet(studyToday()); return; }
     if (act === "tl-edit") { focusStudyEdit(tlIsoSafe()); return; }
+    if (act === "tl-add-toggle") { tlAddToggle(); return; }
+    if (act === "tl-add-save") { addTlSessionFromForm(); return; }
     if (act === "tl-del") { deleteTlSession(+btn.getAttribute("data-s")); return; }
     if (act === "go-review") { nftcFilter = "today"; show("nftc"); return; }
     if (act === "go-tape") { kitTab = "tape"; show("kit"); return; }
@@ -6873,6 +6981,8 @@
       return;
     }
     if (t.id === "nftcQ") { nftcQuery = t.value; renderNftcList(); return; }
+    if (t.id === "tlAddS") { tlAddS = t.value; return; }
+    if (t.id === "tlAddE") { tlAddE = t.value; return; }
     if (t.id === "recallMemo") {
       const id = t.getAttribute("data-id");
       if (id) recallDrafts[id] = t.value;
@@ -6885,6 +6995,8 @@
     if (t.id === "nftcSort") { nftcSort = t.value; renderNftcList(); return; }
     if (t.id === "stDate") { updateStudyCur(); return; }
     if (t.id === "tlDate") { tlSet(t.value); return; }
+    if (t.id === "tlAddS") { tlAddS = t.value; return; }
+    if (t.id === "tlAddE") { tlAddE = t.value; return; }
     if (t.id === "fileInput" && t.files && t.files[0]) {
       const file = t.files[0];
       const reader = new FileReader();

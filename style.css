@@ -926,7 +926,23 @@ html[data-theme="dark"] .ddbtn:hover{color:var(--brand2)}
 .tlb.today{font-size:11.5px}
 .tldate{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:8px;padding:4px 7px;font:inherit;font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums;min-width:0;max-width:152px}
 .tldate:focus{border-color:var(--blue);outline:none;background:var(--card)}
-.tlhead-r{display:flex;align-items:center;gap:8px;min-width:0}
+.tlhead-r{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.tlb.add{background:color-mix(in srgb,var(--brand-soft) 50%,var(--card));border-color:color-mix(in srgb,var(--brand) 34%,var(--line));color:var(--brand)}
+html[data-theme="dark"] .tlb.add{color:var(--brand2)}
+.tlb.add:hover:not(:disabled){background:color-mix(in srgb,var(--brand-soft) 80%,var(--card));color:var(--brand)}
+html[data-theme="dark"] .tlb.add:hover:not(:disabled){color:var(--brand2)}
+.tlb.add.on{background:var(--brand);border-color:var(--brand);color:#fff}
+html[data-theme="dark"] .tlb.add.on{color:#140806}
+.tladd{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:10px 11px}
+.tladd-f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.tladd-f>span{font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.02em}
+.tladd-f>input[type=time]{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 9px;font:inherit;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;min-width:106px;min-height:40px}
+.tladd-f>input[type=time]:focus{border-color:var(--blue);outline:none}
+.tladd-dash{font-size:13px;font-weight:800;color:var(--muted);padding-bottom:12px}
+.tladd-btns{display:flex;align-items:center;gap:6px;margin-left:auto}
+.tladd-btns>.btn{min-height:40px;padding:8px 14px;justify-content:center}
+.tladd-note{flex-basis:100%;margin:0;font-size:10.5px;font-weight:700;line-height:1.5;color:var(--muted)}
+.tladd-note>b{color:var(--ink2)}
 .tlwd{font-size:10.5px;font-weight:800;color:var(--muted);white-space:nowrap}
 
 .tlbarwrap{display:flex;flex-direction:column;gap:4px}
@@ -1046,6 +1062,12 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
   .wb-t{height:72px}
   .wb-v{font-size:9.5px}
   .tlcard{padding:12px 12px;gap:8px}
+  .tladd{padding:9px 10px;gap:7px}
+  .tladd-f{flex:1 1 38%}
+  .tladd-f>input[type=time]{width:100%;min-width:0;min-height:44px;font-size:16px;padding:6px 8px}
+  .tladd-dash{display:none}
+  .tladd-btns{flex:1 1 100%;margin-left:0;gap:7px}
+  .tladd-btns>.btn{flex:1 1 auto;min-height:44px;font-size:13px}
   .tlbar{height:54px}
   .tlseg{top:7px;bottom:7px}
   .tldate{max-width:132px;font-size:12px}
