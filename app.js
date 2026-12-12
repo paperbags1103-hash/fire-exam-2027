@@ -7101,6 +7101,47 @@
     }
   });
 
+  // 메모칸(textarea)에서 Home·End — macOS 기본 동작(화면 스크롤) 대신 윈도우처럼
+  // 현재 줄의 처음·끝으로 커서 이동. Ctrl 조합은 전체 텍스트 맨 앞·맨 뒤, Shift 조합은 선택 확장.
+  document.addEventListener("keydown", function (e) {
+    const t = e.target;
+    if (!t || t.tagName !== "TEXTAREA") return;
+    if (e.key !== "Home" && e.key !== "End") return;
+    if (e.metaKey || e.altKey) return; // ⌘·⌥ 조합은 브라우저 기본(줄 이동·스크롤)에 맡긴다
+    if (e.isComposing || e.keyCode === 229) return; // 한글 IME 조합 중에는 조합을 깨지 않도록 건드리지 않는다
+    e.preventDefault();
+    const val = t.value || "";
+    const isHome = e.key === "Home";
+    const dir = t.selectionDirection;
+    const anchor = dir === "backward" ? t.selectionEnd : t.selectionStart;
+    const caret = dir === "backward" ? t.selectionStart : t.selectionEnd;
+    let pos;
+    if (e.ctrlKey) {
+      pos = isHome ? 0 : val.length; // Ctrl+Home / Ctrl+End — 문서 처음·끝
+    } else if (isHome) {
+      const nl = val.lastIndexOf("\n", caret - 1);
+      pos = nl < 0 ? 0 : nl + 1; // 줄 시작 = 앞 \n 다음
+    } else {
+      const nl = val.indexOf("\n", caret);
+      pos = nl < 0 ? val.length : nl; // 줄 끝 = 다음 \n 앞
+    }
+    if (e.shiftKey) {
+      const a = Math.min(anchor, pos);
+      const b = Math.max(anchor, pos);
+      t.setSelectionRange(a, b, pos < anchor ? "backward" : "forward");
+    } else {
+      t.setSelectionRange(pos, pos);
+    }
+    // 커서가 칸 밖으로 나갔으면 그 줄이 보이도록 메모칸 속만 스크롤한다(페이지 스크롤은 건드리지 않는다)
+    const cs = window.getComputedStyle(t);
+    let lh = parseFloat(cs.lineHeight);
+    if (!isFinite(lh) || lh <= 0) lh = parseFloat(cs.fontSize) * 1.4 || 20;
+    const lineIdx = val.slice(0, pos).split("\n").length - 1;
+    const caretTop = lineIdx * lh;
+    if (caretTop < t.scrollTop) t.scrollTop = Math.max(0, caretTop - lh * 0.5);
+    else if (caretTop + lh > t.scrollTop + t.clientHeight) t.scrollTop = caretTop + lh - t.clientHeight + lh * 0.5;
+  });
+
   // 암기카드 단축키 — Space·Enter 뒤집기 / 1~4 난이도 / ←→ 카드 이동
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") closeSyncModal();
