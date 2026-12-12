@@ -1343,8 +1343,9 @@
       '</div></div>';
   }
 
-  function sstat(cls, k, v, s) {
-    return '<div class="sstat' + (cls ? " " + cls : "") + '"><span>' + esc(k) + '</span><b>' + v + '</b><em>' + esc(s) + '</em></div>';
+  function sstat(cls, k, v, s, ttl) {
+    return '<div class="sstat' + (cls ? " " + cls : "") + '"' + (ttl ? ' title="' + esc(ttl) + '"' : "") +
+      '><span>' + esc(k) + '</span><b>' + v + '</b><em>' + esc(s) + '</em></div>';
   }
 
   function renderStudy() {
@@ -1861,6 +1862,9 @@
     const overMs = Math.max(0, sessStoredMs - saved);
     const drawnMs = Math.min(saved, sessStoredMs) + (live ? live.ms : 0);
     const ratio = stay > 0 ? Math.round(Math.min(1, drawnMs / stay) * 100) : 0;
+    // 세션 기준 집중도: 세션 안에서 순공부가 차지하는 비율 (일시정지가 없으면 100%).
+    // 체류 기준 순공부율(ratio)은 첫 시작~마지막 끝 사이에 앉아 있던 시간 대비 순공부 비율.
+    const focus = (drawnMs + pauseMs) > 0 ? Math.round(drawnMs / (drawnMs + pauseMs) * 100) : 0;
     const avg = nSes ? Math.round(sesMs / nSes) : 0;
     const contDates = [];
     vis.forEach(r => { if (r.cont && contDates.indexOf(r.fromIso) < 0) contDates.push(r.fromIso); });
@@ -1869,7 +1873,10 @@
       sstat("", "총 공부", fmtDur(total), live ? "측정 중 " + fmtDur(live.ms) + " 포함"
         : offMs >= 60000 ? "세션 " + fmtDur(sessStoredMs) + " + 타임라인 밖 " + fmtDur(offMs) : "초시계로 저장한 시간") +
       sstat("", "총 휴식", fmtDur(pauseMs + gapMs), "짧은 휴식 " + fmtDur(pauseMs) + " · 사이 " + fmtDur(gapMs)) +
-      sstat("hot", "순공부율", ratio + "<small>%</small>", "체류 " + fmtDur(stay) + " 중 타임라인 " + fmtDur(drawnMs)) +
+      sstat("hot", "집중도 · 순공부율", focus + "<small>%</small>",
+        "체류 순공부율 " + ratio + "% · 정지 " + fmtDur(pauseMs),
+        "집중도 = 순공부 " + fmtDur(drawnMs) + " ÷ (순공부 + 일시정지) — 세션 안에서 멈추지 않고 앉아 있던 비율. " +
+        "체류 순공부율 = 순공부 " + fmtDur(drawnMs) + " ÷ 체류 " + fmtDur(stay) + "(첫 시작~마지막 끝).") +
       sstat("", "집중 세션", nSes + "<small>회</small>", avg ? "평균 " + fmtDur(avg) : "세션 없음") +
       sstat("", "활동 시간대", hmOf(first) + "–" + hmOf(last), "첫 시작 ~ 마지막 종료") +
       '</div>' +
