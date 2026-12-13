@@ -1677,7 +1677,7 @@
 
   /* ---------- 5.1b2 🚒 8비트 소방관 · 소방서 (조작 없이 누적 순공부로 자동 성장) ----------
      fx27_study 의 days·sessions 만 읽어서 그립니다. 새 저장 키를 만들지 않습니다.
-     · 진화: 누적 순공부 0 / 100 / 250 / 500 / 1,000시간 → Lv.1~5 (임시 배율 — FH_SCALE)
+     · 진화: 누적 순공부 0 / 300 / 700 / 1,200 / 1,500시간 → Lv.1~5 (FH_LEVELS 한 곳에서 바꾼다)
      · 컨디션: 오늘 기록·체류 순공부율(타임라인과 같은 식)·초시계 상태로만 판정 */
   const FH_HOUR = 3600000;
   const FH_LEVELS = [
@@ -1774,7 +1774,7 @@
     });
     return s + '</div>';
   }
-  function fhLadderHtml(h, idx) {
+  function fhLadderHtml(idx) {
     let s = '<ol class="fh-ladder" aria-label="성장 단계">';
     FH_LEVELS.forEach((o, i) => {
       s += '<li class="' + (i < idx ? "done" : i === idx ? "done now" : "") + '">' +
@@ -1812,7 +1812,7 @@
           '<div data-fh="rail">' + fhRailHtml(h) + '</div>' +
           '<div class="fh-next" data-fh="next">' + esc(nextTxt) + '</div>' +
         '</div>' +
-        fhLadderHtml(h, idx) +
+        fhLadderHtml(idx) +
       '</div></div>';
   }
   // 1초마다(초시계 tick) 바뀐 값만 다시 칠합니다 — 화면 전체를 다시 그리지 않습니다.
