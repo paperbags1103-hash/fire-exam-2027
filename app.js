@@ -3202,10 +3202,15 @@
         '</article>';
     } else {
       const draft = (recallDrafts[c.id] || "").trim();
-      h += '<article class="scard back">' + head +
+      const bodyHtml = '<div class="cbody">' + renderMarkableBody(c, st) + '</div>';
+      h += '<article class="scard back' + (draft ? " has-draft" : "") + '">' + head +
         '<div class="mnem"><span>③ 두문자</span><b>' + esc(c.hint || "없음") + '</b></div>' +
-        (draft ? '<div class="recall-compare"><span>📝 내가 적은 인출</span><pre>' + esc(draft) + '</pre></div>' : '') +
-        '<div class="cbody">' + renderMarkableBody(c, st) + '</div>' +
+        (draft
+          ? '<div class="compare-grid">' +
+              '<div class="compare-left"><div class="recall-compare"><span>📝 내가 적은 인출</span><pre>' + esc(draft) + '</pre></div></div>' +
+              '<div class="compare-right"><div class="cbody-label">📖 정본 조문</div>' + bodyHtml + '</div>' +
+            '</div>'
+          : bodyHtml) +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
         '<div class="grades">' +
           GRADES.map(g => {
