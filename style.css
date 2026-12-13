@@ -564,6 +564,25 @@ html[data-theme="dark"] .badge.c106{color:#cbd5e1}
 .cdue.relearn{background:var(--amber-soft);color:var(--amber)}
 .cdue.leech{background:var(--red-soft);color:var(--red);border:1px solid color-mix(in srgb,var(--red) 30%,transparent)}
 
+/* ---------- 2026-12-13 실수 유형 태그 (숫자·두문자·단서·순서) ---------- */
+.cdue.mt{background:var(--brand-soft);color:var(--brand);border:1px solid color-mix(in srgb,var(--brand) 26%,transparent)}
+html[data-theme="dark"] .cdue.mt{color:var(--brand2)}
+.miss-hint{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin:-6px 0 12px;padding:6px 10px;border-radius:9px;background:var(--amber-soft);border:1px dashed color-mix(in srgb,var(--amber) 34%,var(--line));line-height:1.5}
+.miss-hint span{font-size:10.5px;font-weight:800;color:var(--amber);opacity:.9;white-space:nowrap}
+.miss-hint b{font-size:12px;font-weight:800;color:var(--amber);letter-spacing:-.01em}
+.miss-tag-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.miss-tag-bar .mtb-l{font-size:10.5px;font-weight:800;color:var(--muted);margin-right:2px;white-space:nowrap}
+.mtb{border:1px solid var(--line);background:var(--card2);color:var(--muted);border-radius:99px;padding:3px 9px;font:inherit;font-size:11px;font-weight:800;cursor:pointer;transition:.15s;white-space:nowrap;letter-spacing:-.01em}
+.mtb:hover{border-color:var(--line2);color:var(--ink2)}
+.mtb.on{background:var(--brand-soft);border-color:color-mix(in srgb,var(--brand) 42%,var(--line));color:var(--brand)}
+html[data-theme="dark"] .mtb.on{color:var(--brand2)}
+.miss-filter{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:7px 11px;box-shadow:var(--shadow-sm);margin:-4px 0 12px}
+.miss-filter .mf-l{font-size:10.5px;font-weight:800;color:var(--muted);margin-right:2px;white-space:nowrap}
+.mfc{border:1px solid var(--line);background:var(--bg);color:var(--ink2);border-radius:99px;padding:3px 10px;font:inherit;font-size:11px;font-weight:800;cursor:pointer;transition:.15s;white-space:nowrap;letter-spacing:-.01em}
+.mfc:hover{border-color:var(--line2)}
+.mfc.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+html[data-theme="dark"] .mfc.on{color:#0c0f14}
+
 .sq{font-size:22px;font-weight:800;letter-spacing:-.035em;line-height:1.45;margin:4px 0 16px;min-height:62px;color:var(--ink)}
 .shintwrap{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .hintbtn{border:1px dashed var(--line2);background:var(--card2);color:var(--ink2);border-radius:9px;padding:6px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}

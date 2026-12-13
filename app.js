@@ -372,6 +372,14 @@
     { g: 2, key: "3", label: "알겠음", sub: "3일",    days: 3,  cls: "good"  },
     { g: 3, key: "4", label: "완벽", sub: "7일",      days: 7,  cls: "easy"  }
   ];
+  // 2026-12-13 실수 유형 태그 — 반복해서 걸리는 카드는 보통 한 지점만 뚫린다.
+  // 카드 상태 st.missTags 에 유형 키를 남기고, 카드 헤더 배지·① 문제 안내·약점 탭 필터가 같은 값을 읽는다.
+  const MISS_TAGS = [
+    { k: "num",   icon: "🔢", label: "숫자·수치", short: "숫자",       desc: "수치·계산이 자꾸 틀림" },
+    { k: "mnem",  icon: "🔤", label: "두문자",   short: "두문자",     desc: "두문자가 안 떠오름" },
+    { k: "clue",  icon: "⚖️", label: "단서·예외", short: "단서·예외", desc: "다만·제외·한정 같은 단서를 놓침" },
+    { k: "order", icon: "📝", label: "순서·문장", short: "순서·문장", desc: "항목 순서·문장이 헷갈림" }
+  ];
   const NOTIFY_DEFAULT = "07:30";
 
   /* ================= 2. 상태 · 저장 ================= */
@@ -494,7 +502,9 @@
           todayMiss: /^\d{4}-\d{2}-\d{2}$/.test(String(v.todayMiss || "")) ? String(v.todayMiss) : null,
           missDone: /^\d{4}-\d{2}-\d{2}$/.test(String(v.missDone || "")) ? String(v.missDone) : null,
           // 조문별 '!' 약점 마킹은 복습 일정과 별개 값이다 — 다시 불러올 때도 그대로 살린다.
-          weakItems: Array.isArray(v.weakItems) ? v.weakItems.map(Number).filter(n => Number.isFinite(n) && n >= 0) : []
+          weakItems: Array.isArray(v.weakItems) ? v.weakItems.map(Number).filter(n => Number.isFinite(n) && n >= 0) : [],
+          // 실수 유형 태그(숫자·두문자·단서·순서)도 복습 일정과 별개 — Gist 동기화로 폰·PC가 함께 본다.
+          missTags: Array.isArray(v.missTags) ? MISS_TAGS.map(t => t.k).filter(k => v.missTags.indexOf(k) >= 0) : []
         };
       });
     }
@@ -513,7 +523,8 @@
           lapses: Number(v.lapses) || 0,
           relearn: !!v.relearn,
           todayMiss: /^\d{4}-\d{2}-\d{2}$/.test(String(v.todayMiss || "")) ? String(v.todayMiss) : null,
-          missDone: /^\d{4}-\d{2}-\d{2}$/.test(String(v.missDone || "")) ? String(v.missDone) : null
+          missDone: /^\d{4}-\d{2}-\d{2}$/.test(String(v.missDone || "")) ? String(v.missDone) : null,
+          missTags: Array.isArray(v.missTags) ? MISS_TAGS.map(t => t.k).filter(k => v.missTags.indexOf(k) >= 0) : []
         };
       });
     }
@@ -1098,6 +1109,7 @@
   let view = "overview";
   let kitTab = "tape";
   let cardFilter = "today";
+  let missTagFilter = null;      // 실수 유형 필터 키(num·mnem·clue·order) — null이면 전체
   let showFutureCards = false;   // true면 미래 복습일 카드도 덱에 포함
   let clozeMode = false;         // true면 일반 암기카드도 빈칸 퀴즈 모드로 출제
   let recallDrafts = {};         // 카드별 세션 내 백지 인출 메모
@@ -2761,6 +2773,59 @@
 
   function isLeech(st) { return !!(st && (Number(st.lapses) || 0) >= 3); }
 
+  /* ---------- 2026-12-13 실수 유형 태그 (숫자·두문자·단서·순서) ----------
+     반복해서 '다시/애매'가 뜨는 카드는 보통 한 지점만 뚫린다. ③ 정본 조문 단계에서
+     '걸린 포인트' 칩을 한 번 누르면 카드 상태 st.missTags 에 유형이 남고,
+     다음 복습에 카드 헤더 배지·① 문제 화면 '지난번 걸린 곳' 안내로 먼저 뜨며
+     취약(거머리)·오늘 흔들림 탭에서 유형별로 모아 풀 수 있다.
+     복습 일정(nextReview·interval)은 건드리지 않는다. */
+  function missTagDef(k) { for (let i = 0; i < MISS_TAGS.length; i++) if (MISS_TAGS[i].k === k) return MISS_TAGS[i]; return null; }
+  function missTagsOf(id) {
+    const st = activeCardMap()[id];
+    if (!st || !Array.isArray(st.missTags)) return [];
+    return MISS_TAGS.map(t => t.k).filter(k => st.missTags.indexOf(k) >= 0);
+  }
+  function hasMissTags(id) { return missTagsOf(id).length > 0; }
+  function toggleMissTag(id, k) {
+    if (!id || !missTagDef(k)) return;
+    const m = activeCardMap();
+    const st = m[id] || { nextReview: null, interval: 0, reps: 0, last: null, grade: null, ease: 2.5, lapses: 0, relearn: false };
+    const cur = Array.isArray(st.missTags) ? st.missTags.slice() : [];
+    const pos = cur.indexOf(k);
+    if (pos >= 0) cur.splice(pos, 1); else cur.push(k);
+    st.missTags = MISS_TAGS.map(t => t.k).filter(x => cur.indexOf(x) >= 0);   // 정해진 순서로
+    m[id] = st;
+    save(activeCardKey(), m);
+  }
+
+  // ③ 정본 조문·빈칸 모드 하단의 '걸린 포인트' 칩 바
+  function missTagBar(id) {
+    const sel = missTagsOf(id);
+    return '<div class="miss-tag-bar">' +
+      '<span class="mtb-l">걸린 포인트</span>' +
+      MISS_TAGS.map(t => {
+        const on = sel.indexOf(t.k) >= 0;
+        return '<button class="mtb' + (on ? ' on' : '') + '" type="button" data-act="miss-tag" data-id="' + esc(id) + '" data-tag="' + t.k + '"' +
+          ' aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(t.desc) + '">' + t.icon + ' ' + t.label + '</button>';
+      }).join('') +
+      '</div>';
+  }
+
+  // 취약(거머리)·오늘 흔들림 탭의 실수 유형 필터 — 걸린 카드가 있으면 다른 탭에서도 보여 준다.
+  function missTagFilterVisible() {
+    if (missTagFilter) return true;                                        // 걸려 있으면 언제든 해제할 수 있게
+    if (cardFilter === "leech" || cardFilter === "today-miss") return true;
+    return cardDeckBase(cardFilter).some(c => hasMissTags(c.id));
+  }
+  function missTagFilterBar() {
+    if (!missTagFilterVisible()) return '';
+    const cur = missTagFilter || '';
+    return '<div class="miss-filter"><span class="mf-l">실수 유형</span>' +
+      '<button class="mfc' + (!cur ? ' on' : '') + '" type="button" data-act="miss-tag-filter" data-tag="" aria-pressed="' + (!cur ? 'true' : 'false') + '">전체</button>' +
+      MISS_TAGS.map(t => '<button class="mfc' + (cur === t.k ? ' on' : '') + '" type="button" data-act="miss-tag-filter" data-tag="' + t.k + '" aria-pressed="' + (cur === t.k ? 'true' : 'false') + '">' + t.icon + ' ' + t.label + '</button>').join('') +
+      '</div>';
+  }
+
   /* ---------- Anki식 부하 분산 ----------
      다음 복습일을 고정 날짜로 꽂지 않고, 전후 범위 안에서 그날 예정 카드가 가장 적은 날로 보낸다. */
   function activeDueCounts() {
@@ -2859,13 +2924,16 @@
     const f = filter || cardFilter;
     const missSet = Object.create(null);
     if (f === "today-miss") todayMissedCardIds().forEach(id => { missSet[id] = true; });
-    return CARDS.filter(c => {
+    const arr = CARDS.filter(c => {
       if (f === "all" || f === "today") return true;
       if (f === "today-miss") return missSet[c.id] === true;
       if (f === "num") return c.kind === "num";
       if (f === "leech") return isLeech(activeCardMap()[c.id]);
       return c.code === f;
     });
+    // 실수 유형 필터는 탭 위에 한 겹 더 — 걸려 있으면 그 유형이 붙은 카드만 남긴다.
+    if (!missTagFilter) return arr;
+    return arr.filter(c => missTagsOf(c.id).indexOf(missTagFilter) >= 0);
   }
 
   function cardDeck() {
@@ -2992,6 +3060,8 @@
       '<div class="db-track"><i id="deckBar"></i></div>' +
       '<div class="db-r" id="deckToday">–</div></div>';
 
+    h += '<div id="missFilterSlot">' + missTagFilterBar() + '</div>';
+
     h += '<div id="cardStage" class="cstage"></div>';
     h += notifySection();
 
@@ -3089,8 +3159,24 @@
   function paintStage() {
     const box = $("#cardStage");
     if (!box) return;
+    const fslot = $("#missFilterSlot");
+    if (fslot) fslot.innerHTML = missTagFilterBar();
     const deck = cardDeck();
     paintDeckMeta(deck);
+
+    // 실수 유형 필터 때문에 덱이 비었을 때는 '오늘 다 했다'가 아니라 유형 안내를 보여 준다.
+    if (!deck.length && missTagFilter) {
+      const ft = missTagDef(missTagFilter);
+      box.innerHTML = '<div class="cempty">' +
+        '<b>' + (ft ? ft.icon + ' ' + esc(ft.label) : '') + ' 유형이 붙은 카드가 이 덱에 없습니다.</b>' +
+        '<span>③ 정본 조문 아래 <b>걸린 포인트</b> 칩으로 카드에 실수 유형을 남겨 두면 여기에 모입니다.</span>' +
+        '<div class="btns" style="justify-content:center;gap:8px;flex-wrap:wrap">' +
+        '<button class="btn" type="button" data-act="miss-tag-filter" data-tag="">전체 유형 보기</button>' +
+        (cardFilter !== "leech" ? '<button class="btn" type="button" data-act="card-filter" data-filter="leech">취약(거머리)으로 이동</button>' : '') +
+        '</div></div>';
+      paintDeckList(deck);
+      return;
+    }
 
     if (!deck.length && cardFilter === "today-miss") {
       box.innerHTML = '<div class="cempty">' +
@@ -3131,6 +3217,11 @@
     const targetTag = targetN >= 2 ? '<span class="cdue target">🎯 목표 ' + targetN + '항목</span>' : '';
     const weakCnt = st && Array.isArray(st.weakItems) ? st.weakItems.length : 0;
     const weakTag = weakCnt > 0 ? '<span class="cdue weakcnt">약점 ' + weakCnt + '항</span>' : '';
+    const missTags = missTagsOf(c.id);
+    const missBadges = missTags.map(k => {
+      const t = missTagDef(k);
+      return '<span class="cdue mt" title="지난번 걸린 포인트">' + t.icon + ' ' + esc(t.short) + '</span>';
+    }).join("");
 
     const stepDots = '<span class="stepdots" title="' + (cardStep + 1) + '/3 단계">' +
       '<i class="' + (cardStep >= 0 ? "on" : "") + '"></i>' +
@@ -3145,7 +3236,7 @@
       '<span class="sunit">' + esc(c.unit) + '</span>' +
       '<span class="strack">트랙 ' + c.track + '</span>' +
       stepDots +
-      '<span class="spacer"></span>' + targetTag + weakTag + leechTag + dueTag +
+      '<span class="spacer"></span>' + missBadges + targetTag + weakTag + leechTag + dueTag +
       '<span class="spos">' + (cardPos + 1) + ' / ' + deck.length + '</span></div>';
 
     let h = "";
@@ -3169,6 +3260,7 @@
           '<span class="cloze-res" id="clozeRes"></span>' +
         '</div>' +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
+        missTagBar(c.id) +
         '<div class="grades">' +
           GRADES.map(g => {
             const pl = planNextReview(st, g.g);
@@ -3182,8 +3274,13 @@
     } else if (cardStep === 0) {
       const draft = recallDrafts[c.id] || "";
       const memoStyle = recallMemoHeight ? ' style="height:' + recallMemoHeight + 'px"' : '';
+      // ① 문제 화면 — 답은 가리지 않고 '지난번 걸린 곳'만 은은하게 알려 준다.
+      const missHint = missTags.length
+        ? '<div class="miss-hint"><span>⚠️ 지난번 걸린 곳</span><b>' + missTags.map(k => { const t = missTagDef(k); return t.icon + ' ' + esc(t.label); }).join(' · ') + '</b></div>'
+        : '';
       h += '<article class="scard front" data-act="card-flip">' + head +
         '<div class="sq">' + esc(c.q) + '</div>' +
+        missHint +
         '<div class="recall-wrap"><textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 답 보기 전에 떠올린 두문자·키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
         '<div class="stepnote"><b>① 문제</b> — 먼저 답의 항목' + (targetN >= 2 ? '(' + targetN + '개)' : '') + '을 떠올려 보세요. 두문자는 다음 단계에서 나옵니다.</div>' +
         '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>② 두문자</b> 보기</div>' +
@@ -3212,6 +3309,7 @@
             '</div>'
           : bodyHtml) +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
+        missTagBar(c.id) +
         '<div class="grades">' +
           GRADES.map(g => {
             const pl = planNextReview(st, g.g);
@@ -6909,6 +7007,24 @@
       toggleWeakItem(btn.getAttribute("data-id"), +btn.getAttribute("data-idx"));
       return;
     }
+    if (act === "miss-tag") {
+      // 다시 그리면서 정본 조문 스크롤이 맨 위로 튀지 않게 위치를 살린다.
+      const body = $("#cardStage .cbody");
+      const sc = body ? body.scrollTop : 0;
+      toggleMissTag(btn.getAttribute("data-id"), btn.getAttribute("data-tag"));
+      paintStage();
+      const nb = $("#cardStage .cbody");
+      if (nb && sc) nb.scrollTop = sc;
+      return;
+    }
+    if (act === "miss-tag-filter") {
+      const t = btn.getAttribute("data-tag") || "";
+      missTagFilter = t && missTagDef(t) ? t : null;
+      cardPos = 0; cardStep = 0;
+      syncCardTabs();
+      paintStage();
+      return;
+    }
     if (act === "card-flip") {
       if (e.target.closest("textarea, input, button:not([data-act='card-flip']), a, details, summary, .cweak-btn")) return;
       advanceCard();
@@ -7234,6 +7350,8 @@
     const t = e.target;
     const tag = t && t.tagName ? t.tagName.toLowerCase() : "";
     if (tag === "input" || tag === "textarea" || tag === "select") return;
+    // 버튼에 초점이 있을 때 Space·Enter는 그 버튼만 누른다(칩 토글과 카드 넘김 동시 발동 방지).
+    if (tag === "button" && (e.key === " " || e.key === "Enter")) return;
     if (e.key === " " || e.key === "Enter") { e.preventDefault(); advanceCard(); return; }
     if (e.key === "ArrowRight") { e.preventDefault(); moveCard(1); return; }
     if (e.key === "ArrowLeft") { e.preventDefault(); stepBack(); return; }
