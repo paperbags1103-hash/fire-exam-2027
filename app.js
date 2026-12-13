@@ -1675,19 +1675,27 @@
     return out.filter(b => b[1] > b[0]);
   }
 
-  /* ---------- 5.1b2 🚒 8비트 소방관 · 소방서 (조작 없이 누적 순공부로 자동 성장) ----------
+  /* ---------- 5.1b2 🦆 무표정 오리 · 12단계 성장 (조작 없이 누적 순공부로 자동 성장) ----------
      fx27_study 의 days·sessions 만 읽어서 그립니다. 새 저장 키를 만들지 않습니다.
-     · 진화: 누적 순공부 0 / 300 / 700 / 1,200 / 1,500시간 → Lv.1~5 (FH_LEVELS 한 곳에서 바꾼다)
+     · 진화: 누적 순공부 0 / 50 / 100 / 200 / 300 / 450 / 600 / 800 / 1,000 / 1,200 / 1,400 / 1,600시간
+       → Lv.1~12 (FH_LEVELS 한 곳에서 바꾼다)
      · 컨디션: 오늘 기록·체류 순공부율(타임라인과 같은 식)·초시계 상태로만 판정 */
   const FH_HOUR = 3600000;
   const FH_LEVELS = [
-    { lv: 1, rank: "수습 대원", need: 0, img: "lv1-rookie", place: "간이 초소" },
-    { lv: 2, rank: "기사", need: 300, img: "lv2-engineer", place: "벽돌 차고" },
-    { lv: 3, rank: "점검반장", need: 700, img: "lv3-captain", place: "망루 · 소방차" },
-    { lv: 4, rank: "현장 지휘관", need: 1200, img: "lv4-commander", place: "2차고 지휘본부" },
-    { lv: 5, rank: "소방시설관리사", need: 1500, img: "lv5-master", place: "풀스펙 방재센터" }
+    { lv: 1, rank: "알 깨는 아기 오리", tag: "아기", need: 0, img: "duck-01", place: "알 껍질" },
+    { lv: 2, rank: "아아 입문 오리", tag: "아아", need: 50, img: "duck-02", place: "첫 아아" },
+    { lv: 3, rank: "헤드폰 오리", tag: "헤드폰", need: 100, img: "duck-03", place: "몰입 모드" },
+    { lv: 4, rank: "안경 쓴 오리", tag: "안경", need: 200, img: "duck-04", place: "정독 모드" },
+    { lv: 5, rank: "법전 든 오리", tag: "법전", need: 300, img: "duck-05", place: "조문 정독" },
+    { lv: 6, rank: "목도리 오리", tag: "목도리", need: 450, img: "duck-06", place: "새벽 3시" },
+    { lv: 7, rank: "가방 멘 오리", tag: "가방", need: 600, img: "duck-07", place: "출퇴근길" },
+    { lv: 8, rank: "망토 오리", tag: "망토", need: 800, img: "duck-08", place: "각성" },
+    { lv: 9, rank: "조수 거느린 오리", tag: "조수", need: 1000, img: "duck-09", place: "2인 1조" },
+    { lv: 10, rank: "은빛 왕관 오리", tag: "은관", need: 1200, img: "duck-10", place: "은빛 왕좌" },
+    { lv: 11, rank: "황금 왕관 오리", tag: "금관", need: 1400, img: "duck-11", place: "황금 왕좌" },
+    { lv: 12, rank: "전설의 합격 오리", tag: "전설", need: 1600, img: "duck-12", place: "합격 증서" }
   ];
-  const FH_IMG_V = "?v=20261214a";
+  const FH_IMG_V = "?v=20261214b";
   const FH_PAUSE_SLEEP = 40 * 60000;   // 일시정지가 이만큼 길면 졸음 모드
 
   function fhTotalMs() {
@@ -1703,6 +1711,10 @@
   }
   function fhHours(n) {
     return n >= 1000 ? Math.round(n).toLocaleString("ko-KR") : (Math.round(n * 10) / 10).toFixed(1);
+  }
+  // 단계 경계는 정수로만 보여 준다 (50h · 300h · 1,600h)
+  function fhNeed(n) {
+    return Math.round(n).toLocaleString("ko-KR") + "h";
   }
   // 그 날의 체류 순공부율 — 타임라인(timelineBodyHtml)과 같은 식을 그대로 씁니다.
   function fhDayRatio(iso) {
@@ -1745,17 +1757,17 @@
     return { mode: mode, ratio: r, todayMs: savedLive, pausedMs: pausedMs, running: running };
   }
   const FH_MODES = {
-    wait: { icon: "🌅", text: "첫 출동 대기 중", alt: "대기" },
-    hot: { icon: "🔥", text: "아아 수혈 완료 · 출동 대기", alt: "열공" },
-    warm: { icon: "☕", text: "1차 커피 충전 중", alt: "워밍업" },
-    sleep: { icon: "💤", text: "헬멧 벗고 꾸벅꾸벅… 복귀 시급", alt: "졸음" }
+    wait: { icon: "🌅", text: "알에서 나올 준비 중", alt: "대기" },
+    hot: { icon: "🔥", text: "아아 수혈 완료 · 몰입 중", alt: "열공" },
+    warm: { icon: "☕", text: "아아 리필 타임", alt: "워밍업" },
+    sleep: { icon: "💤", text: "헤드폰 흘러내림… 복귀 시급", alt: "졸음" }
   };
   function fhImgSrc(lvIdx, mode) {
-    return "assets/pixel/" + (mode === "sleep" ? "state-sleepy" : FH_LEVELS[lvIdx].img) + ".png" + FH_IMG_V;
+    return "assets/pixel/" + (mode === "sleep" ? "duck-sleepy" : FH_LEVELS[lvIdx].img) + ".png" + FH_IMG_V;
   }
   function fhNoteText(td) {
     const r = td.ratio;
-    if (td.mode === "wait") return "오늘 기록 없음 — 타이머를 켜면 출동 준비 완료";
+    if (td.mode === "wait") return "오늘 기록 없음 — 타이머를 켜면 오리가 알을 깨고 나옵니다";
     const head = "오늘 " + fmtDur(td.todayMs);
     if (r.ratio === null) return head + " · 시간대 기록이 없어 체류 순공부율은 못 냅니다";
     const tail = "체류 " + fmtDur(r.stay) + " 중 공부 " + fmtDur(r.drawnMs) + " · 체류 순공부율 " + r.ratio + "%";
@@ -1770,16 +1782,19 @@
       const pct = nx ? Math.max(0, Math.min(100, (h - o.need) / (nx.need - o.need) * 100))
         : (h >= o.need ? 100 : 0);
       s += '<i class="fh-seg' + (pct >= 100 ? " full" : h >= o.need ? " on" : "") + '" title="Lv.' + o.lv + " " +
-        esc(o.rank) + " · " + fhHours(o.need) + 'h"><b style="width:' + pct.toFixed(1) + '%"></b></i>';
+        esc(o.rank) + " · " + fhNeed(o.need) + '"><b style="width:' + pct.toFixed(1) + '%"></b></i>';
     });
     return s + '</div>';
   }
-  function fhLadderHtml(idx) {
-    let s = '<ol class="fh-ladder" aria-label="성장 단계">';
+  // 12단계 마일스톤 — 어느 화면 폭에서도 한눈에 목표를 보도록 칩 그리드로 깐다.
+  // (넓은 화면은 카드 오른쪽 2열, 좁은 화면은 카드 아래쪽 여러 열)
+  function fhMilesHtml(idx) {
+    let s = '<ol class="fh-miles" aria-label="성장 단계 12단계">';
     FH_LEVELS.forEach((o, i) => {
-      s += '<li class="' + (i < idx ? "done" : i === idx ? "done now" : "") + '">' +
-        '<span class="fl-lv">Lv.' + o.lv + '</span><b>' + esc(o.rank) + '</b>' +
-        '<em>' + (o.need ? fhHours(o.need) + 'h' : '—') + '</em></li>';
+      s += '<li class="' + (i < idx ? "done" : i === idx ? "done now" : "") + '" title="Lv.' + o.lv + " " +
+        esc(o.rank) + " · 누적 " + fhNeed(o.need) + '">' +
+        '<span class="fm-lv">' + o.lv + '</span><b>' + esc(o.tag) + '</b>' +
+        '<em>' + fhNeed(o.need) + '</em></li>';
     });
     return s + '</ol>';
   }
@@ -1793,16 +1808,16 @@
     const m = FH_MODES[td.mode];
     const left = next ? Math.max(0, next.need - h) : 0;
     const nextTxt = next
-      ? "다음 " + next.lv + "단계 " + next.rank + "까지 " + fhHours(left) + "h"
-      : "최고 단계 · " + fhHours(cur.need) + "h 돌파";
-    return '<div class="sec"><div class="sec-head"><h2>🚒 소방서 성장</h2>' +
-        '<span class="sub">누적 순공부 시간만큼 소방관과 소방서가 자랍니다 — 따로 누를 것은 없습니다</span></div>' +
+      ? "다음 목표 Lv." + next.lv + " " + next.rank + "까지 " + fhHours(left) + "h 남음"
+      : "최종 단계 · 누적 " + fhHours(cur.need) + "h 돌파";
+    return '<div class="sec"><div class="sec-head"><h2>🦆 오리 성장</h2>' +
+        '<span class="sub">누적 순공부 시간만큼 무표정 오리가 한 단계씩 자랍니다 — 따로 누를 것은 없습니다</span></div>' +
       '<div class="fhcard" data-fh="card" data-lv="' + cur.lv + '" data-mode="' + td.mode + '">' +
         '<div class="fh-art"><img data-fh="img" src="' + fhImgSrc(idx, td.mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="Lv.' +
           cur.lv + " " + esc(cur.rank) + " · " + esc(m.alt) + ' 상태"></div>' +
         '<div class="fh-body">' +
           '<div class="fh-row1">' +
-            '<span class="fh-lv">Lv.' + cur.lv + '</span>' +
+            '<span class="fh-lv">Lv.' + cur.lv + ' / 12</span>' +
             '<b class="fh-rank">' + esc(cur.rank) + '</b>' +
             '<span class="fh-place">' + esc(cur.place) + '</span>' +
           '</div>' +
@@ -1812,7 +1827,7 @@
           '<div data-fh="rail">' + fhRailHtml(h) + '</div>' +
           '<div class="fh-next" data-fh="next">' + esc(nextTxt) + '</div>' +
         '</div>' +
-        fhLadderHtml(idx) +
+        fhMilesHtml(idx) +
       '</div></div>';
   }
   // 1초마다(초시계 tick) 바뀐 값만 다시 칠합니다 — 화면 전체를 다시 그리지 않습니다.
@@ -1830,8 +1845,8 @@
     if (card.dataset.lv !== String(cur.lv) || card.dataset.mode !== td.mode) { renderStudy(); return; }
     const set = (sel, v) => { const n = card.querySelector(sel); if (n && n.textContent !== v) n.textContent = v; };
     set('[data-fh="hours"]', fhHours(h));
-    set('[data-fh="next"]', next ? "다음 " + next.lv + "단계 " + next.rank + "까지 " + fhHours(left) + "h"
-      : "최고 단계 · " + fhHours(cur.need) + "h 돌파");
+    set('[data-fh="next"]', next ? "다음 목표 Lv." + next.lv + " " + next.rank + "까지 " + fhHours(left) + "h 남음"
+      : "최종 단계 · 누적 " + fhHours(cur.need) + "h 돌파");
     set('[data-fh="note"]', fhNoteText(td));
     const rail = card.querySelector('[data-fh="rail"]');
     if (rail) { const html = fhRailHtml(h); if (rail.innerHTML !== html) rail.innerHTML = html; }

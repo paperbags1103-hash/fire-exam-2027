@@ -1054,11 +1054,11 @@ html[data-theme="dark"] .tlnow{color:var(--brand2)}
 .effnote b{color:var(--ink2);font-weight:800}
 .effempty{font-size:11.3px;color:var(--muted);line-height:1.55;background:var(--card2);border:1px dashed var(--line2);border-radius:10px;padding:11px 13px}
 
-/* ---------- 🚒 8비트 소방관 · 소방서 성장 (누적 순공부 5단계 · 오늘 컨디션) ---------- */
-.fhcard{display:flex;align-items:stretch;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow)}
+/* ---------- 🦆 무표정 오리 · 12단계 성장 (누적 순공부 · 오늘 컨디션 · 졸음) ---------- */
+.fhcard{display:flex;flex-wrap:wrap;align-items:stretch;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow);container-type:inline-size}
 .fh-art{flex:none;width:160px;height:160px;border-radius:13px;background:#f7f5f0;box-shadow:inset 0 0 0 1px rgba(20,23,29,.09);display:grid;place-items:center;overflow:hidden}
 .fh-art>img{width:100%;height:100%;object-fit:contain;image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;display:block}
-.fh-body{flex:1 1 auto;min-width:0;max-width:640px;display:flex;flex-direction:column;gap:7px;justify-content:center}
+.fh-body{flex:1 1 320px;min-width:0;max-width:640px;display:flex;flex-direction:column;gap:7px;justify-content:center}
 .fh-row1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .fh-lv{font-size:10.5px;font-weight:900;letter-spacing:.02em;background:var(--brand);color:#fff;border-radius:99px;padding:2px 8px;font-variant-numeric:tabular-nums}
 html[data-theme="dark"] .fh-lv{color:#140806}
@@ -1077,16 +1077,23 @@ html[data-theme="dark"] .fh-lv{color:#140806}
 .fh-rail{display:flex;align-items:stretch;gap:4px;height:9px;margin:3px 0 1px}
 .fh-seg{flex:1 1 0;position:relative;background:var(--line);border-radius:2px;overflow:hidden}
 .fh-seg>b{display:block;height:100%;width:0;background:var(--brand);border-radius:2px;transition:width .45s ease}
-.fh-ladder{flex:none;display:none;list-style:none;margin:0;padding:0 0 0 14px;border-left:1px dashed var(--line);gap:3px;flex-direction:column;justify-content:center}
-.fh-ladder>li{display:flex;align-items:baseline;gap:6px;font-size:11px;color:var(--muted);white-space:nowrap}
-.fh-ladder>li>b{font-weight:800;color:var(--muted)}
-.fh-ladder>li>em{font-style:normal;font-size:10px;font-variant-numeric:tabular-nums;margin-left:auto;padding-left:8px}
-.fh-ladder>li.done>span,.fh-ladder>li.done>b{color:var(--ink2)}
-.fh-ladder>li.now>span{background:var(--brand);color:#fff;border-color:var(--brand)}
-html[data-theme="dark"] .fh-ladder>li.now>span{color:#140806}
-.fh-ladder>li.now>b{color:var(--ink);font-weight:900}
-.fl-lv{font-size:9.5px;font-weight:900;border-radius:4px;padding:1px 4px;background:var(--card2);border:1px solid var(--line);font-variant-numeric:tabular-nums}
-@media (min-width:1120px){ .fh-ladder{display:flex;min-width:190px} }
+/* 12단계 마일스톤 — 좁은 화면은 카드 아래 여러 열, 넓은 화면은 오른쪽 2열 */
+.fh-miles{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:4px;list-style:none;margin:2px 0 0;padding:9px 0 0;border-top:1px dashed var(--line);align-content:center}
+.fh-miles>li{display:flex;align-items:center;gap:5px;min-width:0;font-size:10.5px;color:var(--muted);background:var(--card2);border:1px solid var(--line);border-radius:7px;padding:3px 6px;white-space:nowrap;overflow:hidden}
+.fh-miles>li>b{font-weight:800;font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.fh-miles>li>em{font-style:normal;font-size:9.5px;font-variant-numeric:tabular-nums;margin-left:auto;color:var(--muted);flex:none}
+.fm-lv{flex:none;font-size:9px;font-weight:900;border-radius:4px;padding:1px 3px;min-width:15px;text-align:center;background:var(--line);color:var(--ink2);font-variant-numeric:tabular-nums}
+.fh-miles>li.done{border-color:color-mix(in srgb,var(--brand) 34%,var(--line))}
+.fh-miles>li.done>.fm-lv{background:color-mix(in srgb,var(--brand) 26%,var(--card2));color:var(--brand)}
+.fh-miles>li.done>b{color:var(--ink2)}
+.fh-miles>li.now{border-color:var(--brand);background:var(--brand-soft)}
+.fh-miles>li.now>.fm-lv{background:var(--brand);color:#fff}
+html[data-theme="dark"] .fh-miles>li.now>.fm-lv{color:#140806}
+.fh-miles>li.now>b{color:var(--brand);font-weight:900}
+.fh-miles>li.now>em{color:var(--brand)}
+@container (min-width:720px){
+  .fh-miles{flex:0 0 216px;grid-template-columns:repeat(2,minmax(0,1fr));border-top:0;border-left:1px dashed var(--line);margin:0;padding:0 0 0 12px;gap:3px}
+}
 .fh-next{font-size:11px;font-weight:800;color:var(--ink2)}
 @media (max-width:640px){
   .fhcard{gap:11px;padding:12px;border-radius:15px}
@@ -1096,14 +1103,23 @@ html[data-theme="dark"] .fh-ladder>li.now>span{color:#140806}
   .fh-cond{font-size:11.3px}
   .fh-next{font-size:10.5px}
   .fh-hours>em{font-size:10.2px}
+  .fh-miles{grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:3px}
+  .fh-miles>li{font-size:10px;padding:2px 5px}
 }
 @media (max-width:480px){
   .fh-cond{white-space:normal;overflow:visible;line-height:1.35;align-items:flex-start}
   .fh-ci{margin-top:1px}
 }
+@media (max-width:380px){
+  /* 아주 좁은 화면: 이름 대신 단계 번호 + 목표 시간만 (칸이 잘리지 않게) */
+  .fh-miles{grid-template-columns:repeat(auto-fit,minmax(62px,1fr))}
+  .fh-miles>li>b{display:none}
+  .fh-miles>li>em{margin-left:auto}
+}
 @media (max-width:360px){
-  .fhcard{flex-direction:column;align-items:flex-start;gap:10px}
-  .fh-body{max-width:none;width:100%}
+  .fhcard{flex-direction:column;align-items:center;gap:10px}
+  .fh-body{flex:0 0 auto;max-width:none;width:100%}
+  .fh-miles{flex:0 0 auto;width:100%}
 }
 
 .timerpill{position:fixed;right:18px;bottom:18px;z-index:45;display:flex;align-items:center;gap:6px;background:var(--ink);color:var(--bg);border-radius:99px;padding:5px 6px 5px 12px;box-shadow:0 10px 28px rgba(0,0,0,.26)}
