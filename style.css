@@ -1129,7 +1129,7 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 .scard.back.has-draft .recall-compare{margin:0;border-color:color-mix(in srgb,var(--blue) 30%,var(--line));background:color-mix(in srgb,var(--blue) 7%,var(--card))}
 html[data-theme="dark"] .scard.back.has-draft .recall-compare{border-color:color-mix(in srgb,var(--blue) 34%,var(--line));background:color-mix(in srgb,var(--blue) 11%,var(--card))}
 .scard.back.has-draft .recall-compare>span{color:var(--blue)}
-.scard.back.has-draft .compare-right .cbody{border-left:3px solid color-mix(in srgb,var(--brand) 32%,var(--line));padding-left:12px}
+.scard.back.has-draft .compare-right .cbody{border-left:3px solid color-mix(in srgb,var(--brand) 32%,var(--line));padding-left:12px;overflow-x:hidden}
 @media (min-width:760px){
   .scard.back.has-draft .compare-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px}
   .scard.back.has-draft .compare-left{position:sticky;top:16px}
