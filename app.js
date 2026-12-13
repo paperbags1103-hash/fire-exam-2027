@@ -1024,6 +1024,7 @@
     const nb = $("#navStudy");
     if (nb) { const v = fmtMinShort(live); if (nb.textContent !== v) nb.textContent = v; }
     if (view === "study") paintTimelineLive();
+    if (view === "study") paintFirehouse();
     paintTimerPill();
   }
 
@@ -1390,6 +1391,8 @@
       '</div>' +
     '</div>';
 
+    h += fhCardHtml();
+
     h += '<div class="sgrid">' +
       sstat("hot", "연속 공부일", st.streak + "<small>일</small>", "하루 1분 이상 공부한 날") +
       sstat("", "이번 주", fmtDur(st.week), "월요일부터 오늘까지") +
@@ -1670,6 +1673,168 @@
     });
     if (ses.e > cur) out.push([cur, ses.e]);
     return out.filter(b => b[1] > b[0]);
+  }
+
+  /* ---------- 5.1b2 🚒 8비트 소방관 · 소방서 (조작 없이 누적 순공부로 자동 성장) ----------
+     fx27_study 의 days·sessions 만 읽어서 그립니다. 새 저장 키를 만들지 않습니다.
+     · 진화: 누적 순공부 0 / 100 / 250 / 500 / 1,000시간 → Lv.1~5 (임시 배율 — FH_SCALE)
+     · 컨디션: 오늘 기록·체류 순공부율(타임라인과 같은 식)·초시계 상태로만 판정 */
+  const FH_HOUR = 3600000;
+  const FH_LEVELS = [
+    { lv: 1, rank: "수습 대원", need: 0, img: "lv1-rookie", place: "간이 초소" },
+    { lv: 2, rank: "기사", need: 300, img: "lv2-engineer", place: "벽돌 차고" },
+    { lv: 3, rank: "점검반장", need: 700, img: "lv3-captain", place: "망루 · 소방차" },
+    { lv: 4, rank: "현장 지휘관", need: 1200, img: "lv4-commander", place: "2차고 지휘본부" },
+    { lv: 5, rank: "소방시설관리사", need: 1500, img: "lv5-master", place: "풀스펙 방재센터" }
+  ];
+  const FH_IMG_V = "?v=20261214a";
+  const FH_PAUSE_SLEEP = 40 * 60000;   // 일시정지가 이만큼 길면 졸음 모드
+
+  function fhTotalMs() {
+    let t = 0;
+    Object.keys(study.days || {}).forEach(k => { t += study.days[k]; });
+    return t + timerElapsed();          // 저장 전 측정 중인 몫까지 누적에 넣는다
+  }
+  function fhLevelIdx(ms) {
+    const h = ms / FH_HOUR;
+    let idx = 0;
+    for (let i = FH_LEVELS.length - 1; i >= 0; i--) { if (h >= FH_LEVELS[i].need) { idx = i; break; } }
+    return idx;
+  }
+  function fhHours(n) {
+    return n >= 1000 ? Math.round(n).toLocaleString("ko-KR") : (Math.round(n * 10) / 10).toFixed(1);
+  }
+  // 그 날의 체류 순공부율 — 타임라인(timelineBodyHtml)과 같은 식을 그대로 씁니다.
+  function fhDayRatio(iso) {
+    const base = studyDayStart(iso);
+    const saved = studyMs(iso);
+    const isToday = iso === studyToday();
+    const live = isToday ? liveSession() : null;
+    const rows = [];
+    daySessions(iso).forEach(x => rows.push({ s: x.s, e: x.e, ms: x.ms }));
+    if (isToday) daySessions(addDays(iso, 1)).forEach(x => { if (x.s < base + DAY_MS) rows.push({ s: x.s, e: x.e, ms: x.ms }); });
+    if (live) rows.push(live);
+    let first = 0, last = 0;
+    rows.forEach(r => {
+      const s = Math.max(r.s, base), e = Math.min(r.e, base + DAY_MS);
+      if (e <= s) return;
+      first = first ? Math.min(first, s) : s;
+      last = last ? Math.max(last, e) : e;
+    });
+    if (!first) return { saved: saved, stay: 0, drawnMs: 0, ratio: null, live: live };
+    const stay = Math.max(0, last - first);
+    const drawnMs = Math.min(saved, daySessionMs(iso)) + (live ? live.ms : 0);
+    const ratio = stay > 0 ? Math.round(Math.min(1, drawnMs / stay) * 100) : null;
+    return { saved: saved, stay: stay, drawnMs: drawnMs, ratio: ratio, live: live };
+  }
+  // 오늘 컨디션 — 대기 / 열공 / 워밍업 / 졸음
+  function fhToday() {
+    const iso = studyToday();
+    const r = fhDayRatio(iso);
+    const savedLive = studyMs(iso) + timerElapsed();
+    const running = !!timer.running;
+    const pausedMs = (!running && timerElapsed() > 0 && timer.pausedAt) ? Math.max(0, Date.now() - timer.pausedAt) : 0;
+    let mode;
+    if (running) mode = "hot";
+    else if (savedLive >= 60000 && pausedMs >= FH_PAUSE_SLEEP) mode = "sleep";
+    else if (savedLive < 60000) mode = "wait";
+    else if (r.ratio === null) mode = "warm";       // 시간대 기록이 없어 비율을 못 내는 날(직접 입력)
+    else if (r.ratio >= 60) mode = "hot";
+    else if (r.ratio >= 45) mode = "warm";
+    else mode = "sleep";
+    return { mode: mode, ratio: r, todayMs: savedLive, pausedMs: pausedMs, running: running };
+  }
+  const FH_MODES = {
+    wait: { icon: "🌅", text: "첫 출동 대기 중", alt: "대기" },
+    hot: { icon: "🔥", text: "아아 수혈 완료 · 출동 대기", alt: "열공" },
+    warm: { icon: "☕", text: "1차 커피 충전 중", alt: "워밍업" },
+    sleep: { icon: "💤", text: "헬멧 벗고 꾸벅꾸벅… 복귀 시급", alt: "졸음" }
+  };
+  function fhImgSrc(lvIdx, mode) {
+    return "assets/pixel/" + (mode === "sleep" ? "state-sleepy" : FH_LEVELS[lvIdx].img) + ".png" + FH_IMG_V;
+  }
+  function fhNoteText(td) {
+    const r = td.ratio;
+    if (td.mode === "wait") return "오늘 기록 없음 — 타이머를 켜면 출동 준비 완료";
+    const head = "오늘 " + fmtDur(td.todayMs);
+    if (r.ratio === null) return head + " · 시간대 기록이 없어 체류 순공부율은 못 냅니다";
+    const tail = "체류 " + fmtDur(r.stay) + " 중 공부 " + fmtDur(r.drawnMs) + " · 체류 순공부율 " + r.ratio + "%";
+    if (td.mode === "sleep" && td.pausedMs >= FH_PAUSE_SLEEP) return head + " · 일시정지 " + fmtDur(td.pausedMs) + " — 복귀하면 다시 돌아옵니다";
+    return head + " · " + tail;
+  }
+  // 5단계 레일 — 칸 하나가 한 단계, 지금 단계 칸만 채워지는 중입니다.
+  function fhRailHtml(h) {
+    let s = '<div class="fh-rail">';
+    FH_LEVELS.forEach((o, i) => {
+      const nx = FH_LEVELS[i + 1];
+      const pct = nx ? Math.max(0, Math.min(100, (h - o.need) / (nx.need - o.need) * 100))
+        : (h >= o.need ? 100 : 0);
+      s += '<i class="fh-seg' + (pct >= 100 ? " full" : h >= o.need ? " on" : "") + '" title="Lv.' + o.lv + " " +
+        esc(o.rank) + " · " + fhHours(o.need) + 'h"><b style="width:' + pct.toFixed(1) + '%"></b></i>';
+    });
+    return s + '</div>';
+  }
+  function fhLadderHtml(h, idx) {
+    let s = '<ol class="fh-ladder" aria-label="성장 단계">';
+    FH_LEVELS.forEach((o, i) => {
+      s += '<li class="' + (i < idx ? "done" : i === idx ? "done now" : "") + '">' +
+        '<span class="fl-lv">Lv.' + o.lv + '</span><b>' + esc(o.rank) + '</b>' +
+        '<em>' + (o.need ? fhHours(o.need) + 'h' : '—') + '</em></li>';
+    });
+    return s + '</ol>';
+  }
+  function fhCardHtml() {
+    const total = fhTotalMs();
+    const h = total / FH_HOUR;
+    const idx = fhLevelIdx(total);
+    const cur = FH_LEVELS[idx];
+    const next = idx < FH_LEVELS.length - 1 ? FH_LEVELS[idx + 1] : null;
+    const td = fhToday();
+    const m = FH_MODES[td.mode];
+    const left = next ? Math.max(0, next.need - h) : 0;
+    const nextTxt = next
+      ? "다음 " + next.lv + "단계 " + next.rank + "까지 " + fhHours(left) + "h"
+      : "최고 단계 · " + fhHours(cur.need) + "h 돌파";
+    return '<div class="sec"><div class="sec-head"><h2>🚒 소방서 성장</h2>' +
+        '<span class="sub">누적 순공부 시간만큼 소방관과 소방서가 자랍니다 — 따로 누를 것은 없습니다</span></div>' +
+      '<div class="fhcard" data-fh="card" data-lv="' + cur.lv + '" data-mode="' + td.mode + '">' +
+        '<div class="fh-art"><img data-fh="img" src="' + fhImgSrc(idx, td.mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="Lv.' +
+          cur.lv + " " + esc(cur.rank) + " · " + esc(m.alt) + ' 상태"></div>' +
+        '<div class="fh-body">' +
+          '<div class="fh-row1">' +
+            '<span class="fh-lv">Lv.' + cur.lv + '</span>' +
+            '<b class="fh-rank">' + esc(cur.rank) + '</b>' +
+            '<span class="fh-place">' + esc(cur.place) + '</span>' +
+          '</div>' +
+          '<div class="fh-cond" data-fh="cond"><span class="fh-ci" aria-hidden="true">' + m.icon + '</span>' + esc(m.text) + '</div>' +
+          '<div class="fh-hours"><b data-fh="hours">' + fhHours(h) + '</b><span>h 누적 순공부</span>' +
+            '<em data-fh="note">' + esc(fhNoteText(td)) + '</em></div>' +
+          '<div data-fh="rail">' + fhRailHtml(h) + '</div>' +
+          '<div class="fh-next" data-fh="next">' + esc(nextTxt) + '</div>' +
+        '</div>' +
+        fhLadderHtml(h, idx) +
+      '</div></div>';
+  }
+  // 1초마다(초시계 tick) 바뀐 값만 다시 칠합니다 — 화면 전체를 다시 그리지 않습니다.
+  function paintFirehouse() {
+    const card = document.querySelector('[data-fh="card"]');
+    if (!card) return;
+    const total = fhTotalMs();
+    const h = total / FH_HOUR;
+    const idx = fhLevelIdx(total);
+    const cur = FH_LEVELS[idx];
+    const next = idx < FH_LEVELS.length - 1 ? FH_LEVELS[idx + 1] : null;
+    const td = fhToday();
+    const left = next ? Math.max(0, next.need - h) : 0;
+    // 단계나 컨디션이 바뀌면 그때만 카드를 다시 그립니다 (이미지 교체 포함).
+    if (card.dataset.lv !== String(cur.lv) || card.dataset.mode !== td.mode) { renderStudy(); return; }
+    const set = (sel, v) => { const n = card.querySelector(sel); if (n && n.textContent !== v) n.textContent = v; };
+    set('[data-fh="hours"]', fhHours(h));
+    set('[data-fh="next"]', next ? "다음 " + next.lv + "단계 " + next.rank + "까지 " + fhHours(left) + "h"
+      : "최고 단계 · " + fhHours(cur.need) + "h 돌파");
+    set('[data-fh="note"]', fhNoteText(td));
+    const rail = card.querySelector('[data-fh="rail"]');
+    if (rail) { const html = fhRailHtml(h); if (rail.innerHTML !== html) rail.innerHTML = html; }
   }
 
   /* ---------- 5.1c 세션 추가 (시작~종료 시각을 직접 넣기) ---------- */
