@@ -252,6 +252,14 @@ html[data-theme="dark"] .badge.top7{color:var(--brand2)}
 .tab:hover{border-color:var(--line2);color:var(--ink)}
 .tab.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 html[data-theme="dark"] .tab.on{color:#0c0f14}
+/* 🌙 오늘 흔들림 — 오늘 '모름·어려움'으로 채점한 카드(저녁 10분 재확인) */
+.tab.miss.hot{border-color:color-mix(in srgb,var(--red) 45%,var(--line));background:var(--red-soft);color:var(--red)}
+.tab.miss.hot b{background:var(--red);color:#fff;border-radius:99px;padding:0 6px;opacity:1}
+html[data-theme="dark"] .tab.miss.hot b{color:#1a1112}
+.tab.miss.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.tab.miss.on.hot{background:var(--red);border-color:var(--red);color:#fff}
+html[data-theme="dark"] .tab.miss.on.hot{background:var(--red);border-color:var(--red);color:#1a1112}
+html[data-theme="dark"] .tab.miss.on.hot b{background:#1a1112;color:var(--red)}
 .search{flex:1;min-width:170px;display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 10px}
 .search svg{flex:none;opacity:.45}
 .search input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:8px 0;outline:none}

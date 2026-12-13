@@ -490,6 +490,9 @@
           ease: typeof v.ease === "number" ? Math.min(3.0, Math.max(1.3, v.ease)) : 2.5,
           lapses: Number(v.lapses) || 0,
           relearn: !!v.relearn,
+          // 오늘 흔들린 카드(당일 0·1 채점)와 저녁 재확인 완료 날짜 — Gist 동기화로 PC·폰이 함께 본다.
+          todayMiss: /^\d{4}-\d{2}-\d{2}$/.test(String(v.todayMiss || "")) ? String(v.todayMiss) : null,
+          missDone: /^\d{4}-\d{2}-\d{2}$/.test(String(v.missDone || "")) ? String(v.missDone) : null,
           // 조문별 '!' 약점 마킹은 복습 일정과 별개 값이다 — 다시 불러올 때도 그대로 살린다.
           weakItems: Array.isArray(v.weakItems) ? v.weakItems.map(Number).filter(n => Number.isFinite(n) && n >= 0) : []
         };
@@ -508,7 +511,9 @@
           grade: typeof v.grade === "number" ? v.grade : null,
           ease: typeof v.ease === "number" ? Math.min(3.0, Math.max(1.3, v.ease)) : 2.5,
           lapses: Number(v.lapses) || 0,
-          relearn: !!v.relearn
+          relearn: !!v.relearn,
+          todayMiss: /^\d{4}-\d{2}-\d{2}$/.test(String(v.todayMiss || "")) ? String(v.todayMiss) : null,
+          missDone: /^\d{4}-\d{2}-\d{2}$/.test(String(v.missDone || "")) ? String(v.missDone) : null
         };
       });
     }
@@ -2684,6 +2689,43 @@
     if (!st || !st.nextReview) return true;
     return diffDays(today(), st.nextReview) >= 0;
   }
+
+  /* ---------- 2026-12-13 오늘 흔들린 카드 (저녁 10분 재확인) ----------
+     당일 채점에서 '모름(다시, 0)'이나 '어려움(애매, 1)'이 나온 카드를 그날 저녁까지 모아 둔다.
+     기준은 카드 상태에 남는 todayMiss(날짜) 한 값 — fx27_cards·fx27_cloze_cards에 함께 실려
+     Gist 동기화로 오전에 폰에서 푼 카드가 저녁 PC의 같은 목록에 뜬다.
+     재학습에서 '좋음' 이상을 받아도 todayMiss는 지우지 않는다(오늘 하루 목록 유지).
+     이 탭 안에서 '좋음' 이상으로 다시 채점하면 missDone(날짜)이 붙어 목록에서 빠진다. */
+  function markTodayMiss(id) {
+    const d = today();
+    if (S.cards[id] && S.cards[id].todayMiss !== d) { S.cards[id].todayMiss = d; save("fx27_cards", S.cards); }
+    if (S.clozeCards[id] && S.clozeCards[id].todayMiss !== d) { S.clozeCards[id].todayMiss = d; save("fx27_cloze_cards", S.clozeCards); }
+  }
+
+  function missedTodayState(st) {
+    if (!st) return false;
+    const d = today();
+    if (st.missDone === d) return false;                 // 오늘 저녁 재확인까지 끝낸 카드
+    if (st.todayMiss === d) return true;
+    if (st.relearn && st.last === d) return true;        // '다시'만 누르고 아직 재학습 전
+    return st.last === d && (st.grade === 0 || st.grade === 1);   // todayMiss가 없던 예전 기록 보완
+  }
+
+  function todayMissedCardIds() {
+    return CARDS.filter(c => missedTodayState(S.cards[c.id]) || missedTodayState(S.clozeCards[c.id])).map(c => c.id);
+  }
+
+  // 정렬용 — 오늘 '모름(0)'이었던 카드를 '어려움(1)'보다 앞에 둔다.
+  function missSeverity(id) {
+    const d = today();
+    let g = 9;
+    [S.cards[id], S.clozeCards[id]].forEach(st => {
+      if (!st || st.missDone === d) return;
+      if (st.todayMiss === d || (st.last === d && st.grade === 0) || (st.relearn && st.last === d)) g = Math.min(g, 0);
+      else if (st.last === d && st.grade === 1) g = Math.min(g, 1);
+    });
+    return g;
+  }
   function dueCards() { return CARDS.filter(c => cardDue(c, S.cards)); }
   function cardsSeen() { const m = activeCardMap(); return CARDS.filter(c => { const s = m[c.id]; return s && s.reps > 0; }).length; }
   function cardsTodayCount() { const m = activeCardMap(); return CARDS.filter(c => { const s = m[c.id]; return s && s.last === today(); }).length; }
@@ -2815,8 +2857,11 @@
 
   function cardDeckBase(filter) {
     const f = filter || cardFilter;
+    const missSet = Object.create(null);
+    if (f === "today-miss") todayMissedCardIds().forEach(id => { missSet[id] = true; });
     return CARDS.filter(c => {
       if (f === "all" || f === "today") return true;
+      if (f === "today-miss") return missSet[c.id] === true;
       if (f === "num") return c.kind === "num";
       if (f === "leech") return isLeech(activeCardMap()[c.id]);
       return c.code === f;
@@ -2826,13 +2871,20 @@
   function cardDeck() {
     const m = activeCardMap();
     const rq = activeRelearnQueue();
+    const missMode = cardFilter === "today-miss";
     let arr = cardDeckBase(cardFilter);
-    if (cardFilter === "today" || !showFutureCards) {
+    // 오늘 흔들린 카드는 오늘 이미 채점해 nextReview가 미래로 잡혀 있으므로 대기 여부와 무관하게 모두 낸다.
+    if (!missMode && (cardFilter === "today" || !showFutureCards)) {
       arr = arr.filter(c => cardDue(c, m));
     }
     arr = arr.slice().sort((a, b) => {
       const sa = m[a.id];
       const sb = m[b.id];
+      if (missMode) {
+        const qa = missSeverity(a.id);
+        const qb = missSeverity(b.id);
+        return qa - qb;
+      }
       const ra = sa && sa.relearn ? 1 : 0;
       const rb = sb && sb.relearn ? 1 : 0;
       if (ra !== rb) return ra - rb;   // 당일 재학습 카드는 뒤로
@@ -2880,6 +2932,7 @@
   /* ---------- 암기카드 화면 ---------- */
   function cardTabCount(f) {
     const base = cardDeckBase(f);
+    if (f === "today-miss") return base.length;          // 남은 저녁 재확인 장수 그대로
     if (f === "today" || !showFutureCards) return base.filter(cardDue).length;
     return base.length;
   }
@@ -2896,7 +2949,7 @@
       const hid = hiddenFutureCount(cardFilter);
       futBtn.classList.toggle("on", showFutureCards);
       futBtn.setAttribute("aria-pressed", showFutureCards ? "true" : "false");
-      futBtn.style.display = cardFilter === "today" ? "none" : "";
+      futBtn.style.display = (cardFilter === "today" || cardFilter === "today-miss") ? "none" : "";
       futBtn.innerHTML = showFutureCards
         ? '대기 카드 숨기기 (' + hid + '장)'
         : '대기 카드 포함 보기 (' + hid + '장)';
@@ -2911,11 +2964,14 @@
 
   function renderCards() {
     const tabBtn = (f, label) => '<button class="tab' + (cardFilter === f ? " on" : "") + '" type="button" data-act="card-filter" data-filter="' + f + '">' + label + ' <b>' + cardTabCount(f) + '</b></button>';
+    const missN = cardTabCount("today-miss");
+    const missTab = '<button class="tab miss' + (cardFilter === "today-miss" ? " on" : "") + (missN ? " hot" : "") + '" type="button" data-act="card-filter" data-filter="today-miss" title="오늘 모름·어려움으로 채점한 카드 — 저녁 10분 재확인">🌙 오늘 흔들림 <b>' + missN + '</b></button>';
     const hid = hiddenFutureCount(cardFilter);
 
     let h = "";
     h += '<div class="toolbar"><div class="tabs" id="cardTabs">' +
       tabBtn("today", "오늘 복습") +
+      missTab +
       tabBtn("all", "전체") +
       tabBtn("102", "NFTC 102") +
       tabBtn("103", "NFTC 103") +
@@ -2928,7 +2984,7 @@
       '</div><span class="spacer" style="flex:1"></span>' +
       '<button class="btn' + (clozeMode ? " on" : "") + '" id="clozeModeBtn" type="button" data-act="toggle-cloze-mode" aria-pressed="' + (clozeMode ? "true" : "false") + '">' +
       (clozeMode ? '✏️ 빈칸 퀴즈 ON' : '✏️ 빈칸 퀴즈') + '</button>' +
-      '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + (cardFilter === "today" ? ' style="display:none"' : '') + '>' +
+      '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + ((cardFilter === "today" || cardFilter === "today-miss") ? ' style="display:none"' : '') + '>' +
       (showFutureCards ? '대기 카드 숨기기 (' + hid + '장)' : '대기 카드 포함 보기 (' + hid + '장)') + '</button>' +
       '<span class="xs muted kbonly">Space 단계 넘기기 · 1~4 난이도 · ←→ 카드 이동</span></div>';
 
@@ -2952,7 +3008,9 @@
     const el = $("#deckCount");
     if (el) el.textContent = "이 덱 " + n + "장";
     const sub = $("#deckSub");
-    if (sub) sub.textContent = "훑은 카드 " + seen + "/" + n + " · 전체 " + cardsSeen() + "/" + CARDS.length;
+    if (sub) sub.textContent = cardFilter === "today-miss"
+      ? "저녁 10분 재확인 — 이 탭에서 '좋음' 이상을 누르면 목록에서 빠집니다"
+      : "훑은 카드 " + seen + "/" + n + " · 전체 " + cardsSeen() + "/" + CARDS.length;
     const bar = $("#deckBar");
     if (bar) bar.style.width = (n ? Math.round(seen / n * 100) : 0) + "%";
     const td = $("#deckToday");
@@ -3034,6 +3092,17 @@
     const deck = cardDeck();
     paintDeckMeta(deck);
 
+    if (!deck.length && cardFilter === "today-miss") {
+      box.innerHTML = '<div class="cempty">' +
+        '<b>오늘 흔들린 카드가 없습니다!</b>' +
+        '<span>오전에 \'모름\'이나 \'어려움\'으로 채점한 카드가 여기에 자동으로 모여 저녁 10분 복습용으로 제공됩니다.</span>' +
+        '<div class="btns" style="justify-content:center;gap:8px;flex-wrap:wrap">' +
+        '<button class="btn" type="button" data-act="card-filter" data-filter="today">오늘 복습으로 이동</button>' +
+        '<button class="btn" type="button" data-act="card-filter" data-filter="all">전체 덱으로 이동</button>' +
+        '</div></div>';
+      paintDeckList(deck);
+      return;
+    }
     if (!deck.length) {
       const hid = hiddenFutureCount(cardFilter);
       box.innerHTML = '<div class="cempty">' +
@@ -3228,6 +3297,8 @@
     st.reps = (Number(st.reps) || 0) + 1;
     st.last = today();
     st.grade = g;
+    if (g <= 1) st.missDone = null;                        // 다시 흔들리면 저녁 목록에 되살린다
+    else if (cardFilter === "today-miss") st.missDone = today();   // 이 탭에서 재확인을 마친 카드
     if (g === 0) {
       st.lapses = (Number(st.lapses) || 0) + 1;
       st.relearn = true;
@@ -3239,6 +3310,7 @@
       setActiveRelearnQueue(activeRelearnQueue().filter(id => id !== c.id));
     }
     m[c.id] = st;
+    if (g <= 1) markTodayMiss(c.id);                       // 오늘 흔들린 카드로 기록(오늘 하루 유지)
     if (!clozeMode) delete recallDrafts[c.id];
     save(activeCardKey(), m);
     if (!clozeMode && c.kind !== "num" && S.nftc[c.code] && !S.nftc[c.code].first) {
