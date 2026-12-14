@@ -292,10 +292,20 @@ select.sort,select.sel{border:1px solid var(--line);background:var(--card);color
 .stg.on .tk{background:var(--blue);border-color:var(--blue);color:#fff}
 .stg.late{background:var(--red-soft);border-color:color-mix(in srgb,var(--red) 35%,var(--line))}
 .stg.late .sl,.stg.late .sd{color:var(--red)}
-.stg.first{flex:1.25 1 0}
+.stg.first{flex:0 0 auto;min-width:100px}
 .stg.first.on{background:var(--brand-soft);border-color:color-mix(in srgb,var(--brand) 40%,var(--line))}
 .stg.first.on .sl{color:var(--brand)}
 .stg.first.on .tk{background:var(--brand);border-color:var(--brand)}
+/* 2026-12-15 — 단계 체크(+3/+7/+14일) 대신 1회독 옆에 붙는 카드 연동 복습 요약 */
+.stagesum{flex:1 1 150px;display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;
+  border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:5px 8px;cursor:pointer;font:inherit;text-align:left;transition:.15s}
+.stagesum:hover{border-color:var(--line2)}
+.stagesum:active{transform:scale(.99)}
+.stagesum .cs-l{display:flex;align-items:center;gap:5px;min-width:0;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stagesum .cs-l b{font-size:11px;font-weight:800;color:var(--ink2)}
+.stagesum .cs-l .sep{color:var(--line2)}
+.stagesum .cs-r{flex:none;font-size:10px;font-weight:800;color:var(--muted);background:var(--card2);border-radius:99px;padding:1.5px 7px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stagesum .cs-r.due{background:var(--red-soft);color:var(--red)}
 .stg.d14.on{background:var(--green-soft);border-color:color-mix(in srgb,var(--green) 40%,var(--line))}
 .stg.d14.on .sl{color:var(--green)}
 .stg.d14.on .tk{background:var(--green);border-color:var(--green)}
@@ -768,14 +778,15 @@ html[data-theme="dark"] .mnem span,html[data-theme="dark"] .mnem b{color:var(--b
 .snum{display:inline-block;min-width:16px;color:var(--muted);font-weight:800;margin-right:5px}
 .smeta{font-size:10px;color:var(--muted);display:block;white-space:normal;overflow:visible;min-width:0;line-height:1.9}
 .srev{display:flex;gap:4px;flex:none}
-.srb{display:flex;flex-direction:column;align-items:center;gap:0;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:3px 6px;cursor:pointer;font:inherit;min-width:46px}
-.srb em{font-style:normal;font-size:9px;font-weight:800;color:var(--muted)}
-.srb b{font-size:9.5px;font-weight:800;color:var(--ink2);font-variant-numeric:tabular-nums}
-.srb:disabled{opacity:.45;cursor:not-allowed}
-.srb.on{background:var(--blue-soft);border-color:color-mix(in srgb,var(--blue) 35%,var(--line))}
-.srb.on em,.srb.on b{color:var(--blue)}
-.srb.late{background:var(--red-soft);border-color:color-mix(in srgb,var(--red) 32%,var(--line))}
-.srb.late em,.srb.late b{color:var(--red)}
+/* 세부 주제 카드 복습 칩 — 암기카드(S.cards)의 복습 횟수·다음 예정일 */
+.crev{display:flex;flex-direction:column;align-items:center;gap:0;flex:none;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:3px 8px;cursor:pointer;font:inherit;min-width:74px;transition:.15s}
+.crev em{font-style:normal;font-size:9px;font-weight:800;color:var(--muted);white-space:nowrap}
+.crev b{font-size:9.5px;font-weight:800;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.crev:hover{border-color:var(--line2)}
+.crev:active{transform:scale(.985)}
+.crev.new b{color:var(--muted)}
+.crev.due{background:var(--red-soft);border-color:color-mix(in srgb,var(--red) 32%,var(--line))}
+.crev.due em,.crev.due b{color:var(--red)}
 .rb-sub{color:var(--red)}
 
 /* ---------- 세부 주제 · 정본 조문 펼치기 ---------- */
@@ -814,8 +825,9 @@ html[data-theme="dark"] .mnem span,html[data-theme="dark"] .mnem b{color:var(--b
   .subrow{grid-template-columns:24px minmax(0,1fr);grid-template-areas:"chk q" ". rev";row-gap:4px}
   .subrow .scheck{grid-area:chk}
   .subrow .sq2{grid-area:q}
-  .subrow .srev{grid-area:rev;display:flex}
-  .srb{flex:1}
+  .subrow .srev{grid-area:rev;display:flex;justify-content:flex-start}
+  .subrow .srev .crev{flex:0 0 auto;min-width:96px}
+  .stagesum{flex:1 1 100%}
   .subtoggle{flex-wrap:wrap;gap:6px}
   .subtoggle .stp{margin-left:0}
   .clause{margin:2px 6px 9px;padding:9px 10px}

@@ -340,7 +340,7 @@
 
   const MILESTONES = [
     { date: "2026-12-18", kind: "event", key: "발표",        title: "소방설비기사(전기) 실기 합격자 발표", sub: "09시 · 큐넷" },
-    { date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "별 3개 이상 1회독 마감", sub: "박호순 별 3~5개 · 3·7·14일 복습" },
+    { date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "별 3개 이상 1회독 마감", sub: "박호순 별 3~5개 · 카드 복습 연동" },
     { date: "2027-03-29", kind: "wait",  key: "1차 접수",     title: "제27회 1차 원서접수", sub: "정기접수 시작 · 빈자리 4/22~4/23" },
     { date: "2027-05-01", kind: "exam",  key: "1차 시험",     title: "제27회 1차 시험", sub: "합격발표 6/2(수)" },
     { date: "2027-07-26", kind: "wait",  key: "2차 접수",     title: "제27회 2차 원서접수", sub: "정기접수 시작 · 빈자리 8/26~8/27" },
@@ -1116,7 +1116,16 @@
   /* ================= 3. 계산 ================= */
 
   function nftcDoneItems() { return ITEMS.filter(it => S.nftc[it.code].first).length; }
-  function nftcDoneTopics() { return ITEMS.reduce((a, it) => a + (S.nftc[it.code].first ? it.n : 0), 0); }
+  // 단원 1회독을 마쳤으면 주제 수 전부, 아직이라도 세부 주제를 일부 체크했으면 그 비율만큼 즉시 반영한다.
+  function nftcDoneTopics() {
+    return ITEMS.reduce((a, it) => {
+      if (S.nftc[it.code] && S.nftc[it.code].first) return a + it.n;
+      const total = subCardsOf(it.code).length;
+      const done = subDone(it.code);
+      if (total > 0 && done > 0) return a + Math.min(it.n, Math.round(done / total * it.n));
+      return a;
+    }, 0);
+  }
 
   function dueOf(code, days) {
     const s = S.nftc[code];
@@ -1124,13 +1133,12 @@
   }
   function cardsByCode(code) { return CARDS.filter(c => c.code === code && c.kind !== "num"); }
   function dueCardsByCode(code) { return cardsByCode(code).filter(c => cardDue(c, S.cards)); }
+  // 2026-12-15 — +3/+7/+14일 단원 체크가 사라져 '오늘 복습'은 카드 연동 기준으로만 판단한다.
+  // 1회독을 아직 체크하지 않았거나 카드가 없는 단원은 오늘 복습에 올리지 않는다.
   function needsReview(code) {
+    if (!S.nftc[code] || !S.nftc[code].first) return false;
     const linked = cardsByCode(code);
-    if (linked.length) return linked.some(c => cardDue(c, S.cards));
-    const s = S.nftc[code];
-    if (!s.first) return false;
-    const t = today();
-    return STAGES.some(st => !s[st.k] && diffDays(t, addDays(s.first, st.d)) >= 0);
+    return linked.some(c => cardDue(c, S.cards));
   }
   function reviewCodes() { return ITEMS.filter(it => needsReview(it.code)); }
   function topicsDueReview() { return reviewCodes().reduce((a, it) => a + it.n, 0); }
@@ -1170,7 +1178,7 @@
   const TITLES = {
     overview: ["전체 대시보드", "2027년 제27회 소방시설관리사 — 오늘 할 것부터."],
     study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 최근 14일·월별·전체·8주 단위로 확인합니다"],
-    nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 + 3·7·14일 복습"],
+    nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 체크 + 암기카드 복습 연동"],
     cards: ["암기카드", CARDS.length + "장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
     game: ["🎮 두문자 퍼즐 · 수치·OX 타임어택 · 🚨 현장 점검", "선택한 단원 전체를 순서대로 — 두문자 순서 조립 · 제목↔두문자 4쌍씩 연속 · ⚡정답마다 +4초 수치·OX · 🚨현장 점검"],
     drill: ["🦉 소방링고 · 조문 집중 훈련", "조문 1개를 ① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 3단계로 — 조문 전체를 문장별로, 틀린 단계는 레슨 끝에서 다시"],
@@ -1347,7 +1355,7 @@
       '</div></div></div>';
 
     h += '<div class="stats">';
-    h += '<div class="stat hot"><div class="k">오늘 복습 (3·7·14일)</div><div class="v">' + rv.length + '<small>개</small></div><div class="s">' + (rv.length ? rv.slice(0, 4).map(x => x.code).join(" · ") + (rv.length > 4 ? " 외" : "") : "밀린 복습 없음") + '</div></div>';
+    h += '<div class="stat hot"><div class="k">오늘 복습 단원 (카드 연동)</div><div class="v">' + rv.length + '<small>개</small></div><div class="s">' + (rv.length ? rv.slice(0, 4).map(x => x.code).join(" · ") + (rv.length > 4 ? " 외" : "") : "도래한 카드 없음") + '</div></div>';
     h += '<div class="stat amber"><div class="k">12/31 하루 필요</div><div class="v">' + (remain > 0 ? perDay : 0) + '<small>개</small></div><div class="s">남은 주제 ' + remain + '개</div></div>';
     h += '<div class="stat blue"><div class="k">1차 준비도</div><div class="v">' + e1.pct + '<small>%</small></div><div class="s">' + e1.done + ' / ' + e1.total + ' 항목</div></div>';
     h += '<div class="stat green"><div class="k">2차 준비도</div><div class="v">' + e2.pct + '<small>%</small></div><div class="s">' + e2.done + ' / ' + e2.total + ' 항목</div></div>';
@@ -1363,8 +1371,8 @@
       '</span><button class="ta" type="button" data-act="go-cards-today">복습</button></div>';
 
     h += '<div class="todo-i"><span class="ti">🔁</span><span class="tk">복습</span><span class="tv">' +
-      (rv.length ? '<b>' + rv.length + '개</b> 단원이 복습 기한을 지났습니다 — ' + esc(rv.slice(0, 3).map(x => x.code + ' ' + x.name).join(', ')) + (rv.length > 3 ? ' 외' : '')
-                 : '오늘 기한이 지난 복습이 없습니다. 1회독 체크를 이어가세요.') +
+      (rv.length ? '<b>' + rv.length + '개</b> 단원의 암기카드가 오늘 복습 도래입니다 — ' + esc(rv.slice(0, 3).map(x => x.code + ' ' + x.name).join(', ')) + (rv.length > 3 ? ' 외' : '')
+                 : '오늘 복습 도래한 카드가 없습니다. 1회독 체크를 이어가세요.') +
       '</span>' + (rv.length ? '<button class="ta" type="button" data-act="go-review">복습 목록</button>' : '') + '</div>';
 
     h += '<div class="todo-i"><span class="ti">🎧</span><span class="tk">다음 테이프</span><span class="tv">' +
@@ -2593,16 +2601,38 @@
     $$('[data-act="sub-clause"][data-id="' + id + '"]').forEach(b => b.setAttribute("aria-expanded", open ? "true" : "false"));
   }
 
-  function subCardsOf(code) { return CARDS.filter(c => c.code === code); }
+  // 세부 주제 행이 있는 카드만 센다 — 숫자·계산 카드(kind:"num")는 조문 행이 없어 세부 진도·단원 자동 1회독에서 뺀다.
+  function subCardsOf(code) { return CARDS.filter(c => c.code === code && c.kind !== "num"); }
   function subDone(code) { return subCardsOf(code).filter(c => S.sub[c.id] && S.sub[c.id].first).length; }
-  function subDueCount() {
-    let n = 0;
-    CARDS.forEach(c => {
-      const s = S.sub[c.id];
-      if (!s || !s.first) return;
-      if (STAGES.some(st => !s[st.k] && diffDays(today(), addDays(s.first, st.d)) >= 0)) n++;
-    });
-    return n;
+  /* ---------- 카드 연동 복습 표시 (2026-12-15) ---------- */
+  // 세부 주제·단원의 복습 상태는 이제 +3/+7/+14일 체크가 아니라 암기카드(S.cards)의 상태를 그대로 보여 준다.
+  function cardRepsOf(c) { const st = S.cards[c.id]; return (st && Number(st.reps)) || 0; }
+  function linkedReps(code) { return cardsByCode(code).reduce((a, c) => a + cardRepsOf(c), 0); }
+
+  // 세부 주제 행 — 카드 복습 횟수 + 다음 예정일. 누르면 그 카드로 이동한다.
+  function cardRevChip(card) {
+    const st = S.cards[card.id];
+    const reps = cardRepsOf(card);
+    const due = cardDue(card, S.cards);
+    const next = st && st.nextReview ? st.nextReview : "";
+    const when = (due || !next) ? "오늘 예정" : md(next) + " 예정";
+    const cls = reps ? ("crev" + (due ? " due" : "")) : "crev new";
+    const a11y = card.title + " — " + (reps ? "복습 " + reps + "회 · " + when : "아직 학습 전 · " + when) + " · 카드 열기";
+    return '<button class="' + cls + '" type="button" data-act="go-card" data-id="' + esc(card.id) + '" aria-label="' + esc(a11y) + '" title="' + esc(a11y) + '">' +
+      '<em>' + (reps ? "복습 " + reps + "회" : "미학습") + '</em>' +
+      '<b>' + when + '</b></button>';
+  }
+
+  // 단원 카드 — ✓ 1회독 옆에 단원 누적 카드 복습 요약. 카드가 없는 단원은 1회독 버튼만 남긴다.
+  function cardSummary(it) {
+    const linked = cardsByCode(it.code);
+    if (!linked.length) return "";
+    const due = linked.filter(c => cardDue(c, S.cards)).length;
+    const reps = linkedReps(it.code);
+    return '<button class="stagesum" type="button" data-act="go-cards-code" data-code="' + esc(it.code) + '" title="' + esc(it.name) + ' 암기카드 ' + linked.length + '장 — 카드로 이동 (누적 복습 ' + reps + '회, 오늘 ' + due + '장 도래)">' +
+      '<span class="cs-l"><b>카드 ' + linked.length + '장</b><span class="sep">·</span><span>' + (reps ? '누적 복습 ' + reps + '회' : '아직 복습 전') + '</span></span>' +
+      '<span class="cs-r' + (due ? ' due' : '') + '">' + (due ? '오늘 ' + due + '장 예정' : '오늘 예정 없음') + '</span>' +
+      '</button>';
   }
 
   function subPanel(it) {
@@ -2636,14 +2666,7 @@
           '<b class="snum">' + (i + 1) + '</b><span class="sqname">' + esc(card.title) + '</span></button>' +
           '<span class="smeta">' + (isDone ? '1회독 ' + md(s.first) + ' · ' : '') + '두문자 ' + esc(card.hint || "없음") +
           (item.ref ? ' <button class="clchip" type="button" data-act="sub-clause" data-id="' + esc(item.id) + '" aria-expanded="' + (openCl ? "true" : "false") + '" aria-controls="cl-' + esc(item.id) + '">조문 ' + esc(item.ref) + '</button>' : '') + '</span></div>' +
-          '<div class="srev">' +
-          STAGES.map(stg => {
-            const checked = !!(s && s[stg.k]);
-            const due = isDone ? addDays(s.first, stg.d) : null;
-            const late = isDone && !checked && diffDays(today(), due) >= 0;
-            return '<button class="srb' + (checked ? " on" : "") + (late ? " late" : "") + '" type="button" data-act="sub-stage" data-id="' + esc(card.id) + '" data-stage="' + stg.k + '"' + (isDone ? "" : " disabled") + ' aria-pressed="' + (checked ? "true" : "false") + '">' +
-              '<em>' + stg.label + '</em><b>' + (checked ? md(s[stg.k]) : (due ? md(due) : "–")) + '</b></button>';
-          }).join("") + '</div>' +
+          '<div class="srev">' + cardRevChip(card) + '</div>' +
           '</div>' + clausePanel(item.id);
       } else {
         const openCl = !!clauseOpen[item.id];
@@ -2670,15 +2693,12 @@
     let h = '<article class="nitem' + (isDone ? " done" : "") + (subOpen[it.code] ? " open" : "") + '" data-code="' + esc(it.code) + '">';
     h += '<div class="nh"><span class="idx">' + idx + '</span><span class="code">' + esc(it.code) + '</span>' +
       '<span class="name">' + esc(it.name) + '</span>' +
-      (late ? '<span class="dotdue" title="오늘 복습 기한"></span>' : '') +
+      (late ? '<span class="dotdue" title="오늘 복습 도래한 카드가 있습니다"></span>' : '') +
       '<span class="cnt">' + it.n + '주제</span></div>';
 
-    const linked = cardsByCode(it.code);
-    const linkedDue = linked.filter(c => cardDue(c, S.cards)).length;
     h += '<div class="nb2">';
     if (it.tags.indexOf("top7") >= 0) h += '<span class="badge top7">2차 TOP7</span>';
     if (it.tags.indexOf("no1") >= 0) h += '<span class="badge no1">1차 기출 0</span>';
-    if (linked.length) h += '<button class="epchip" type="button" data-act="go-cards-code" data-code="' + esc(it.code) + '" title="이 단원 암기카드로 바로 이동">🃏 카드 연동 · 복습 ' + linkedDue + '/' + linked.length + '</button>';
     if (subCardsOf(it.code).length) h += '<span class="badge sub">세부 ' + subDone(it.code) + '/' + subCardsOf(it.code).length + '</span>';
     else if (clauseListOf(it.code).length) h += '<span class="badge sub">조문 ' + clauseListOf(it.code).length + '</span>';
     if (ep) h += '<button class="epchip" type="button" data-act="copy-ep" data-ep="' + esc(ep) + '" data-name="' + esc(it.name) + '" title="이 설비 암기테이프 요청 문장 복사">🎧 ' + esc(ep) + '</button>';
@@ -2687,19 +2707,7 @@
     h += '<div class="stages">';
     h += '<button class="stg first' + (isDone ? " on" : "") + '" type="button" data-act="nftc-first" aria-pressed="' + (isDone ? "true" : "false") + '">' +
       '<span class="sl"><span class="tk">✓</span>1회독</span><span class="sd">' + (isDone ? md(s.first) : "날짜 기록") + '</span></button>';
-    STAGES.forEach(st => {
-      const checked = !!s[st.k];
-      const due = isDone ? addDays(s.first, st.d) : null;
-      const overdue = isDone && !checked && diffDays(today(), due) >= 0;
-      let cls = "stg";
-      if (!isDone) cls += " first-off";
-      if (checked) cls += " on" + (st.k === "r14" ? " d14" : "");
-      else if (overdue) cls += " late";
-      h += '<button class="' + cls + '" type="button" data-act="nftc-stage" data-stage="' + st.k + '"' + (isDone ? "" : " disabled") +
-        ' aria-pressed="' + (checked ? "true" : "false") + '">' +
-        '<span class="sl"><span class="tk">✓</span>' + st.label + '</span>' +
-        '<span class="sd">' + (checked ? md(s[st.k]) : (due ? (overdue ? "오늘까지" : md(due)) : "–")) + '</span></button>';
-    });
+    h += cardSummary(it);
     h += '</div>';
     h += subPanel(it);
     h += '<input class="nmemo" type="text" maxlength="80" data-memo="' + esc(it.code) + '" placeholder="약점 · 메모" value="' + esc(s.memo) + '" aria-label="' + esc(it.name) + ' 메모">';
@@ -3319,16 +3327,17 @@
     const due = dueCards();
     const newN = due.filter(c => { const s = S.cards[c.id]; return !s || !s.reps; }).length;
     const hot = (due.length + rv.length) > 0;
+    const topics = nftcDoneTopics();
+    const pct = Math.round(topics / TOTAL_TOPICS * 100);
     const unitTxt = rv.length
-      ? "진도 복습 " + rv.length + "개 단원 — " + rv.slice(0, 3).map(x => x.code).join(" · ") + (rv.length > 3 ? " 외" : "")
-      : "밀린 단원 복습 없음 (카드 SM-2 연동)";
-    const subDue = subDueCount();
+      ? "카드 복습 도래 " + rv.length + "개 단원 — " + rv.slice(0, 3).map(x => x.code).join(" · ") + (rv.length > 3 ? " 외" : "")
+      : "오늘 도래한 카드 복습 없음";
     return '<button class="revbanner' + (hot ? " hot" : "") + '" type="button" data-act="go-cards-today">' +
       '<span class="rb-l"><span class="rb-k">오늘 복습</span><span class="rb-v">' + due.length + '<small>장</small></span></span>' +
       '<span class="rb-m">' +
         '<b>암기카드 ' + due.length + '장' + (newN ? ' <span class="rb-new">새 카드 ' + newN + '</span>' : '') + '</b>' +
-        '<span>' + esc(unitTxt) + (subDue ? ' · 세부 문제 복습 <b class="rb-sub">' + subDue + '개</b>' : '') + '</span>' +
-        '<span class="rb-s">' + (cardsTodayCount() ? '오늘 ' + cardsTodayCount() + '장 처리함 · ' : '') + '1·3·7·14일 망각곡선 · 복습 알림 설정' + '</span>' +
+        '<span>' + esc(unitTxt) + '</span>' +
+        '<span class="rb-s">' + (cardsTodayCount() ? '오늘 ' + cardsTodayCount() + '장 처리함 · ' : '') + '1회독 ' + nftcDoneItems() + '/34 · 주제 ' + topics + '/179 (' + pct + '%) · 1·3·7·14일 망각곡선' + '</span>' +
       '</span>' +
       '<span class="rb-go">복습 시작 →</span>' +
       '</button>';
@@ -3760,7 +3769,6 @@
       save("fx27_nftc", S.nftc);
     }
     logCardGrade(g);   // 시간대별 암기 효율용 — 시각과 점수만
-    const subHit = (g === 3 && !clozeMode) ? linkSubReview(c.id) : "";   // '완벽'이면 세부 주제 +3/+7/+14 복습일도 함께 기록
 
     const deck = cardDeck();
     if (!deck.length) {
@@ -3776,7 +3784,7 @@
     }
     cardStep = 0;
     if (g === 0) toast("다시 · 오늘 세션 마지막에 한 번 더 나옵니다" + (st.lapses >= 3 ? " (거머리 카드)" : ""));
-    else toast(gr.label + " · " + st.interval + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다" + (subHit ? " · 세부 " + subHit + " 복습도 기록" : ""));
+    else toast(gr.label + " · " + st.interval + "일 뒤(" + md(st.nextReview) + ")까지 덱에서 숨겼습니다");
     syncCardTabs();
     paintStage();
     renderChrome();
@@ -3827,7 +3835,7 @@
       '<div class="anote">아이폰은 홈 화면에 추가한 웹앱에서만 브라우저 알림이 됩니다.</div></div>';
 
     h += '<div class="acard"><div class="ac-h"><span>캘린더 내보내기</span><span class="pill">.ics</span></div>' +
-      '<p>1회독한 단원의 +3/+7/+14일 복습과 암기카드 다음 복습일을 아이폰·PC 캘린더 일정으로 내려받습니다. 사이트를 닫아도 알림이 울립니다.</p>' +
+      '<p>암기카드 다음 복습일을 아이폰·PC 캘린더 일정으로 내려받습니다. 사이트를 닫아도 알림이 울립니다.</p>' +
       '<div class="btns"><button class="btn primary" type="button" data-act="ics">복습 일정 .ics 내려받기</button></div>' +
       '<div class="anote">받은 파일을 열면 캘린더에 바로 추가됩니다.</div></div>';
 
@@ -3852,7 +3860,7 @@
   }
 
   function testNotify() {
-    const body = "지금 복습할 암기카드 " + dueCards().length + "장 · 진도 복습 " + reviewCodes().length + "개 단원";
+    const body = "지금 복습할 암기카드 " + dueCards().length + "장 · 카드 복습 도래 " + reviewCodes().length + "개 단원";
     try {
       new Notification("복습 시간입니다", { body: body, tag: "fx27-test" });
       toast("테스트 알림을 보냈습니다");
@@ -3872,7 +3880,7 @@
     if (!due && !units) return;
     try {
       new Notification("오늘 복습 " + due + "장 · 단원 " + units + "개", {
-        body: "암기카드 " + due + "장, 진도 복습 " + units + "개 단원이 기다립니다.",
+        body: "암기카드 " + due + "장, 카드 복습 도래 " + units + "개 단원이 기다립니다.",
         tag: "fx27-" + today()
       });
     } catch (e) { return; }
@@ -3910,21 +3918,7 @@
     const stamp = icsStamp();
     const events = [];
 
-    ITEMS.forEach(it => {
-      const s = S.nftc[it.code];
-      if (!s.first) return;
-      STAGES.forEach(stg => {
-        if (s[stg.k]) return;
-        const d = addDays(s.first, stg.d);
-        events.push({
-          uid: "fx27-nftc-" + it.code + "-" + stg.k + "-" + d.replace(/-/g, "") + "@fire-exam-2027",
-          date: d,
-          title: "[소방] " + it.code + " " + it.name + " " + stg.label + " 복습",
-          desc: "1회독(" + s.first + ") 후 " + stg.label + " 복습일입니다. 백지 인출 후 오답만 다시 보세요."
-        });
-      });
-    });
-
+    // 단원 +3/+7/+14일 복습 일정은 2026-12-15 단계 체크 제거와 함께 내보내지 않는다 — 남은 복습 일정은 암기카드 nextReview 하나로 통일.
     const byDate = {};
     CARDS.forEach(c => {
       const st = S.cards[c.id];
@@ -3942,30 +3936,6 @@
         date: d,
         title: "[소방] 암기카드 복습 " + list.length + "장",
         desc: parts + " — 웹앱 암기카드 탭에서 오늘 복습을 엽니다."
-      });
-    });
-
-    const subByDate = {};
-    CARDS.forEach(c => {
-      const s = S.sub[c.id];
-      if (!s || !s.first) return;
-      STAGES.forEach(stg => {
-        if (s[stg.k]) return;
-        const d = addDays(s.first, stg.d);
-        (subByDate[d] = subByDate[d] || []).push(c.code);
-      });
-    });
-    Object.keys(subByDate).sort().forEach(d => {
-      if (diffDays(d, today()) < 0) return;
-      const list = subByDate[d];
-      const codes = {};
-      list.forEach(k => { codes[k] = (codes[k] || 0) + 1; });
-      const parts = Object.keys(codes).sort().map(k => gameCodeLabel(k) + " " + codes[k] + "개").join(" · ");
-      events.push({
-        uid: "fx27-sub-" + d.replace(/-/g, "") + "@fire-exam-2027",
-        date: d,
-        title: "[소방] 세부 문제 복습 " + list.length + "개",
-        desc: parts + " — 암기 진도표에서 세부 문제를 펼쳐 체크하세요."
       });
     });
 
@@ -7019,21 +6989,6 @@
     renderChrome();
   }
 
-  // 카드 '완벽' 처리 시, 그 주제의 밀린 복습 지점(+3/+7/+14일) 중 가장 오래된 빈 칸 하나를 오늘 날짜로 채운다.
-  function linkSubReview(id) {
-    const s = S.sub[id];
-    if (!s || !s.first) return "";
-    const t = today();
-    let hit = null;
-    STAGES.forEach(st => {
-      if (hit || s[st.k]) return;
-      if (diffDays(t, addDays(s.first, st.d)) >= 0) { s[st.k] = t; hit = st; }
-    });
-    if (!hit) return "";
-    save("fx27_sub", S.sub);
-    return hit.label;
-  }
-
   function toggleSubStage(id, k) {
     const s = S.sub[id];
     if (!s || !s.first) return;
@@ -7226,6 +7181,24 @@
       cardFilter = btn.getAttribute("data-code") || "all";
       cardPos = 0; cardStep = 0;
       show("cards");
+      return;
+    }
+    // 세부 주제의 '복습 N회' 칩 — 그 카드를 카드 탭에서 바로 연다(대기 중이면 대기 카드까지 보여 준다).
+    if (act === "go-card") {
+      const id = btn.getAttribute("data-id");
+      const c = CARDS.find(x => x.id === id);
+      if (!c) return;
+      cardFilter = c.code;
+      cardStep = 0;
+      show("cards");
+      let i = cardDeck().findIndex(x => x.id === id);
+      if (i < 0) { showFutureCards = true; renderCards(); i = cardDeck().findIndex(x => x.id === id); }
+      if (i >= 0) {
+        cardPos = i;
+        paintStage();
+        const row = document.querySelector('#deckList .crow[data-pos="' + i + '"]');
+        if (row && row.scrollIntoView) row.scrollIntoView({ block: "center" });
+      }
       return;
     }
 
