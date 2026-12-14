@@ -1765,6 +1765,9 @@
   ];
   const FH_IMG_V = "?v=20261214g";
   const FH_PAUSE_SLEEP = 40 * 60000;   // 일시정지가 이만큼 길면 졸음 모드
+  // 달성한 단계 칩을 눌렀을 때 미리 보는 단계 인덱스. null 이면 지금 모습.
+  // 저장(fx27_study·fx27_timer)은 건드리지 않는 화면 상태일 뿐이다.
+  let fhPrev = null;
 
   function fhTotalMs() {
     let t = 0;
@@ -1857,36 +1860,102 @@
   }
   // 12단계 마일스톤 — 어느 화면 폭에서도 한눈에 목표를 보도록 칩 그리드로 깐다.
   // (넓은 화면은 카드 오른쪽 2열, 좁은 화면은 카드 아래쪽 여러 열)
+  // 달성한 칸(지금 단계 포함)은 눌러서 그때의 오리 모습을 미리 보는 버튼,
+  // 아직 못 넘긴 칸은 잠금(disabled)으로 두어 목표 성취감을 남긴다.
   function fhMilesHtml(idx) {
-    let s = '<ol class="fh-miles" aria-label="성장 단계 12단계">';
+    let s = '<ol class="fh-miles" aria-label="성장 단계 12단계 — 달성한 단계를 누르면 그때의 오리 모습을 미리 볼 수 있습니다">';
     FH_LEVELS.forEach((o, i) => {
-      s += '<li class="' + (i < idx ? "done" : i === idx ? "done now" : "") + '" title="Lv.' + o.lv + " " +
-        esc(o.rank) + " · 누적 " + fhNeed(o.need) + '">' +
-        '<span class="fm-lv">' + o.lv + '</span><b>' + esc(o.tag) + '</b>' +
-        '<em>' + fhNeed(o.need) + '</em></li>';
+      const done = i <= idx;
+      const pv = fhPrev === i;
+      const label = "Lv." + o.lv + " " + o.rank + " · 누적 " + fhNeed(o.need);
+      const tip = done
+        ? label + (i === idx ? " · 지금 단계 (누르면 현재 모습으로)" : " · 눌러서 이때 모습 보기")
+        : label + " · " + fhNeed(o.need) + " 를 넘으면 열립니다";
+      s += '<li class="' + (i < idx ? "done" : i === idx ? "done now" : "lock") + (pv ? " pv" : "") + '">' +
+        '<button class="fm" type="button" data-act="fh-prev" data-lv="' + i + '"' +
+          (done ? "" : " disabled aria-disabled=\"true\"") +
+          ' aria-pressed="' + (pv ? "true" : "false") + '" aria-label="' + esc(label) + '"' +
+          ' title="' + esc(tip) + '">' +
+          '<span class="fm-lv">' + o.lv + '</span><b>' + esc(o.tag) + '</b>' +
+          '<em>' + fhNeed(o.need) + '</em></button></li>';
     });
     return s + '</ol>';
+  }
+  // 미리보기 중이면 그 단계 안내 문구, 아니면 빈 문자열.
+  function fhPrevTxt() {
+    if (fhPrev === null) return "";
+    const o = FH_LEVELS[fhPrev];
+    return "미리보기 · Lv." + o.lv + " " + o.rank;
+  }
+  // 스프라이트 두 장(A·B)과 카드 모드 — 미리보기면 그 단계 오리를 졸음 없이 그대로 보여 준다.
+  function fhPaintArt(card, idx, td) {
+    const art = fhPrev === null ? idx : fhPrev;
+    const mode = fhPrev === null ? td.mode : "preview";   // preview 모드에는 CSS 모션이 없다(눈 깜빡임만)
+    const o = FH_LEVELS[art];
+    const img = card.querySelector('[data-fh="img"]'), imgB = card.querySelector('[data-fh="imgb"]');
+    const src = fhImgSrc(art, mode), srcB = fhImgSrc(art, mode, true);
+    if (img && img.getAttribute("src") !== src) img.setAttribute("src", src);
+    if (imgB && imgB.getAttribute("src") !== srcB) imgB.setAttribute("src", srcB);
+    if (img) {
+      const alt = fhPrev === null
+        ? "Lv." + o.lv + " " + o.rank + " · " + FH_MODES[td.mode].alt + " 상태"
+        : "미리보기 · Lv." + o.lv + " " + o.rank;
+      if (img.alt !== alt) img.alt = alt;
+    }
+    if (card.dataset.mode !== mode) card.dataset.mode = mode;
+    card.classList.toggle("is-preview", fhPrev !== null);
+  }
+  // 칩 선택 표시 — 미리보기 중인 칸만 눌린 상태(aria-pressed="true")로 둔다.
+  function fhPaintChips(card) {
+    card.querySelectorAll(".fh-miles>li").forEach(li => {
+      const b = li.querySelector(".fm");
+      if (!b) return;
+      const pv = fhPrev === Number(b.getAttribute("data-lv"));
+      b.setAttribute("aria-pressed", pv ? "true" : "false");
+      li.classList.toggle("pv", pv);
+    });
+  }
+  // 달성한 단계 칩을 눌렀을 때 — i 단계를 미리 보거나(null), 같은 칸·지금 칸이면 현재 모습으로 돌아온다.
+  function fhShowPreview(i) {
+    const idx = fhLevelIdx(fhTotalMs());
+    const ok = i !== null && i >= 0 && i < idx;        // 지금 단계(i === idx)·미달성 단계는 미리보기 없음
+    fhPrev = (ok && fhPrev !== i) ? i : null;
+    const card = document.querySelector('[data-fh="card"]');
+    if (!card) return;
+    const td = fhToday();
+    fhPaintArt(card, idx, td);
+    const cond = card.querySelector('[data-fh="cond"]'), pv = card.querySelector('[data-fh="pv"]');
+    if (cond) cond.hidden = fhPrev !== null;
+    if (pv) pv.hidden = fhPrev === null;
+    const pvt = card.querySelector('[data-fh="pvtxt"]');
+    if (pvt) pvt.textContent = fhPrevTxt();
+    fhPaintChips(card);
+    duckBlinkLoop();                                    // 졸음 모드에서 돌아왔을 때 깜빡임 재시작
   }
   function fhCardHtml() {
     const total = fhTotalMs();
     const h = total / FH_HOUR;
     const idx = fhLevelIdx(total);
+    if (fhPrev !== null && fhPrev >= idx) fhPrev = null;   // 기록을 지워 단계가 내려가면 미리보기도 닫는다
     const cur = FH_LEVELS[idx];
+    const art = fhPrev === null ? idx : fhPrev;
+    const artLv = FH_LEVELS[art];
     const next = idx < FH_LEVELS.length - 1 ? FH_LEVELS[idx + 1] : null;
     const td = fhToday();
     const m = FH_MODES[td.mode];
+    const mode = fhPrev === null ? td.mode : "preview";
     const left = next ? Math.max(0, next.need - h) : 0;
     const nextTxt = next
       ? "다음 목표 Lv." + next.lv + " " + next.rank + "까지 " + fhHours(left) + "h 남음"
       : "최종 단계 · 누적 " + fhHours(cur.need) + "h 돌파";
     return '<div class="sec"><div class="sec-head"><h2>🦆 오리 성장</h2>' +
-        '<span class="sub">누적 순공부 시간만큼 무표정 오리가 한 단계씩 자랍니다 — 따로 누를 것은 없습니다</span></div>' +
-      '<div class="fhcard" data-fh="card" data-lv="' + cur.lv + '" data-mode="' + td.mode + '">' +
+        '<span class="sub">누적 순공부 시간만큼 무표정 오리가 한 단계씩 자랍니다 — 달성한 단계를 누르면 그때 모습을 볼 수 있어요</span></div>' +
+      '<div class="fhcard' + (fhPrev !== null ? " is-preview" : "") + '" data-fh="card" data-lv="' + cur.lv + '" data-mode="' + mode + '">' +
         '<div class="fh-art" data-fh="art"><div class="fh-sprite" data-fh="sprite">' +
-          '<img data-fh="img" src="' + fhImgSrc(idx, td.mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="Lv.' +
-          cur.lv + " " + esc(cur.rank) + " · " + esc(m.alt) + ' 상태">' +
+          '<img data-fh="img" src="' + fhImgSrc(art, mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="' +
+          esc(fhPrev === null ? "Lv." + cur.lv + " " + cur.rank + " · " + m.alt + " 상태" : "미리보기 · Lv." + artLv.lv + " " + artLv.rank) + '">' +
           // 2번째 프레임 — 늘 같이 받아 두고 opacity 만 바꾼다(전환 때 깜빡임 없음).
-          '<img class="fh-fb" data-fh="imgb" src="' + fhImgSrc(idx, td.mode, true) + '" width="640" height="640" loading="lazy" decoding="async" alt="" aria-hidden="true">' +
+          '<img class="fh-fb" data-fh="imgb" src="' + fhImgSrc(art, mode, true) + '" width="640" height="640" loading="lazy" decoding="async" alt="" aria-hidden="true">' +
         '</div>' +
         // 8비트 파티클 — 프레임 안 픽셀 도트만. 컨디션(hot/sleep)에 따라 CSS가 켜고 끈다.
         '<span class="fh-fx" data-fh="fx" aria-hidden="true">' +
@@ -1899,7 +1968,13 @@
             '<b class="fh-rank">' + esc(cur.rank) + '</b>' +
             '<span class="fh-place">' + esc(cur.place) + '</span>' +
           '</div>' +
-          '<div class="fh-cond" data-fh="cond"><span class="fh-ci" aria-hidden="true">' + m.icon + '</span>' + esc(m.text) + '</div>' +
+          '<div class="fh-cond" data-fh="cond"' + (fhPrev !== null ? " hidden" : "") + '><span class="fh-ci" aria-hidden="true">' + m.icon + '</span>' + esc(m.text) + '</div>' +
+          // 미리보기 줄 — 배지 옆 부제 자리에 그 단계 이름과 복귀 버튼을 함께 둔다.
+          '<div class="fh-pv" data-fh="pv"' + (fhPrev === null ? " hidden" : "") + '>' +
+            '<span class="fh-pvi" aria-hidden="true">👀</span>' +
+            '<span class="fh-pvt" data-fh="pvtxt">' + esc(fhPrevTxt()) + '</span>' +
+            '<button class="fh-pvb" type="button" data-act="fh-prev-back">현재 모습으로</button>' +
+          '</div>' +
           '<div class="fh-hours"><b data-fh="hours">' + fhHours(h) + '</b><span>h 누적 순공부</span>' +
             '<em data-fh="note">' + esc(fhNoteText(td)) + '</em></div>' +
           '<div data-fh="rail">' + fhRailHtml(h) + '</div>' +
@@ -1920,7 +1995,9 @@
     const td = fhToday();
     const left = next ? Math.max(0, next.need - h) : 0;
     // 단계나 컨디션이 바뀌면 그때만 카드를 다시 그립니다 (이미지 교체 포함).
-    if (card.dataset.lv !== String(cur.lv) || card.dataset.mode !== td.mode) { renderStudy(); return; }
+    // 미리보기 중에는 카드 모드가 "preview" 라서 매초 다시 그리지 않는다.
+    const wantMode = fhPrev === null ? td.mode : "preview";
+    if (card.dataset.lv !== String(cur.lv) || card.dataset.mode !== wantMode) { renderStudy(); return; }
     const set = (sel, v) => { const n = card.querySelector(sel); if (n && n.textContent !== v) n.textContent = v; };
     set('[data-fh="hours"]', fhHours(h));
     set('[data-fh="next"]', next ? "다음 목표 Lv." + next.lv + " " + next.rank + "까지 " + fhHours(left) + "h 남음"
@@ -7094,6 +7171,8 @@
     if (act === "study-set") { applyStudyForm("set"); return; }
     if (act === "study-clear") { applyStudyForm("clear"); return; }
     if (act === "study-goal") { saveStudyGoal(); return; }
+    if (act === "fh-prev") { fhShowPreview(+btn.getAttribute("data-lv")); return; }
+    if (act === "fh-prev-back") { fhShowPreview(null); return; }
     if (act === "study-edit") { focusStudyEdit(btn.getAttribute("data-date")); return; }
     if (act === "day-view") {
       const v = btn.getAttribute("data-view");
@@ -7598,6 +7677,14 @@
     const caretTop = lineIdx * lh;
     if (caretTop < t.scrollTop) t.scrollTop = Math.max(0, caretTop - lh * 0.5);
     else if (caretTop + lh > t.scrollTop + t.clientHeight) t.scrollTop = caretTop + lh - t.clientHeight + lh * 0.5;
+  });
+
+  // 오리 미리보기 — Esc 로 현재 모습으로 돌아온다(입력칸·모달 안에서는 건드리지 않는다).
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || fhPrev === null || view !== "study") return;
+    const t = e.target, tag = t && t.tagName ? t.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    fhShowPreview(null);
   });
 
   // 암기카드 단축키 — Space·Enter 뒤집기 / 1~4 난이도 / ←→ 카드 이동

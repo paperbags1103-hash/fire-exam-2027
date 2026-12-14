@@ -1112,6 +1112,17 @@ html[data-theme="dark"] .fh-lv{color:#140806}
 .fh-cond{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;max-width:100%;font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px;background:var(--card2);border:1px solid var(--line);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fh-ci{font-size:12.5px;line-height:1}
 .fhcard[data-mode="hot"] .fh-cond{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
+.fh-cond[hidden]{display:none}
+/* 미리보기 줄 — 컨디션 칸과 같은 자리에서 그 단계 이름·복귀 버튼을 보여 준다(높이 변화 없음). */
+.fh-pv{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;align-self:flex-start;max-width:100%;font-size:11px;font-weight:800;line-height:1.35;color:var(--brand);background:var(--brand-soft);border:1px solid color-mix(in srgb,var(--brand) 36%,var(--line));border-radius:8px;padding:2px 8px}
+.fh-pv[hidden]{display:none}
+.fh-pvi{font-size:12px;line-height:1}
+.fh-pvt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fh-pvb{flex:none;border:1px solid var(--brand);background:var(--card);color:var(--brand);font:inherit;font-size:10.3px;font-weight:900;border-radius:99px;padding:1px 8px;cursor:pointer}
+.fh-pvb:hover{background:var(--brand);color:#fff}
+html[data-theme="dark"] .fh-pvb:hover{color:#140806}
+.fh-pvb:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.fhcard.is-preview .fh-art{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--brand) 45%,transparent)}
 .fhcard[data-mode="warm"] .fh-cond{background:var(--amber-soft);border-color:var(--amber);color:var(--amber)}
 .fhcard[data-mode="sleep"] .fh-cond{background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
 .fhcard[data-mode="wait"] .fh-cond{background:var(--green-soft);border-color:var(--green);color:var(--green)}
@@ -1124,18 +1135,27 @@ html[data-theme="dark"] .fh-lv{color:#140806}
 .fh-seg>b{display:block;height:100%;width:0;background:var(--brand);border-radius:2px;transition:width .45s ease}
 /* 12단계 마일스톤 — 좁은 화면은 카드 아래 여러 열, 넓은 화면은 오른쪽 2열 */
 .fh-miles{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:4px;list-style:none;margin:2px 0 0;padding:9px 0 0;border-top:1px dashed var(--line);align-content:center}
-.fh-miles>li{display:flex;align-items:center;gap:5px;min-width:0;font-size:10.5px;color:var(--muted);background:var(--card2);border:1px solid var(--line);border-radius:7px;padding:3px 6px;white-space:nowrap;overflow:hidden}
-.fh-miles>li>b{font-weight:800;font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
-.fh-miles>li>em{font-style:normal;font-size:9.5px;font-variant-numeric:tabular-nums;margin-left:auto;color:var(--muted);flex:none}
+.fh-miles>li{min-width:0;background:var(--card2);border:1px solid var(--line);border-radius:7px;padding:3px 6px;overflow:hidden}
+/* 칸 전체가 버튼이다 — 달성한 칸은 눌러서 그때 모습을 보고, 아직 못 넘긴 칸은 잠금(disabled). */
+.fm{display:flex;align-items:center;gap:5px;width:100%;min-width:0;margin:0;padding:0;border:0;background:none;font:inherit;font-size:10.5px;line-height:1.35;color:var(--muted);text-align:left;white-space:nowrap;cursor:pointer;border-radius:4px}
+.fm:disabled{cursor:not-allowed;opacity:.72}
+.fm>b{font-weight:800;font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.fm>em{font-style:normal;font-size:9.5px;font-variant-numeric:tabular-nums;margin-left:auto;color:var(--muted);flex:none}
+.fm:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.fh-miles>li.done:hover,.fh-miles>li.done:focus-within{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 7%,var(--card2))}
 .fm-lv{flex:none;font-size:9px;font-weight:900;border-radius:4px;padding:1px 3px;min-width:15px;text-align:center;background:var(--line);color:var(--ink2);font-variant-numeric:tabular-nums}
 .fh-miles>li.done{border-color:color-mix(in srgb,var(--brand) 34%,var(--line))}
-.fh-miles>li.done>.fm-lv{background:color-mix(in srgb,var(--brand) 26%,var(--card2));color:var(--brand)}
-.fh-miles>li.done>b{color:var(--ink2)}
+.fh-miles>li.done .fm-lv{background:color-mix(in srgb,var(--brand) 26%,var(--card2));color:var(--brand)}
+.fh-miles>li.done .fm>b{color:var(--ink2)}
 .fh-miles>li.now{border-color:var(--brand);background:var(--brand-soft)}
-.fh-miles>li.now>.fm-lv{background:var(--brand);color:#fff}
-html[data-theme="dark"] .fh-miles>li.now>.fm-lv{color:#140806}
-.fh-miles>li.now>b{color:var(--brand);font-weight:900}
-.fh-miles>li.now>em{color:var(--brand)}
+.fh-miles>li.now .fm-lv{background:var(--brand);color:#fff}
+html[data-theme="dark"] .fh-miles>li.now .fm-lv{color:#140806}
+.fh-miles>li.now .fm>b{color:var(--brand);font-weight:900}
+.fh-miles>li.now .fm>em{color:var(--brand)}
+/* 미리보기 중인 칸 — 지금 단계(.now)와 구분되도록 안쪽 테두리를 한 겹 더 준다. */
+.fh-miles>li.pv{box-shadow:inset 0 0 0 1px var(--brand);background:color-mix(in srgb,var(--brand) 12%,var(--card2))}
+.fh-miles>li.pv .fm-lv{background:var(--brand);color:#fff}
+html[data-theme="dark"] .fh-miles>li.pv .fm-lv{color:#140806}
 @container (min-width:720px){
   .fh-miles{flex:0 0 216px;grid-template-columns:repeat(2,minmax(0,1fr));border-top:0;border-left:1px dashed var(--line);margin:0;padding:0 0 0 12px;gap:3px}
 }
@@ -1150,6 +1170,7 @@ html[data-theme="dark"] .fh-miles>li.now>.fm-lv{color:#140806}
   .fh-hours>em{font-size:10.2px}
   .fh-miles{grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:3px}
   .fh-miles>li{font-size:10px;padding:2px 5px}
+  .fm{font-size:10px}
 }
 @media (max-width:480px){
   .fh-cond{white-space:normal;overflow:visible;line-height:1.35;align-items:flex-start}
@@ -1158,8 +1179,8 @@ html[data-theme="dark"] .fh-miles>li.now>.fm-lv{color:#140806}
 @media (max-width:380px){
   /* 아주 좁은 화면: 이름 대신 단계 번호 + 목표 시간만 (칸이 잘리지 않게) */
   .fh-miles{grid-template-columns:repeat(auto-fit,minmax(62px,1fr))}
-  .fh-miles>li>b{display:none}
-  .fh-miles>li>em{margin-left:auto}
+  .fh-miles .fm>b{display:none}
+  .fm>em{margin-left:auto}
 }
 @media (max-width:360px){
   .fhcard{flex-direction:column;align-items:center;gap:10px}
