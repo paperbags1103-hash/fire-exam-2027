@@ -1041,6 +1041,27 @@
     if (tg) { const l = timer.running ? "⏸" : "▶"; if (tg.textContent !== l) tg.textContent = l; }
     const main = $("#tpMain");
     if (main) main.classList.toggle("paused", !timer.running);
+    paintTpDuck();
+  }
+
+  // 플로팅 타이머 위 미니 오리 — #study 카드와 같은 단계(Lv)·컨디션을 그대로 따른다.
+  // 단계나 컨디션이 바뀔 때만 이미지를 갈아 끼운다(매초 다시 받지 않는다).
+  function paintTpDuck() {
+    const duck = $("#tpDuck");
+    if (!duck) return;
+    const idx = fhLevelIdx(fhTotalMs());
+    const td = fhToday();
+    const lv = FH_LEVELS[idx];
+    const m = FH_MODES[td.mode];
+    const img = duck.querySelector("[data-tp='img']");
+    const src = fhImgSrc(idx, td.mode);
+    if (img && img.getAttribute("src") !== src) img.setAttribute("src", src);
+    if (duck.dataset.mode !== td.mode) duck.dataset.mode = td.mode;
+    if (duck.dataset.lv !== String(lv.lv)) duck.dataset.lv = String(lv.lv);
+    if (img) {
+      const alt = "Lv." + lv.lv + " " + lv.rank + " · " + m.alt;
+      if (img.alt !== alt) img.alt = alt;
+    }
   }
 
   /* ================= 3. 계산 ================= */
