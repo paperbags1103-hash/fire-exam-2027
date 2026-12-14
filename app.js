@@ -1056,12 +1056,59 @@
     const img = duck.querySelector("[data-tp='img']");
     const src = fhImgSrc(idx, td.mode);
     if (img && img.getAttribute("src") !== src) img.setAttribute("src", src);
-    if (duck.dataset.mode !== td.mode) duck.dataset.mode = td.mode;
+    const imgB = duck.querySelector("[data-tp='imgb']");
+    const srcB = fhImgSrc(idx, td.mode, true);
+    if (imgB && imgB.getAttribute("src") !== srcB) imgB.setAttribute("src", srcB);
+    if (duck.dataset.mode !== td.mode) { duck.dataset.mode = td.mode; duckBlinkLoop(); }
     if (duck.dataset.lv !== String(lv.lv)) duck.dataset.lv = String(lv.lv);
     if (img) {
       const alt = "Lv." + lv.lv + " " + lv.rank + " · " + m.alt;
       if (img.alt !== alt) img.alt = alt;
     }
+  }
+
+  /* ---------- 🦆 2프레임 도트 — 눈 깜빡임 타이머 ---------- */
+  // A 프레임을 유지하다가 2.2~2.8초 사이의 불규칙한 간격으로 B(눈 감은 컷)를 180~240ms 동안 보여 주고,
+  // 가끔(30%) 두 번 깜빡인다. 두 장은 DOM 에 겹쳐 있어 전환은 opacity 만 바뀔 뿐 —
+  // 새로 받아 오는 이미지가 없어 깜빡임(flicker)이 없다.
+  // 졸음 모드는 CSS 가 A↔B 를 1.2초씩 천천히 교대하므로 타이머는 쉬고,
+  // prefers-reduced-motion 이면 B 를 아예 쓰지 않는다(A 고정).
+  const DUCK_RM = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  let duckBlinkT = 0, duckBlinkSubs = [];
+  function duckReduced() { return !!(DUCK_RM && DUCK_RM.matches); }
+  function duckFrameB(on) {
+    const c = document.querySelector("[data-fh='card']");
+    if (c) c.classList.toggle("is-blink", on);
+    const p = $("#tpDuck");
+    if (p) p.classList.toggle("is-blink", on);
+  }
+  function duckModeNow() {
+    const c = document.querySelector("[data-fh='card']");
+    if (c) return c.dataset.mode || "";
+    const p = $("#tpDuck");
+    return p ? (p.dataset.mode || "") : "";
+  }
+  function duckBlinkReset() {
+    clearTimeout(duckBlinkT);
+    duckBlinkSubs.forEach(clearTimeout);
+    duckBlinkSubs = [];
+  }
+  function duckBlinkLoop() {
+    duckBlinkReset();
+    duckFrameB(false);
+    if (duckReduced() || document.hidden || duckModeNow() === "sleep") return;
+    duckBlinkT = setTimeout(function () {
+      const hold = 180 + Math.random() * 60;   // 눈 감고 있는 시간
+      duckFrameB(true);
+      if (Math.random() < 0.3) {               // 더블 깜빡임
+        const cut = Math.round(hold * 0.55);
+        duckBlinkSubs.push(setTimeout(function () { duckFrameB(false); }, cut));
+        duckBlinkSubs.push(setTimeout(function () { duckFrameB(true); }, cut + 90));
+        duckBlinkSubs.push(setTimeout(function () { duckFrameB(false); duckBlinkLoop(); }, cut + 90 + hold));
+      } else {
+        duckBlinkSubs.push(setTimeout(function () { duckFrameB(false); duckBlinkLoop(); }, hold));
+      }
+    }, 2200 + Math.random() * 600);
   }
 
   /* ================= 3. 계산 ================= */
@@ -1716,7 +1763,7 @@
     { lv: 11, rank: "황금 왕관 오리", tag: "금관", need: 1400, img: "duck-11", place: "황금 왕좌" },
     { lv: 12, rank: "전설의 합격 오리", tag: "전설", need: 1600, img: "duck-12", place: "합격 증서" }
   ];
-  const FH_IMG_V = "?v=20261214c";
+  const FH_IMG_V = "?v=20261214f";
   const FH_PAUSE_SLEEP = 40 * 60000;   // 일시정지가 이만큼 길면 졸음 모드
 
   function fhTotalMs() {
@@ -1783,8 +1830,9 @@
     warm: { icon: "☕", text: "아아 리필 타임", alt: "워밍업" },
     sleep: { icon: "💤", text: "헤드폰 흘러내림… 복귀 시급", alt: "졸음" }
   };
-  function fhImgSrc(lvIdx, mode) {
-    return "assets/pixel/" + (mode === "sleep" ? "duck-sleepy" : FH_LEVELS[lvIdx].img) + ".png" + FH_IMG_V;
+  // b = true 면 2번째 프레임(눈 감은 컷). 두 장을 겹쳐 두고 투명도만 바꿔 깜빡인다.
+  function fhImgSrc(lvIdx, mode, b) {
+    return "assets/pixel/" + (mode === "sleep" ? "duck-sleepy" : FH_LEVELS[lvIdx].img) + (b ? "-b" : "") + ".png" + FH_IMG_V;
   }
   function fhNoteText(td) {
     const r = td.ratio;
@@ -1837,6 +1885,8 @@
         '<div class="fh-art" data-fh="art"><div class="fh-sprite" data-fh="sprite">' +
           '<img data-fh="img" src="' + fhImgSrc(idx, td.mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="Lv.' +
           cur.lv + " " + esc(cur.rank) + " · " + esc(m.alt) + ' 상태">' +
+          // 2번째 프레임 — 늘 같이 받아 두고 opacity 만 바꾼다(전환 때 깜빡임 없음).
+          '<img class="fh-fb" data-fh="imgb" src="' + fhImgSrc(idx, td.mode, true) + '" width="640" height="640" loading="lazy" decoding="async" alt="" aria-hidden="true">' +
         '</div>' +
         // 8비트 파티클 — 프레임 안 픽셀 도트만. 컨디션(hot/sleep)에 따라 CSS가 켜고 끈다.
         '<span class="fh-fx" data-fh="fx" aria-hidden="true">' +
@@ -7606,6 +7656,9 @@
   if (sync.token) syncNow();
   paintTimer();
   setInterval(paintTimer, 1000);
+  duckBlinkLoop();
+  if (DUCK_RM && DUCK_RM.addEventListener) DUCK_RM.addEventListener("change", duckBlinkLoop);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) duckBlinkLoop(); });
   document.addEventListener("visibilitychange", function () { if (!document.hidden) paintTimer(); });
   window.addEventListener("storage", function (e) {
     if (e.key === TIMER_KEY) { timer = loadTimer(); paintTimer(); }

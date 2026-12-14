@@ -507,6 +507,8 @@ html[data-theme="dark"] .toast{color:#0c0f14}
 }
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important;animation:none!important}
+  /* 2프레임 도트도 멈춘다 — A 프레임 고정(JS 타이머도 함께 멈춤) */
+  .fhcard.is-blink .fh-fb,.tp-duck.is-blink .fh-fb{opacity:0}
 }
 
 /* ---------- 오늘 복습 배너 ---------- */
@@ -1057,8 +1059,15 @@ html[data-theme="dark"] .tlnow{color:var(--brand2)}
 /* ---------- 🦆 무표정 오리 · 12단계 성장 (누적 순공부 · 오늘 컨디션 · 졸음) ---------- */
 .fhcard{display:flex;flex-wrap:wrap;align-items:stretch;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;box-shadow:var(--shadow);container-type:inline-size}
 .fh-art{position:relative;flex:none;width:160px;height:160px;border-radius:13px;background:#f7f5f0;box-shadow:inset 0 0 0 1px rgba(20,23,29,.09);display:grid;place-items:center;overflow:hidden}
-.fh-sprite{width:100%;height:100%;display:grid;place-items:center;will-change:transform}
-.fh-sprite>img{width:100%;height:100%;object-fit:contain;image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;display:block}
+.fh-sprite{position:relative;width:100%;height:100%;display:grid;place-items:center;will-change:transform}
+.fh-sprite>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;display:block}
+/* 2프레임 도트 — A·B 두 장을 겹쳐 두고 투명도만 바꾼다(전환 때 새로 받지 않으므로 깜빡임 없음).
+   열공·대기·워밍업은 JS가 .is-blink 를 2.2~2.8초 간격으로 잠깐 켰다 끄고(눈 깜빡),
+   졸음은 A↔B 를 1.2초씩 천천히 교대해 숨쉬는 컷을 만든다. */
+.fh-fb{opacity:0}
+.fhcard.is-blink .fh-fb,.tp-duck.is-blink .fh-fb{opacity:1}
+.fhcard[data-mode="sleep"] .fh-fb,.tp-duck[data-mode="sleep"] .fh-fb{animation:fhSwap2 2.4s steps(1,end) infinite}
+@keyframes fhSwap2{0%,49.9%{opacity:0}50%,100%{opacity:1}}
 /* 8비트 모션 — 스프라이트 전체를 픽셀 단위(steps)로 움직이고, 파티클은 프레임 안에 절대 배치해
    머리·눈 위치를 덮지 않는다(13종 스프라이트마다 머리 좌표가 달라 임의 사각형을 쓰지 않는다).
    prefers-reduced-motion 은 위쪽 전역 규칙(animation:none)이 그대로 끈다. */
@@ -1175,8 +1184,8 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 .tp-duck{position:absolute;right:30px;bottom:calc(100% - 4px);z-index:1;width:58px;height:58px;padding:0;border:0;background:transparent;cursor:pointer;line-height:0;display:block;filter:drop-shadow(0 1px 0 rgba(20,23,29,.14))}
 .tp-main,.tp-btn{position:relative;z-index:2} /* 오리가 알약 버튼의 클릭을 가져가지 않게 버튼을 위에 */
 .tp-art{position:relative;display:block;width:100%;height:100%}
-.tp-sprite{display:grid;place-items:center;width:100%;height:100%}
-.tp-sprite>img{width:100%;height:100%;object-fit:contain;image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;display:block}
+.tp-sprite{position:relative;display:grid;place-items:center;width:100%;height:100%}
+.tp-sprite>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;display:block}
 .tp-fx{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .tp-duck .fh-spark,.tp-duck .fh-spark.s1,.tp-duck .fh-zz,.tp-duck .fh-zz.z1{--u:2px}
 @keyframes tpHop{0%{transform:translateY(0)}20%{transform:translateY(-2px)}40%{transform:translateY(0)}60%{transform:translateY(-2px)}80%,100%{transform:translateY(0)}}
