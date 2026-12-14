@@ -1813,8 +1813,15 @@
     return '<div class="sec"><div class="sec-head"><h2>🦆 오리 성장</h2>' +
         '<span class="sub">누적 순공부 시간만큼 무표정 오리가 한 단계씩 자랍니다 — 따로 누를 것은 없습니다</span></div>' +
       '<div class="fhcard" data-fh="card" data-lv="' + cur.lv + '" data-mode="' + td.mode + '">' +
-        '<div class="fh-art"><img data-fh="img" src="' + fhImgSrc(idx, td.mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="Lv.' +
-          cur.lv + " " + esc(cur.rank) + " · " + esc(m.alt) + ' 상태"></div>' +
+        '<div class="fh-art" data-fh="art"><div class="fh-sprite" data-fh="sprite">' +
+          '<img data-fh="img" src="' + fhImgSrc(idx, td.mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="Lv.' +
+          cur.lv + " " + esc(cur.rank) + " · " + esc(m.alt) + ' 상태">' +
+        '</div>' +
+        // 8비트 파티클 — 프레임 안 픽셀 도트만. 컨디션(hot/sleep)에 따라 CSS가 켜고 끈다.
+        '<span class="fh-fx" data-fh="fx" aria-hidden="true">' +
+          '<i class="fh-px fh-spark s1">✦</i><i class="fh-px fh-spark s2">✦</i><i class="fh-px fh-spark s3">✦</i>' +
+          '<i class="fh-px fh-zz z1">Z</i><i class="fh-px fh-zz z2">z</i><i class="fh-px fh-zz z3">z</i>' +
+        '</span></div>' +
         '<div class="fh-body">' +
           '<div class="fh-row1">' +
             '<span class="fh-lv">Lv.' + cur.lv + ' / 12</span>' +
