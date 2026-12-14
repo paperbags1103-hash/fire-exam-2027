@@ -1763,7 +1763,7 @@
     { lv: 11, rank: "황금 왕관 오리", tag: "금관", need: 1400, img: "duck-11", place: "황금 왕좌" },
     { lv: 12, rank: "전설의 합격 오리", tag: "전설", need: 1600, img: "duck-12", place: "합격 증서" }
   ];
-  const FH_IMG_V = "?v=20261214f";
+  const FH_IMG_V = "?v=20261214g";
   const FH_PAUSE_SLEEP = 40 * 60000;   // 일시정지가 이만큼 길면 졸음 모드
 
   function fhTotalMs() {
