@@ -1063,13 +1063,14 @@ html[data-theme="dark"] .tlnow{color:var(--brand2)}
    머리·눈 위치를 덮지 않는다(13종 스프라이트마다 머리 좌표가 달라 임의 사각형을 쓰지 않는다).
    prefers-reduced-motion 은 위쪽 전역 규칙(animation:none)이 그대로 끈다. */
 .fh-fx{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-/* 파티클린 펄셀─ 폰트 대신 box-shadow 도트로 그린다(스프라이트와 같은 펄셀 감정). */
+/* 파티클은 폰트 글자가 아니라 box-shadow 도트로 그린다 — 스프라이트와 같은 픽셀 감성. */
 .fh-px{position:absolute;display:none;opacity:0;background:currentColor;border-radius:0}
 .fh-spark{--u:2px;width:var(--u);height:var(--u);color:#f0b429;
   box-shadow:
     calc(var(--u)*2) 0 currentColor,calc(var(--u)*2) calc(var(--u)*1) currentColor,
     0 calc(var(--u)*2) currentColor,calc(var(--u)*1) calc(var(--u)*2) currentColor,calc(var(--u)*2) calc(var(--u)*2) currentColor,calc(var(--u)*3) calc(var(--u)*2) currentColor,calc(var(--u)*4) calc(var(--u)*2) currentColor,
-    calc(var(--u)*2) calc(var(--u)*3) currentColor,calc(var(--u)*2) calc(var(--u)*4) currentColor}.fh-zz{--u:2px;width:var(--u);height:var(--u);color:#24262c;
+    calc(var(--u)*2) calc(var(--u)*3) currentColor,calc(var(--u)*2) calc(var(--u)*4) currentColor}
+.fh-zz{--u:2px;width:var(--u);height:var(--u);color:#24262c;
   box-shadow:
     calc(var(--u)*1) 0 currentColor,calc(var(--u)*2) 0 currentColor,calc(var(--u)*3) 0 currentColor,calc(var(--u)*4) 0 currentColor,
     calc(var(--u)*3) calc(var(--u)*1) currentColor,calc(var(--u)*2) calc(var(--u)*2) currentColor,calc(var(--u)*1) calc(var(--u)*3) currentColor,
