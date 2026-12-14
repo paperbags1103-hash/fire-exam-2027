@@ -95,7 +95,8 @@
     { id: "custom501", ep: "노트", code: "501", name: "제연설비 자필 노트 · 10트랙", alt: true },
     { id: "custom501A", ep: "노트", code: "501A", name: "특별피난계단 제연 자필 노트 · 12트랙", alt: true },
     { id: "custom106", ep: "노트", code: "106", name: "이산화탄소소화설비 자필 노트 · 8트랙", alt: true },
-    { id: "custom107", ep: "노트", code: "107", name: "할론소화설비 자필 노트 · 5트랙", alt: true }
+    { id: "custom107", ep: "노트", code: "107", name: "할론소화설비 자필 노트 · 5트랙", alt: true },
+    { id: "custom107A", ep: "노트", code: "107A", name: "할로겐·불활성기체 자필 노트 · 5트랙", alt: true }
   ];
   const TAPE_SEED = {
     ep01: { done: "2026-11-25", memo: "트랙 2~20 청취" },
@@ -2942,7 +2943,7 @@
         '</div>';
     });
     h += '</div>';
-    h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>을 따로 듣습니다.</div>';
+    h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>, 할로겐화합물 및 불활성기체소화설비(107A)는 <b>5트랙</b>을 따로 듣습니다.</div>';
     return h;
   }
 
@@ -3384,6 +3385,7 @@
       tabBtn("501A", "NFTC 501A") +
       tabBtn("106", "NFTC 106") +
       tabBtn("107", "NFTC 107") +
+      tabBtn("107A", "NFTC 107A") +
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
@@ -3565,7 +3567,7 @@
       '<i class="' + (cardStep >= 1 ? "on" : "") + '"></i>' +
       '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
 
-    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "106" ? "c106" : c.code === "107" ? "c107" : "c103";
+    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "106" ? "c106" : c.code === "107" ? "c107" : c.code === "107A" ? "c107a" : "c103";
     const codeLabel = "NFTC " + esc(c.code);
     const head = '<div class="scard-top">' +
       '<span class="badge ' + codeCls + '">' + codeLabel + '</span>' +
@@ -4020,7 +4022,8 @@
     { code: "501", label: "501 제연" },
     { code: "501A", label: "501A 특별피난계단 제연" },
     { code: "106", label: "106 이산화탄소" },
-    { code: "107", label: "107 할론" }
+    { code: "107", label: "107 할론" },
+    { code: "107A", label: "107A 청정소화약제" }
   ];
   /* 단원 코드 → 표시 이름 */
   function gameCodeLabel(code) {
@@ -6368,7 +6371,7 @@
 
   function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === DRILL_CLUE_ID ? "단서" : "NFTC " + code; }
   function drillCodeCls(code) {
-    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "501A" ? "c501a" : code === "106" ? "c106" : code === "107" ? "c107" : "c103";
+    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "501A" ? "c501a" : code === "106" ? "c106" : code === "107" ? "c107" : code === "107A" ? "c107a" : "c103";
   }
 
   function paintDrillStage() {
