@@ -1152,10 +1152,10 @@ html[data-theme="dark"] .fh-pvb:hover{color:#140806}
 .fh-hours>b{font-size:25px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.05}
 .fh-hours>span{font-size:10.5px;font-weight:800;color:var(--muted)}
 .fh-hours>em{flex-basis:100%;font-style:normal;font-size:10.8px;color:var(--muted);line-height:1.45;margin-top:1px}
-.fh-rail{display:flex;align-items:stretch;gap:4px;height:9px;margin:3px 0 1px}
+.fh-rail{display:flex;align-items:stretch;gap:3px;height:9px;margin:3px 0 1px}
 .fh-seg{flex:1 1 0;position:relative;background:var(--line);border-radius:2px;overflow:hidden}
 .fh-seg>b{display:block;height:100%;width:0;background:var(--brand);border-radius:2px;transition:width .45s ease}
-/* 12단계 마일스톤 — 좁은 화면은 카드 아래 여러 열, 넓은 화면은 오른쪽 2열 */
+/* 단계 마일스톤 — 좁은 화면은 카드 아래 여러 열, 넓은 화면은 오른쪽 3열 */
 .fh-miles{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:4px;list-style:none;margin:2px 0 0;padding:9px 0 0;border-top:1px dashed var(--line);align-content:center}
 .fh-miles>li{min-width:0;background:var(--card2);border:1px solid var(--line);border-radius:7px;padding:3px 6px;overflow:hidden}
 /* 칸 전체가 버튼이다 — 달성한 칸은 눌러서 그때 모습을 보고, 아직 못 넘긴 칸은 잠금(disabled). */
@@ -1179,7 +1179,7 @@ html[data-theme="dark"] .fh-miles>li.now .fm-lv{color:#140806}
 .fh-miles>li.pv .fm-lv{background:var(--brand);color:#fff}
 html[data-theme="dark"] .fh-miles>li.pv .fm-lv{color:#140806}
 @container (min-width:720px){
-  .fh-miles{flex:0 0 216px;grid-template-columns:repeat(2,minmax(0,1fr));border-top:0;border-left:1px dashed var(--line);margin:0;padding:0 0 0 12px;gap:3px}
+  .fh-miles{flex:0 0 306px;grid-template-columns:repeat(3,minmax(0,1fr));border-top:0;border-left:1px dashed var(--line);margin:0;padding:0 0 0 12px;gap:3px}
 }
 .fh-next{font-size:11px;font-weight:800;color:var(--ink2)}
 @media (max-width:640px){
@@ -1190,7 +1190,7 @@ html[data-theme="dark"] .fh-miles>li.pv .fm-lv{color:#140806}
   .fh-cond{font-size:11.3px}
   .fh-next{font-size:10.5px}
   .fh-hours>em{font-size:10.2px}
-  .fh-miles{grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:3px}
+  .fh-miles{grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:3px}
   .fh-miles>li{font-size:10px;padding:2px 5px}
   .fm{font-size:10px}
 }

@@ -1756,27 +1756,35 @@
     return out.filter(b => b[1] > b[0]);
   }
 
-  /* ---------- 5.1b2 🦆 무표정 오리 · 12단계 성장 (조작 없이 누적 순공부로 자동 성장) ----------
+  /* ---------- 5.1b2 🦆 무표정 오리 · 20단계 성장 (조작 없이 누적 순공부로 자동 성장) ----------
      fx27_study 의 days·sessions 만 읽어서 그립니다. 새 저장 키를 만들지 않습니다.
-     · 진화: 누적 순공부 0 / 50 / 100 / 200 / 300 / 450 / 600 / 800 / 1,000 / 1,200 / 1,400 / 1,600시간
-       → Lv.1~12 (FH_LEVELS 한 곳에서 바꾼다)
+     · 진화: 누적 순공부 0 → 1,600시간을 촘촘한 20단계로 나눈 FH_LEVELS (이 한 곳만 고치면 된다).
+       초반은 15~40시간 간격으로 자주 진화하고, 조수(병아리)는 Lv.8 190시간에 처음 나온다.
      · 컨디션: 오늘 기록·체류 순공부율(타임라인과 같은 식)·초시계 상태로만 판정 */
   const FH_HOUR = 3600000;
   const FH_LEVELS = [
-    { lv: 1, rank: "알 깨는 아기 오리", tag: "아기", need: 0, img: "duck-01", place: "알 껍질" },
-    { lv: 2, rank: "아아 입문 오리", tag: "아아", need: 50, img: "duck-02", place: "첫 아아" },
-    { lv: 3, rank: "헤드폰 오리", tag: "헤드폰", need: 100, img: "duck-03", place: "몰입 모드" },
-    { lv: 4, rank: "안경 쓴 오리", tag: "안경", need: 200, img: "duck-04", place: "정독 모드" },
-    { lv: 5, rank: "법전 든 오리", tag: "법전", need: 300, img: "duck-05", place: "조문 정독" },
-    { lv: 6, rank: "목도리 오리", tag: "목도리", need: 450, img: "duck-06", place: "새벽 3시" },
-    { lv: 7, rank: "가방 멘 오리", tag: "가방", need: 600, img: "duck-07", place: "출퇴근길" },
-    { lv: 8, rank: "망토 오리", tag: "망토", need: 800, img: "duck-08", place: "각성" },
-    { lv: 9, rank: "조수 거느린 오리", tag: "조수", need: 1000, img: "duck-09", place: "2인 1조" },
-    { lv: 10, rank: "은빛 왕관 오리", tag: "은관", need: 1200, img: "duck-10", place: "은빛 왕좌" },
-    { lv: 11, rank: "황금 왕관 오리", tag: "금관", need: 1400, img: "duck-11", place: "황금 왕좌" },
-    { lv: 12, rank: "전설의 합격 오리", tag: "전설", need: 1600, img: "duck-12", place: "합격 증서" }
+    { lv: 1, rank: "알 깨는 아기 오리", tag: "아기", need: 0, img: "grow/duck-01", place: "알 껍질" },
+    { lv: 2, rank: "첫 아아 오리", tag: "아아", need: 15, img: "grow/duck-02", place: "첫 아아" },
+    { lv: 3, rank: "교재 쌓은 오리", tag: "교재", need: 40, img: "grow/duck-03", place: "책상 정리" },
+    { lv: 4, rank: "헤드폰 오리", tag: "헤드폰", need: 70, img: "grow/duck-04", place: "몰입 모드" },
+    { lv: 5, rank: "연필 꽂은 오리", tag: "연필", need: 100, img: "grow/duck-05", place: "필기 준비" },
+    { lv: 6, rank: "안경 쓴 오리", tag: "안경", need: 135, img: "grow/duck-06", place: "정독 모드" },
+    { lv: 7, rank: "법전 든 오리", tag: "법전", need: 165, img: "grow/duck-07", place: "조문 정독" },
+    { lv: 8, rank: "조수 거느린 오리", tag: "조수", need: 190, img: "grow/duck-08", place: "2인 1조" },
+    { lv: 9, rank: "목도리 오리", tag: "목도리", need: 240, img: "grow/duck-09", place: "새벽 3시" },
+    { lv: 10, rank: "교재 세 권 오리", tag: "세권", need: 300, img: "grow/duck-10", place: "교재 정복" },
+    { lv: 11, rank: "가방 멘 오리", tag: "가방", need: 370, img: "grow/duck-11", place: "출퇴근길" },
+    { lv: 12, rank: "안전모 쓴 오리", tag: "안전모", need: 450, img: "grow/duck-12", place: "현장 감각" },
+    { lv: 13, rank: "무전기 오리", tag: "무전기", need: 540, img: "grow/duck-13", place: "출동 대기" },
+    { lv: 14, rank: "소화기 든 오리", tag: "소화기", need: 650, img: "grow/duck-14", place: "실전 장비" },
+    { lv: 15, rank: "은빛 왕관 오리", tag: "은관", need: 780, img: "grow/duck-15", place: "은빛 왕좌" },
+    { lv: 16, rank: "조수 왕관 오리", tag: "조수관", need: 920, img: "grow/duck-16", place: "둘이 함께" },
+    { lv: 17, rank: "황금 왕관 오리", tag: "금관", need: 1080, img: "grow/duck-17", place: "황금 왕좌" },
+    { lv: 18, rank: "빛나는 오리", tag: "반짝", need: 1250, img: "grow/duck-18", place: "합격 기운" },
+    { lv: 19, rank: "합격 증서 오리", tag: "증서", need: 1420, img: "grow/duck-19", place: "합격 통지" },
+    { lv: 20, rank: "전설의 합격 오리", tag: "전설", need: 1600, img: "grow/duck-20", place: "합격 증서" }
   ];
-  const FH_IMG_V = "?v=20261214g";
+  const FH_IMG_V = "?v=20261216a";
   const FH_PAUSE_SLEEP = 40 * 60000;   // 일시정지가 이만큼 길면 졸음 모드
   // 달성한 단계 칩을 눌렀을 때 미리 보는 단계 인덱스. null 이면 지금 모습.
   // 저장(fx27_study·fx27_timer)은 건드리지 않는 화면 상태일 뿐이다.
@@ -1871,12 +1879,12 @@
     });
     return s + '</div>';
   }
-  // 12단계 마일스톤 — 어느 화면 폭에서도 한눈에 목표를 보도록 칩 그리드로 깐다.
+  // 단계 마일스톤 — 어느 화면 폭에서도 한눈에 목표를 보도록 칩 그리드로 깐다.
   // (넓은 화면은 카드 오른쪽 2열, 좁은 화면은 카드 아래쪽 여러 열)
   // 달성한 칸(지금 단계 포함)은 눌러서 그때의 오리 모습을 미리 보는 버튼,
   // 아직 못 넘긴 칸은 잠금(disabled)으로 두어 목표 성취감을 남긴다.
   function fhMilesHtml(idx) {
-    let s = '<ol class="fh-miles" aria-label="성장 단계 12단계 — 달성한 단계를 누르면 그때의 오리 모습을 미리 볼 수 있습니다">';
+    let s = '<ol class="fh-miles" aria-label="성장 단계 ' + FH_LEVELS.length + '단계 — 달성한 단계를 누르면 그때의 오리 모습을 미리 볼 수 있습니다">';
     FH_LEVELS.forEach((o, i) => {
       const done = i <= idx;
       const pv = fhPrev === i;
@@ -1977,7 +1985,7 @@
         '</span></div>' +
         '<div class="fh-body">' +
           '<div class="fh-row1">' +
-            '<span class="fh-lv">Lv.' + cur.lv + ' / 12</span>' +
+            '<span class="fh-lv">Lv.' + cur.lv + ' / ' + FH_LEVELS.length + '</span>' +
             '<b class="fh-rank">' + esc(cur.rank) + '</b>' +
             '<span class="fh-place">' + esc(cur.place) + '</span>' +
           '</div>' +
