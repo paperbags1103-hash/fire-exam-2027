@@ -840,6 +840,7 @@
       timer.running = true;
       saveTimerState();
       toast(timer.accumulatedMs > 0 ? "이어서 잽니다 (" + fmtHMS(timer.accumulatedMs) + "부터)" : "공부시간 측정을 시작했습니다");
+      fhActPlay("fight");          // 타이머 시작 — 오리가 기합 점프
     }
     paintTimer();
     if (view === "study") paintTimeline();   // 진행 중 막대 · 휴식 상태 다시 그리기
@@ -906,6 +907,7 @@
     saveStudyState();
     refreshStudyUI();
     toast("오늘 공부 +" + fmtDur(added) + " · 오늘 합계 " + fmtDur(studyMs(iso)));
+    fhActPlay("cheer");            // 기록 저장 완료 — 한 세션 마무리 축하
   }
 
   function refreshStudyUI() {
@@ -1064,6 +1066,9 @@
     const imgB = duck.querySelector("[data-tp='imgb']");
     const srcB = fhImgSrc(idx, td.mode, true);
     if (imgB && imgB.getAttribute("src") !== srcB) imgB.setAttribute("src", srcB);
+    const imgW = duck.querySelector("[data-tp='imgw']");
+    const srcW = fhImgSrc(idx, "warm");
+    if (imgW && imgW.getAttribute("src") !== srcW) imgW.setAttribute("src", srcW);
     if (duck.dataset.mode !== td.mode) { duck.dataset.mode = td.mode; duckBlinkLoop(); }
     if (duck.dataset.lv !== String(lv.lv)) duck.dataset.lv = String(lv.lv);
     if (img) {
@@ -1114,6 +1119,107 @@
         duckBlinkSubs.push(setTimeout(function () { duckFrameB(false); duckBlinkLoop(); }, hold));
       }
     }, 2200 + Math.random() * 600);
+  }
+
+  /* ---------- 5.1b3 🦆 행동 액션 — 터치 반응 · 공부 이벤트 (2026-12-16) ----------
+     · 액션은 순수 시각 반응이다. 공부 시간·레벨·저장값은 하나도 건드리지 않는다(무조작 성장 원칙).
+     · 상태는 호스트(#view-study · #tpDuck)의 data-duck-live 에만 둔다 —
+       카드가 컨디션 때문에 다시 그려져도 액션이 끊기지 않는다.
+     · 소품은 assets/pixel/act/ 의 행동 전용 도트 컷(날개 위/아래 · 땀 · 별 · 하트 · ! · ?). */
+  const FH_ACT_MS = { tilt: 1150, cheer: 1250, clap: 1100, wow: 1500, fight: 1400, fanfare: 1800, evolve: 2300 };
+  const FH_ACT_TAPS = ["tilt", "cheer", "clap"];
+  const fhActT = {};
+  let fhTapIdx = 0, fhTapAt = 0, fhCelebrateAt = 0, fhSeenLv = null, fhLvUpPending = false;
+
+  function fhHosts() { return [$("#view-study"), $("#tpDuck")].filter(Boolean); }
+  function fhHostMode(h) {
+    if (!h) return "";
+    if (h.id === "tpDuck") return h.dataset.mode || "";
+    const c = h.querySelector("[data-fh='card']");
+    return c ? (c.dataset.mode || "") : "";
+  }
+  // 액션 한 번 — opts.host 를 주면 그 호스트만, 없으면 카드·미니 오리 둘 다
+  function fhActPlay(act, opts) {
+    if (!act || !Object.prototype.hasOwnProperty.call(FH_ACT_MS, act)) return;
+    const ms = (opts && opts.ms) || FH_ACT_MS[act];
+    const hosts = (opts && opts.host) ? [opts.host] : fhHosts();
+    hosts.forEach(function (h) {
+      if (!h) return;
+      const k = h.id || (h.className + "");
+      const asleep = fhHostMode(h) === "sleep";
+      if (fhActT[k]) clearTimeout(fhActT[k]);
+      h.setAttribute("data-duck-live", act);
+      if (act === "wow" && asleep) {
+        h.setAttribute("data-duck-woke", "");
+        if (h.id === "view-study") fhCondWake(true);
+      } else if (act !== "wow") {
+        h.removeAttribute("data-duck-woke");
+      }
+      fhActT[k] = setTimeout(function () {
+        h.removeAttribute("data-duck-live");
+        if (act === "wow" && asleep) {
+          // 깜짝 깬 여운 — 3.5초는 깨어 있다가 다시 졸음 컷으로 돌아간다
+          fhActT[k] = setTimeout(function () {
+            h.removeAttribute("data-duck-woke");
+            if (h.id === "view-study") fhCondWake(false);
+            fhActT[k] = 0;
+            duckBlinkLoop();
+          }, 3500);
+        } else {
+          fhActT[k] = 0;
+        }
+        duckBlinkLoop();
+      }, ms);
+    });
+  }
+  // 졸음 컨디션 배지 — 깜짝 깼을 때만 잡시 문구를 바꿔 준다(카드가 다시 그려지면 어차피 원래대로).
+  function fhCondWake(on) {
+    const card = document.querySelector('[data-fh="card"]');
+    const el = card && card.querySelector('[data-fh="cond"]');
+    if (!el) return;
+    if (on) {
+      el.innerHTML = '<span class="fh-ci" aria-hidden="true">😳</span>깜짝 깨어남 · 다시 졸려 합니다';
+    } else {
+      const td = fhToday();
+      const m = FH_MODES[td.mode];
+      el.innerHTML = '<span class="fh-ci" aria-hidden="true">' + m.icon + '</span>' + esc(m.text);
+    }
+  }
+  // 카드 오리를 톡 — 졸음이면 깜짝(!), 아니면 갸우뚱 → 만세 → 박수를 돌아가며
+  function duckTap() {
+    const now = Date.now();
+    if (now - fhTapAt < 180) return;
+    fhTapAt = now;
+    if (fhHostMode($("#view-study")) === "sleep") { fhActPlay("wow"); return; }
+    fhActPlay(FH_ACT_TAPS[fhTapIdx++ % FH_ACT_TAPS.length]);
+  }
+  // 완벽 · 레슨 완주 같은 축하 — 미니 오리는 바로, #study 카드는 돌아왔을 때 한 번 더(30초 안)
+  function fhCelebrate(isBig) {
+    fhCelebrateAt = Date.now();
+    fhActPlay(isBig ? "evolve" : "fanfare");
+  }
+  function fhCelebrateEcho() {
+    if (!fhCelebrateAt || Date.now() - fhCelebrateAt > 30000) return;
+    fhCelebrateAt = 0;
+    fhActPlay("fanfare", { host: $("#view-study") });
+  }
+  // 레벨업 감지 — 누적 순공부가 늘어 새 단계로 올라갔을 때만 진화 축하
+  function fhCheckLv(lv) {
+    if (fhSeenLv === null) { fhSeenLv = lv; return; }
+    if (lv > fhSeenLv) fhLvUpPending = true;
+    fhSeenLv = lv;
+  }
+  // 액션 소품 레이어 — 카드(.fh-act)·미니 오리(.tp-act)가 같은 마크업을 쓴다.
+  // (날개 위/아래 · 땀 · ! · ? · 하트 2 · 별 5) — 실제로는 data-duck-live 에 맞는 것만 보인다.
+  function fhActHtml(cls) {
+    return '<span class="' + cls + ' duckfx" aria-hidden="true">' +
+      '<i class="fa w wl up"></i><i class="fa w wl dn"></i>' +
+      '<i class="fa w wr up"></i><i class="fa w wr dn"></i>' +
+      '<i class="fa sweat"></i><i class="fa bang"></i><i class="fa ques"></i>' +
+      '<i class="fa heart h1"></i><i class="fa heart h2"></i>' +
+      '<i class="fa star s1"></i><i class="fa star s2"></i><i class="fa star s3"></i>' +
+      '<i class="fa star s4"></i><i class="fa star s5"></i>' +
+      '</span>';
   }
 
   /* ================= 3. 계산 ================= */
@@ -1493,6 +1599,9 @@
 
     $("#view-study").innerHTML = h;
     updateStudyCur();
+    // 카드를 다시 그린 직후에만 액션을 걸 수 있다(그 전에는 .fh-art 가 없다).
+    if (fhLvUpPending) { fhLvUpPending = false; fhActPlay("evolve"); }
+    else fhCelebrateEcho();
   }
 
   function studyWeekBars() {
@@ -1925,6 +2034,10 @@
     }
     if (card.dataset.mode !== mode) card.dataset.mode = mode;
     card.classList.toggle("is-preview", fhPrev !== null);
+    // 깜짝 깬(!) 액션용 '깨어 있는 컷' — 컨디션이 졸음일 때만 화면에 나온다(CSS).
+    const imgW = card.querySelector('[data-fh="imgw"]');
+    const srcW = fhImgSrc(art, "warm");
+    if (imgW && imgW.getAttribute("src") !== srcW) imgW.setAttribute("src", srcW);
   }
   // 칩 선택 표시 — 미리보기 중인 칸만 눌린 상태(aria-pressed="true")로 둔다.
   function fhPaintChips(card) {
@@ -1959,6 +2072,7 @@
     const idx = fhLevelIdx(total);
     if (fhPrev !== null && fhPrev >= idx) fhPrev = null;   // 기록을 지워 단계가 내려가면 미리보기도 닫는다
     const cur = FH_LEVELS[idx];
+    fhCheckLv(cur.lv);                                    // 새 단계로 올라갔으면 진화 축하 액션 예약
     const art = fhPrev === null ? idx : fhPrev;
     const artLv = FH_LEVELS[art];
     const next = idx < FH_LEVELS.length - 1 ? FH_LEVELS[idx + 1] : null;
@@ -1970,19 +2084,25 @@
       ? "다음 목표 Lv." + next.lv + " " + next.rank + "까지 " + fhHours(left) + "h 남음"
       : "최종 단계 · 누적 " + fhHours(cur.need) + "h 돌파";
     return '<div class="sec"><div class="sec-head"><h2>🦆 오리 성장</h2>' +
-        '<span class="sub">누적 순공부 시간만큼 무표정 오리가 한 단계씩 자랍니다 — 달성한 단계를 누르면 그때 모습을 볼 수 있어요</span></div>' +
+        '<span class="sub">누적 순공부 시간만큼 무표정 오리가 한 단계씩 자랍니다 — 달성한 단계를 누르면 그때 모습을 볼 수 있고, <b>오리를 톡 누르면 반응</b>합니다</span></div>' +
       '<div class="fhcard' + (fhPrev !== null ? " is-preview" : "") + '" data-fh="card" data-lv="' + cur.lv + '" data-mode="' + mode + '">' +
-        '<div class="fh-art" data-fh="art"><div class="fh-sprite" data-fh="sprite">' +
+        // 오리 그림은 버튼처럼 — 탭/클릭/Enter·Space 로 반응(공부 기록과는 무관한 순수 반응).
+        '<div class="fh-art" data-fh="art" data-act="duck-tap" role="button" tabindex="0" aria-label="오늘의 오리 — 톡 누르면 반응합니다(공부 기록은 그대로)" title="톡 누르면 오리가 반응합니다 · 공부 기록은 그대로">' +
+        '<div class="fh-sprite" data-fh="sprite">' +
           '<img data-fh="img" src="' + fhImgSrc(art, mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="' +
           esc(fhPrev === null ? "Lv." + cur.lv + " " + cur.rank + " · " + m.alt + " 상태" : "미리보기 · Lv." + artLv.lv + " " + artLv.rank) + '">' +
           // 2번째 프레임 — 늘 같이 받아 두고 opacity 만 바꾼다(전환 때 깜빡임 없음).
           '<img class="fh-fb" data-fh="imgb" src="' + fhImgSrc(art, mode, true) + '" width="640" height="640" loading="lazy" decoding="async" alt="" aria-hidden="true">' +
+          // 깜짝 깬 컷 — 졸음(!)을 톡 건드렸을 때만 나오는 '깨어 있는' 같은 단계 그림
+          '<img class="fh-fw" data-fh="imgw" src="' + fhImgSrc(art, "warm") + '" width="640" height="640" loading="lazy" decoding="async" alt="" aria-hidden="true">' +
         '</div>' +
         // 8비트 파티클 — 프레임 안 픽셀 도트만. 컨디션(hot/sleep)에 따라 CSS가 켜고 끈다.
         '<span class="fh-fx" data-fh="fx" aria-hidden="true">' +
           '<i class="fh-px fh-spark s1">✦</i><i class="fh-px fh-spark s2">✦</i><i class="fh-px fh-spark s3">✦</i>' +
           '<i class="fh-px fh-zz z1">Z</i><i class="fh-px fh-zz z2">z</i><i class="fh-px fh-zz z3">z</i>' +
-        '</span></div>' +
+        '</span>' +
+        fhActHtml("fh-act") +
+        '</div>' +
         '<div class="fh-body">' +
           '<div class="fh-row1">' +
             '<span class="fh-lv">Lv.' + cur.lv + ' / ' + FH_LEVELS.length + '</span>' +
@@ -3802,6 +3922,7 @@
     syncCardTabs();
     paintStage();
     renderChrome();
+    if (g === 3) fhCelebrate(false);        // '완벽' — 오리 축하 액션(다른 탭에서도 미니 오리가 바로 반응)
   }
 
   function gradeByKey(n) {
@@ -6226,6 +6347,7 @@
     drillDailyAdd(1);
     drillRun.finished = true;
     drillRun.need = !!need;
+    if (!need) fhCelebrate(false);          // 3단계 클린 통과(레슨 완주) — 팡파르
     renderDrill();
   }
 
@@ -7149,6 +7271,7 @@
     if (act === "study-goal") { saveStudyGoal(); return; }
     if (act === "fh-prev") { fhShowPreview(+btn.getAttribute("data-lv")); return; }
     if (act === "fh-prev-back") { fhShowPreview(null); return; }
+    if (act === "duck-tap") { duckTap(); return; }
     if (act === "study-edit") { focusStudyEdit(btn.getAttribute("data-date")); return; }
     if (act === "day-view") {
       const v = btn.getAttribute("data-view");
@@ -7671,6 +7794,16 @@
     const caretTop = lineIdx * lh;
     if (caretTop < t.scrollTop) t.scrollTop = Math.max(0, caretTop - lh * 0.5);
     else if (caretTop + lh > t.scrollTop + t.clientHeight) t.scrollTop = caretTop + lh - t.clientHeight + lh * 0.5;
+  });
+
+  // 오리 터치 반응 — .fh-art 는 role="button" 이라 Enter·Space 로도 같은 반응이 나가게 한다.
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
+    const t = e.target;
+    const el = t && t.closest ? t.closest("[data-act='duck-tap']") : null;
+    if (!el || !el.contains(t)) return;
+    e.preventDefault();
+    duckTap();
   });
 
   // 오리 미리보기 — Esc 로 현재 모습으로 돌아온다(입력칸·모달 안에서는 건드리지 않는다).

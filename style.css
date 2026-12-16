@@ -519,6 +519,8 @@ html[data-theme="dark"] .toast{color:#0c0f14}
   *{transition:none!important;animation:none!important}
   /* 2프레임 도트도 멈춘다 — A 프레임 고정(JS 타이머도 함께 멈춤) */
   .fhcard.is-blink .fh-fb,.tp-duck.is-blink .fh-fb{opacity:0}
+  /* 행동 액션도 움직이지 않는다 — 소품은 정지 컷(위 날개·한 장)만 잠깐 남는다 */
+  .duckfx .fa.dn{display:none!important}
 }
 
 /* ---------- 오늘 복습 배너 ---------- */
@@ -1239,6 +1241,91 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 .tp-duck[data-mode="warm"] .tp-sprite,.tp-duck[data-mode="wait"] .tp-sprite{animation:tpBreath 1.6s steps(2,end) infinite}
 .tp-duck[data-mode="sleep"] .tp-sprite{animation:tpSleep 2.4s steps(2,end) infinite}
 .tp-duck[data-mode="sleep"] .fh-zz{display:block;animation:fhZ8 3.6s steps(4,end) infinite}
+
+/* ---------- 🦆 행동 도트 컷 — 오리 터치 반응 · 공부 이벤트 액션 (2026-12-16) ----------
+   · 순수 시각 반응이다 — 공부 시간·레벨·저장값은 하나도 건드리지 않는다(무조작 성장 원칙).
+   · 소품은 assets/pixel/act/ 의 행동 전용 도트 컷이고, 위치는 640px 프레임 대비 %다.
+     모든 단계가 같은 프레임 안 같은 자리에 서 있으므로 20단계 전부에 그대로 얹힌다
+     (좌표의 원본은 tools/duck_act.py 의 layout() — 고칠 때는 두 곳을 함께 본다).
+   · 액션 상태는 호스트(#view-study · #tpDuck)의 data-duck-live 에만 둔다 —
+     컨디션이 바뀌며 카드가 다시 그려져도 액션이 끊기지 않는다.
+   · data-duck-woke 는 '졸음 오리를 톡 건드려 깼을 때' 깨어 있는 컷을 보여 주는 상태다. */
+.fh-art{cursor:pointer;--hop:8px;--nudge:2px}
+.tp-art{--hop:3px;--nudge:1px}
+.fh-art:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.fh-act,.tp-act{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.duckfx .fa{position:absolute;display:none;width:15.6%;height:15.6%;transform:translate(-50%,-50%);
+  background-repeat:no-repeat;background-position:center;background-size:100% 100%;
+  image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;opacity:1}
+.duckfx .fa.w{width:17.5%;height:17.5%}
+.duckfx .fa.sweat{width:10%;height:12.5%;background-image:url("assets/pixel/act/sweat.png?v=20261216a")}
+.duckfx .fa.bang{width:10%;height:17.5%;background-image:url("assets/pixel/act/bang.png?v=20261216a")}
+.duckfx .fa.ques{width:12.5%;height:17.5%;background-image:url("assets/pixel/act/ques.png?v=20261216a")}
+.duckfx .fa.heart{background-image:url("assets/pixel/act/heart.png?v=20261216a")}
+.duckfx .fa.star{background-image:url("assets/pixel/act/star.png?v=20261216a")}
+.duckfx .fa.w.wr.up{background-image:url("assets/pixel/act/wing-up.png?v=20261216a")}
+.duckfx .fa.w.wr.dn{background-image:url("assets/pixel/act/wing-down.png?v=20261216a")}
+.duckfx .fa.w.wl.up{background-image:url("assets/pixel/act/wing-up-l.png?v=20261216a")}
+.duckfx .fa.w.wl.dn{background-image:url("assets/pixel/act/wing-down-l.png?v=20261216a")}
+/* 소품 자리 — 액션과 상관없이 한 번만 정해 두고, 보이는 것만 액션이 고른다 */
+.duckfx .fa.w.wl{left:21%;top:64%}
+.duckfx .fa.w.wr{left:79%;top:64%}
+.duckfx .fa.heart.h1{left:22%;top:44%}
+.duckfx .fa.heart.h2{left:78%;top:38%}
+.duckfx .fa.bang{left:70%;top:18%}
+.duckfx .fa.ques{left:72%;top:20%}
+.duckfx .fa.sweat{left:74%;top:28%}
+.duckfx .fa.star.s1{left:14%;top:20%}
+.duckfx .fa.star.s2{left:86%;top:14%}
+.duckfx .fa.star.s3{left:48%;top:6%}
+.duckfx .fa.star.s4{left:30%;top:10%}
+.duckfx .fa.star.s5{left:72%;top:30%}
+/* 깜짝 깬 컷 — 졸음 상태에서만 보이는 세 번째 프레임 */
+.fh-fw{opacity:0}
+[data-duck-woke] .fh-sprite>img.fh-fw,[data-duck-woke] .tp-sprite>img.fh-fw{opacity:1}
+[data-duck-woke] .fh-sprite>img:not(.fh-fw),[data-duck-woke] .tp-sprite>img:not(.fh-fw){opacity:0!important;animation:none!important}
+[data-duck-woke] .fh-zz,[data-duck-woke] .fh-fb{display:none!important}
+/* 8비트 액션 모션 — 전부 정수 px · steps 라 도트가 뭉개지지 않는다 */
+@keyframes fhActTilt{0%,100%{transform:translate(0,0)}30%,70%{transform:translate(var(--nudge,2px),calc(-1*var(--nudge,2px)))}}
+@keyframes fhActCheer{0%,100%{transform:translateY(0)}20%,60%{transform:translateY(calc(-1*var(--hop,6px)))}40%,80%{transform:translateY(0)}}
+@keyframes fhActClap{0%,100%{transform:translateY(0)}45%,65%{transform:translateY(var(--nudge,2px))}}
+@keyframes fhActWow{0%{transform:translateY(calc(-1.6*var(--hop,6px)))}45%,100%{transform:translateY(0)}60%{transform:translateY(calc(-0.4*var(--hop,6px)))}}
+@keyframes fhActFanfare{0%,100%{transform:translateY(0)}15%,45%{transform:translateY(calc(-1.2*var(--hop,6px)))}30%,60%{transform:translateY(0)}75%{transform:translateY(calc(-0.6*var(--hop,6px)))}}
+@keyframes fhActSwapA{0%,49.9%{opacity:1}50%,100%{opacity:0}}
+@keyframes fhActSwapB{0%,49.9%{opacity:0}50%,100%{opacity:1}}
+@keyframes fhActPop{0%{opacity:0;transform:translate(-50%,-40%)}15%,70%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,-70%)}}
+@keyframes fhActStar{0%{opacity:0;transform:translate(-50%,-50%) scale(1)}20%,60%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,-80%)}}
+@keyframes fhActWingClapL{0%,49.9%{transform:translate(-50%,-50%) translateX(-45%)}50%,100%{transform:translate(-50%,-50%)}}
+@keyframes fhActWingClapR{0%,49.9%{transform:translate(-50%,-50%) translateX(45%)}50%,100%{transform:translate(-50%,-50%)}}
+/* 1) 갸우뚱 — 물음표가 톡 떠오르고 오리는 반 칸 비켜선다 */
+[data-duck-live="tilt"] .duckfx .fa.ques{display:block;animation:fhActPop 1.15s steps(1,end) 1}
+/* 스프라이트 모션은 컨디션 규칙(.fhcard[data-mode] .fh-sprite)보다 세게 걸어야 해서 id 로 잡는다 */
+#view-study[data-duck-live="tilt"] .fh-sprite,#tpDuck[data-duck-live="tilt"] .tp-sprite{animation:fhActTilt 1.15s steps(1,end) 1}
+/* 2) 만세 · 기합 · 팡파르 — 양 날개가 위/아래로 파닥인다 */
+:is([data-duck-live="cheer"],[data-duck-live="fight"],[data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.w.up{display:block;animation:fhActSwapA .5s steps(1,end) infinite}
+:is([data-duck-live="cheer"],[data-duck-live="fight"],[data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.w.dn{display:block;animation:fhActSwapB .5s steps(1,end) infinite}
+:is(#view-study,#tpDuck)[data-duck-live="cheer"] :is(.fh-sprite,.tp-sprite){animation:fhActCheer 1.25s steps(1,end) 1}
+[data-duck-live="cheer"] .duckfx .fa.heart{display:block;animation:fhActPop 1.25s steps(1,end) 1}
+[data-duck-live="cheer"] .duckfx .fa.heart.h2{animation-delay:.2s}
+:is(#view-study,#tpDuck)[data-duck-live="fight"] :is(.fh-sprite,.tp-sprite){animation:fhActFanfare 1.4s steps(1,end) 1}
+[data-duck-live="fight"] .duckfx .fa.star{display:block;animation:fhActStar 1.4s steps(1,end) 1}
+:is(#view-study,#tpDuck)[data-duck-live="fanfare"] :is(.fh-sprite,.tp-sprite){animation:fhActFanfare 1.8s steps(1,end) 1}
+:is(#view-study,#tpDuck)[data-duck-live="evolve"] :is(.fh-sprite,.tp-sprite){animation:fhActFanfare 2.3s steps(1,end) 1}
+:is([data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.star{display:block;animation:fhActStar 1.8s steps(1,end) 1}
+:is([data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.star.s2{animation-delay:.15s}
+:is([data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.star.s3{animation-delay:.3s}
+:is([data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.star.s4{animation-delay:.45s}
+:is([data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.star.s5{animation-delay:.6s}
+/* 3) 박수 — 두 날개가 몸 앞에서 모였다 벌어졌다 */
+[data-duck-live="clap"] .duckfx .fa.w.wl{left:43%;top:68%;animation:fhActWingClapL .5s steps(1,end) infinite}
+[data-duck-live="clap"] .duckfx .fa.w.wr{left:57%;top:68%;animation:fhActWingClapR .5s steps(1,end) infinite}
+[data-duck-live="clap"] .duckfx .fa.w.up{display:block}
+[data-duck-live="clap"] .duckfx .fa.w.dn{display:none}
+:is(#view-study,#tpDuck)[data-duck-live="clap"] :is(.fh-sprite,.tp-sprite){animation:fhActClap 1.1s steps(1,end) 1}
+/* 4) 깜짝 — 졸음 오리를 톡 건드렸을 때: 팔짝 + 느낌표 + 땀방울 */
+[data-duck-live="wow"] .duckfx .fa.bang{display:block;animation:fhActPop 1.5s steps(1,end) 1}
+[data-duck-live="wow"] .duckfx .fa.sweat{display:block;animation:fhActStar 1.5s steps(1,end) 1}
+#view-study[data-duck-live="wow"] .fh-sprite,#tpDuck[data-duck-live="wow"] .tp-sprite{animation:fhActWow 1.5s steps(1,end) 1}
 
 @media (max-width:1000px){
   .studycard{grid-template-columns:1fr;gap:12px}
