@@ -153,7 +153,7 @@ def build():
 def layout(act):
     if act == "cheer":
         return [(21, 64, "wing-up", False, 0), (79, 64, "wing-up", True, 0),
-                (22, 44, "heart", False, 0), (78, 38, "heart", False, 0)]
+                (18, 36, "heart", False, 0), (82, 28, "heart", False, 0)]
     if act == "flap":
         return [(21, 64, "wing-down", False, 0), (79, 64, "wing-down", True, 0),
                 (27, 24, "heart", False, 0)]
