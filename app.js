@@ -1071,6 +1071,14 @@
     if (imgW && imgW.getAttribute("src") !== srcW) imgW.setAttribute("src", srcW);
     if (duck.dataset.mode !== td.mode) { duck.dataset.mode = td.mode; duckBlinkLoop(); }
     if (duck.dataset.lv !== String(lv.lv)) duck.dataset.lv = String(lv.lv);
+    // 조수(병아리) — 알약 오리도 Lv.8~14 는 그림과 따로 얹어 카드와 같은 모습을 유지한다.
+    const ch = duck.querySelector("[data-tp='chick']");
+    if (ch) {
+      const on = fhChickMode(idx, true) === "join";
+      const src = FH_CHICK.img + ".png" + FH_CHICK.v;
+      if (on && ch.getAttribute("src") !== src) ch.setAttribute("src", src);
+      if (ch.hidden === on) ch.hidden = !on;
+    }
     if (img) {
       const alt = "Lv." + lv.lv + " " + lv.rank + " · " + m.alt;
       if (img.alt !== alt) img.alt = alt;
@@ -1171,6 +1179,7 @@
         duckBlinkLoop();
       }, ms);
     });
+    if (!(opts && opts.host) || opts.host.id === "view-study") fhSayFlash(act);   // 오리 한마디도 같이
   }
   // 졸음 컨디션 배지 — 깜짝 깼을 때만 잡시 문구를 바꿔 준다(카드가 다시 그려지면 어차피 원래대로).
   function fhCondWake(on) {
@@ -1190,6 +1199,7 @@
     const now = Date.now();
     if (now - fhTapAt < 180) return;
     fhTapAt = now;
+    fhPeekOnce(2400);        // Lv.4~7 이면 조수도 같이 고개를 빼꼼
     if (fhHostMode($("#view-study")) === "sleep") { fhActPlay("wow"); return; }
     fhActPlay(FH_ACT_TAPS[fhTapIdx++ % FH_ACT_TAPS.length]);
   }
@@ -1602,6 +1612,7 @@
     // 카드를 다시 그린 직후에만 액션을 걸 수 있다(그 전에는 .fh-art 가 없다).
     if (fhLvUpPending) { fhLvUpPending = false; fhActPlay("evolve"); }
     else fhCelebrateEcho();
+    fhPeekLoop();                       // 조수 빼꼼 타이머 재시작(Lv.4~7)
   }
 
   function studyWeekBars() {
@@ -1893,8 +1904,13 @@
     { lv: 19, rank: "합격 증서 오리", tag: "증서", need: 1420, img: "grow/duck-19", place: "합격 통지" },
     { lv: 20, rank: "전설의 합격 오리", tag: "전설", need: 1600, img: "grow/duck-20", place: "합격 증서" }
   ];
-  const FH_IMG_V = "?v=20261216a";
+  const FH_IMG_V = "?v=20261216f";
   const FH_PAUSE_SLEEP = 40 * 60000;   // 일시정지가 이만큼 길면 졸음 모드
+  const FH_GOAL_H = 7.5;               // 하루 '동차 안정권' — 배경 축하 톤·말풍선이 이 선을 쓴다
+  // 조수(병아리) — Lv.8~14 는 그림에 굽지 않고 이 레이어로 따로 얹는다(공동 액션에서 혼자 한 번 더 폴짝).
+  // Lv.4~7 은 같은 그림을 오른쪽 구석에서 빼꼼 내미는 예고 연출에 쓴다.
+  const FH_CHICK = { from: 7, to: 13, img: "assets/pixel/act/chick", v: "?v=20261216f",
+                     peekFrom: 3, peekTo: 6 };
   // 달성한 단계 칩을 눌렀을 때 미리 보는 단계 인덱스. null 이면 지금 모습.
   // 저장(fx27_study·fx27_timer)은 건드리지 않는 화면 상태일 뿐이다.
   let fhPrev = null;
@@ -1967,6 +1983,144 @@
   function fhImgSrc(lvIdx, mode, b) {
     return "assets/pixel/" + (mode === "sleep" ? "duck-sleepy" : FH_LEVELS[lvIdx].img) + (b ? "-b" : "") + ".png" + FH_IMG_V;
   }
+  // 이 단계에서 조수를 어떻게 보여 줄지 — "join"(합류해 서 있음) / "peek"(곧 합류 예고) / ""(없음)
+  function fhChickMode(lvIdx, noPreview) {
+    const i = (!noPreview && fhPrev !== null) ? fhPrev : lvIdx;
+    if (i >= FH_CHICK.from && i <= FH_CHICK.to) return "join";
+    if (i >= FH_CHICK.peekFrom && i <= FH_CHICK.peekTo) return "peek";
+    return "";
+  }
+  // 조수 레이어 마크업 — 스프라이트와 같은 640 프레임 기준 좌표(79.375% · 76.5625%)에 얹는다.
+  function fhChickHtml() {
+    return '<span class="fh-chickw" data-fh="chickw" aria-hidden="true">' +
+      '<img class="fh-chick" data-fh="chick" src="' + FH_CHICK.img + '.png' + FH_CHICK.v + '" width="132" height="120" alt="" decoding="async">' +
+      '<img class="fh-chickb" data-fh="chickb" src="' + FH_CHICK.img + '-b.png' + FH_CHICK.v + '" width="132" height="120" alt="" decoding="async">' +
+      '</span>';
+  }
+  /* ---------- 🦆 말풍선 — 지금 상태를 아는 한마디 (2026-12-16) ----------
+     · study.days·세션·시계만 읽어 문구를 고른다. 새 저장 키도, 조작도 없다(무조작 성장 원칙).
+     · 문구는 한 줄로만 그린다(nowrap) — 문구가 바뀌어도 카드 높이가 들썩이지 않는다. */
+  const FH_SAY_ACTS = {
+    tilt: { i: "🤔", t: "음?" },
+    cheer: { i: "🙌", t: "파이팅!" },
+    clap: { i: "👏", t: "짝짝짝!" },
+    wow: { i: "😳", t: "화들짝!" },
+    fight: { i: "💥", t: "기합!" },
+    fanfare: { i: "🎉", t: "축하합니다!" },
+    evolve: { i: "✨", t: "한 단계 더!" }
+  };
+  const FH_SAY_IDLE = [
+    { i: "🦆", t: "한 장씩 천천히 가요" },
+    { i: "💧", t: "물 한 잔 갈까요?" },
+    { i: "📚", t: "저는 여기서 기다릴게요" },
+    { i: "🍵", t: "집중은 짧게, 자주" },
+    { i: "🕯️", t: "오늘도 쌓이고 있어요" },
+    { i: "🪑", t: "자세 한 번 펴 볼까요" }
+  ];
+  let fhSayTemp = null, fhSayTempT = 0, fhSayAt = 0;
+  // 지금 상황의 한마디 — 위에서부터 먼저 맞는 것 하나.
+  function fhSayText(td, idx) {
+    if (fhSayTemp) return fhSayTemp;
+    if (fhPrev !== null) {
+      const o = FH_LEVELS[fhPrev];
+      return { i: "👀", t: "Lv." + o.lv + " " + o.tag + " 때의 저예요" };
+    }
+    const hh = new Date().getHours();
+    const todayH = td.todayMs / FH_HOUR;
+    if (td.mode === "sleep" && td.pausedMs >= FH_PAUSE_SLEEP) return { i: "💤", t: "조금만 쉬었다 갈까요" };
+    if (todayH >= FH_GOAL_H) return { i: "🏆", t: "오늘 안정권 " + FH_GOAL_H + "h 돌파!" };
+    let miss = 0;
+    try { miss = cardTabCount("today-miss"); } catch (e) { miss = 0; }
+    if (miss > 0) return { i: "🌙", t: "오늘 흔들림 " + miss + "장 남았어요" };
+    const streak = studyStreak();
+    if (streak >= 3) return { i: "🔥", t: streak + "일 연속 공부 중!" };
+    if (hh >= 23 || hh < 4) return { i: "🌙", t: "늦은 밤, 한 장만 더!" };
+    if (todayH > 0 && FH_GOAL_H - todayH <= 1) return { i: "⏳", t: "안정권까지 " + Math.max(1, Math.round((FH_GOAL_H - todayH) * 60)) + "분 남았어요" };
+    if (td.mode === "wait") return { i: "🌱", t: "타이머를 켜면 오리가 깨어나요" };
+    if (td.running) return { i: "🔥", t: "지금 몰입 중이에요" };
+    return FH_SAY_IDLE[Math.floor(Date.now() / 600000) % FH_SAY_IDLE.length];
+  }
+  // 말풍선만 다시 칠한다(카드 전체를 다시 그리지 않는다).
+  function fhSayPaint() {
+    const card = document.querySelector('[data-fh="card"]');
+    if (!card) return;
+    const tx = card.querySelector('[data-fh="saytxt"]'), ic = card.querySelector('[data-fh="sayicon"]');
+    if (!tx) return;
+    const s = fhSayText(fhToday(), fhLevelIdx(fhTotalMs()));
+    if (tx.textContent !== s.t) tx.textContent = s.t;
+    if (ic && ic.textContent !== s.i) ic.textContent = s.i;
+    const box = card.querySelector('[data-fh="say"]');
+    if (box) box.setAttribute("aria-label", "오리 한마디: " + s.t);
+  }
+  // 터치·공부 이벤트 액션에 맞는 짧은 대사 — 2.2초 보였다가 원래 문구로 돌아온다.
+  function fhSayFlash(act) {
+    const s = FH_SAY_ACTS[act];
+    if (!s) return;
+    fhSayTemp = s;
+    clearTimeout(fhSayTempT);
+    fhSayTempT = setTimeout(function () { fhSayTemp = null; fhSayPaint(); }, 2200);
+    fhSayPaint();
+  }
+  // 문구가 스스로 바뀌는 경우(흔들림 장수·연속 일수 등)만 15초에 한 번 다시 계산한다.
+  function fhSayTick() {
+    if (fhSayTemp) return;
+    const now = Date.now();
+    if (now - fhSayAt < 15000) return;
+    fhSayAt = now;
+    fhSayPaint();
+  }
+  /* ---------- 🦆 달성 일지 — study.days 를 시간순으로 더해 각 단계에 닿은 날짜 (새 저장 키 없음) ---------- */
+  function fhLevelDates() {
+    const out = new Array(FH_LEVELS.length).fill("");
+    const days = Object.keys(study.days || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && studyMs(d) > 0).sort();
+    let acc = 0, k = 0;
+    for (let i = 0; i < days.length && k < FH_LEVELS.length; i++) {
+      acc += studyMs(days[i]);
+      while (k < FH_LEVELS.length && acc >= FH_LEVELS[k].need * FH_HOUR) { out[k] = days[i]; k++; }
+    }
+    if (k < FH_LEVELS.length) {
+      const live = timerElapsed();          // 저장 전 측정 중인 오늘 몫
+      if (live > 0) {
+        acc += live;
+        while (k < FH_LEVELS.length && acc >= FH_LEVELS[k].need * FH_HOUR) { out[k] = studyToday(); k++; }
+      }
+    }
+    return out;
+  }
+  // 배경 톤 — 밤/새벽(22~05시)은 달빛, 오늘 7.5h 를 넘겼으면 은은한 골드 포인트.
+  function fhTone(td) {
+    const hh = new Date().getHours();
+    return { night: hh >= 22 || hh < 5, goal: td.todayMs >= FH_GOAL_H * FH_HOUR };
+  }
+  /* ---------- 🐤 조수 빼꼼 — Lv.4~7 예고 연출 ----------
+     · 조수는 Lv.8 에서 합류한다. 그 전에도 8~14초에 한 번 오른쪽 구석에서 고개만 빼꼼 내밀어
+       '곧 합류할 사람이 있다'는 기대를 준다(순수 시각 연출 — 기록·레벨은 그대로). */
+  let fhPeekT = 0, fhPeekOffT = 0;
+  function fhPeekArt() { return document.querySelector("[data-fh='art']"); }
+  // 한 번 빼꼼 — ms 뒤에 들어간다
+  function fhPeekOnce(ms) {
+    const art = fhPeekArt();
+    if (!art || art.getAttribute("data-chick") !== "peek") return false;
+    art.classList.remove("is-peek");
+    void art.offsetWidth;                      // 같은 애니메이션을 다시 시작하게
+    art.classList.add("is-peek");
+    clearTimeout(fhPeekOffT);
+    fhPeekOffT = setTimeout(function () { art.classList.remove("is-peek"); }, ms || 2600);
+    return true;
+  }
+  function fhPeekLoop() {
+    clearTimeout(fhPeekT);
+    const art = fhPeekArt();
+    if (!art || art.getAttribute("data-chick") !== "peek" || duckReduced() || document.hidden) {
+      if (art) art.classList.remove("is-peek");
+      return;
+    }
+    fhPeekT = setTimeout(function () {
+      if (document.hidden) { fhPeekLoop(); return; }
+      fhPeekOnce(2600);
+      fhPeekT = setTimeout(fhPeekLoop, 9000 + Math.random() * 8000);
+    }, 7000 + Math.random() * 6000);
+  }
   function fhNoteText(td) {
     const r = td.ratio;
     if (td.mode === "wait") return "오늘 기록 없음 — 타이머를 켜면 오리가 알을 깨고 나옵니다";
@@ -1993,14 +2147,16 @@
   // 달성한 칸(지금 단계 포함)은 눌러서 그때의 오리 모습을 미리 보는 버튼,
   // 아직 못 넘긴 칸은 잠금(disabled)으로 두어 목표 성취감을 남긴다.
   function fhMilesHtml(idx) {
+    const dates = fhLevelDates();
     let s = '<ol class="fh-miles" aria-label="성장 단계 ' + FH_LEVELS.length + '단계 — 달성한 단계를 누르면 그때의 오리 모습을 미리 볼 수 있습니다">';
     FH_LEVELS.forEach((o, i) => {
       const done = i <= idx;
       const pv = fhPrev === i;
-      const label = "Lv." + o.lv + " " + o.rank + " · 누적 " + fhNeed(o.need);
+      const when = dates[i] ? dates[i] + " 달성 · 누적 " + fhNeed(o.need) : "";
+      const label = "Lv." + o.lv + " " + o.rank + (when ? " · " + when : " · 누적 " + fhNeed(o.need));
       const tip = done
-        ? label + (i === idx ? " · 지금 단계 (누르면 현재 모습으로)" : " · 눌러서 이때 모습 보기")
-        : label + " · " + fhNeed(o.need) + " 를 넘으면 열립니다";
+        ? label + (when ? "" : "") + (i === idx ? " · 지금 단계 (누르면 현재 모습으로)" : " · 눌러서 이때 모습 보기")
+        : "Lv." + o.lv + " " + o.rank + " · " + fhNeed(o.need) + " 를 넘으면 열립니다";
       s += '<li class="' + (i < idx ? "done" : i === idx ? "done now" : "lock") + (pv ? " pv" : "") + '">' +
         '<button class="fm" type="button" data-act="fh-prev" data-lv="' + i + '"' +
           (done ? "" : " disabled aria-disabled=\"true\"") +
@@ -2015,7 +2171,8 @@
   function fhPrevTxt() {
     if (fhPrev === null) return "";
     const o = FH_LEVELS[fhPrev];
-    return "미리보기 · Lv." + o.lv + " " + o.rank;
+    const d = fhLevelDates()[fhPrev];
+    return "미리보기 · Lv." + o.lv + " " + o.rank + (d ? " · " + d + " 달성" : "") + " · 누적 " + fhNeed(o.need);
   }
   // 스프라이트 두 장(A·B)과 카드 모드 — 미리보기면 그 단계 오리를 졸음 없이 그대로 보여 준다.
   function fhPaintArt(card, idx, td) {
@@ -2056,6 +2213,9 @@
     fhPrev = (ok && fhPrev !== i) ? i : null;
     const card = document.querySelector('[data-fh="card"]');
     if (!card) return;
+    // 조수 레이어가 붙거나 빠지는 단계로 옮기면 마크업이 달라진다 — 카드를 다시 그린다.
+    const artEl = card.querySelector('[data-fh="art"]');
+    if (artEl && artEl.getAttribute("data-chick") !== fhChickMode(idx)) { renderStudy(); return; }
     const td = fhToday();
     fhPaintArt(card, idx, td);
     const cond = card.querySelector('[data-fh="cond"]'), pv = card.querySelector('[data-fh="pv"]');
@@ -2064,6 +2224,8 @@
     const pvt = card.querySelector('[data-fh="pvtxt"]');
     if (pvt) pvt.textContent = fhPrevTxt();
     fhPaintChips(card);
+    fhSayPaint();
+    fhPeekLoop();
     duckBlinkLoop();                                    // 졸음 모드에서 돌아왔을 때 깜빡임 재시작
   }
   function fhCardHtml() {
@@ -2080,6 +2242,10 @@
     const m = FH_MODES[td.mode];
     const mode = fhPrev === null ? td.mode : "preview";
     const left = next ? Math.max(0, next.need - h) : 0;
+    const chick = fhChickMode(idx);
+    const tone = fhTone(td);
+    const dates = fhLevelDates();
+    const say = fhSayText(td, idx);
     const nextTxt = next
       ? "다음 목표 Lv." + next.lv + " " + next.rank + "까지 " + fhHours(left) + "h 남음"
       : "최종 단계 · 누적 " + fhHours(cur.need) + "h 돌파";
@@ -2087,7 +2253,13 @@
         '<span class="sub">누적 순공부 시간만큼 무표정 오리가 한 단계씩 자랍니다 — 달성한 단계를 누르면 그때 모습을 볼 수 있고, <b>오리를 톡 누르면 반응</b>합니다</span></div>' +
       '<div class="fhcard' + (fhPrev !== null ? " is-preview" : "") + '" data-fh="card" data-lv="' + cur.lv + '" data-mode="' + mode + '">' +
         // 오리 그림은 버튼처럼 — 탭/클릭/Enter·Space 로 반응(공부 기록과는 무관한 순수 반응).
-        '<div class="fh-art" data-fh="art" data-act="duck-tap" role="button" tabindex="0" aria-label="오늘의 오리 — 톡 누르면 반응합니다(공부 기록은 그대로)" title="톡 누르면 오리가 반응합니다 · 공부 기록은 그대로">' +
+        '<div class="fh-art" data-fh="art" data-act="duck-tap" data-chick="' + chick + '"' +
+          ' data-tone="' + (tone.night ? "night" : "") + '" data-goal="' + (tone.goal ? "1" : "0") + '"' +
+          ' role="button" tabindex="0" aria-label="오늘의 오리 — 톡 누르면 반응합니다(공부 기록은 그대로)" title="톡 누르면 오리가 반응합니다 · 공부 기록은 그대로">' +
+        // 시간대·목표 배경 포인트 — 밤/새벽은 작은 달·별, 7.5h 달성 뒤에는 은은한 골드 톤(CSS).
+        '<span class="fh-sky" data-fh="sky" aria-hidden="true">' +
+          '<i class="fh-moon"></i><i class="fh-star fh-star1"></i><i class="fh-star fh-star2"></i><i class="fh-star fh-star3"></i><i class="fh-gstar"></i>' +
+        '</span>' +
         '<div class="fh-sprite" data-fh="sprite">' +
           '<img data-fh="img" src="' + fhImgSrc(art, mode) + '" width="640" height="640" loading="lazy" decoding="async" alt="' +
           esc(fhPrev === null ? "Lv." + cur.lv + " " + cur.rank + " · " + m.alt + " 상태" : "미리보기 · Lv." + artLv.lv + " " + artLv.rank) + '">' +
@@ -2096,6 +2268,7 @@
           // 깜짝 깬 컷 — 졸음(!)을 톡 건드렸을 때만 나오는 '깨어 있는' 같은 단계 그림
           '<img class="fh-fw" data-fh="imgw" src="' + fhImgSrc(art, "warm") + '" width="640" height="640" loading="lazy" decoding="async" alt="" aria-hidden="true">' +
         '</div>' +
+        (chick ? fhChickHtml() : "") +
         // 8비트 파티클 — 프레임 안 픽셀 도트만. 컨디션(hot/sleep)에 따라 CSS가 켜고 끈다.
         '<span class="fh-fx" data-fh="fx" aria-hidden="true">' +
           '<i class="fh-px fh-spark s1">✦</i><i class="fh-px fh-spark s2">✦</i><i class="fh-px fh-spark s3">✦</i>' +
@@ -2104,8 +2277,11 @@
         fhActHtml("fh-act") +
         '</div>' +
         '<div class="fh-body">' +
+          // 오리 한마디 — 늘 한 줄이라 문구가 바뀌어도 카드 높이가 그대로다.
+          '<div class="fh-say" data-fh="say"><span class="fh-say-i" data-fh="sayicon" aria-hidden="true">' + (say.i || "💬") + '</span>' +
+            '<span class="fh-say-t" data-fh="saytxt">' + esc(say.t) + '</span></div>' +
           '<div class="fh-row1">' +
-            '<span class="fh-lv">Lv.' + cur.lv + ' / ' + FH_LEVELS.length + '</span>' +
+            '<span class="fh-lv" title="' + esc("Lv." + cur.lv + " " + cur.rank + (dates[idx] ? " · " + dates[idx] + " 달성" : "")) + '">Lv.' + cur.lv + ' / ' + FH_LEVELS.length + '</span>' +
             '<b class="fh-rank">' + esc(cur.rank) + '</b>' +
             '<span class="fh-place">' + esc(cur.place) + '</span>' +
           '</div>' +
@@ -2146,6 +2322,16 @@
     set('[data-fh="note"]', fhNoteText(td));
     const rail = card.querySelector('[data-fh="rail"]');
     if (rail) { const html = fhRailHtml(h); if (rail.innerHTML !== html) rail.innerHTML = html; }
+    // 배경 톤(밤/골드)은 클래스만 갈아 끼운다 — 다시 그리지 않는다.
+    const artEl = card.querySelector('[data-fh="art"]');
+    if (artEl) {
+      const tone = fhTone(td);
+      const wantNight = tone.night ? "night" : "";
+      const wantGoal = tone.goal ? "1" : "0";
+      if (artEl.getAttribute("data-tone") !== wantNight) artEl.setAttribute("data-tone", wantNight);
+      if (artEl.getAttribute("data-goal") !== wantGoal) artEl.setAttribute("data-goal", wantGoal);
+    }
+    fhSayTick();
   }
 
   /* ---------- 5.1c 세션 추가 (시작~종료 시각을 직접 넣기) ---------- */

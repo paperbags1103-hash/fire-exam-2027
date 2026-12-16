@@ -1327,6 +1327,56 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 [data-duck-live="wow"] .duckfx .fa.sweat{display:block;animation:fhActStar 1.5s steps(1,end) 1}
 #view-study[data-duck-live="wow"] .fh-sprite,#tpDuck[data-duck-live="wow"] .tp-sprite{animation:fhActWow 1.5s steps(1,end) 1}
 
+/* ---------- 🦆 오리 한마디 말풍선 · 조수 빼꼼/동시 액션 · 배경 톤 (2026-12-16) ----------
+   · 말풍선은 늘 한 줄(nowrap). 문구가 바뀌어도 카드 높이가 들썩이지 않는다.
+   · 조수(병아리)는 Lv.8~14 에서 그림과 따로 얹히는 레이어다(.fh-chickw) —
+     오리가 만세·박수·팡파르·진화를 하면 한 박자 늦게 같이 폴짝 뛴다.
+   · Lv.4~7 은 같은 그림이 오른쪽 구석에서 고개만 빼꼼 내민다(.is-peek) — 곧 합류할 예고. */
+.fh-say{position:relative;align-self:flex-start;display:flex;align-items:center;gap:5px;max-width:100%;
+  padding:2px 10px 2px 9px;border:1px solid var(--line);border-radius:4px 11px 11px 11px;
+  background:var(--card2);color:var(--ink2);font-size:11.2px;font-weight:800;line-height:1.45;
+  box-shadow:0 1px 0 rgba(20,23,29,.03)}
+.fh-say::before{content:"";position:absolute;left:-4px;top:50%;width:7px;height:7px;margin-top:-3.5px;
+  background:var(--card2);border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+.fh-say-i{flex:none;font-size:11.5px;line-height:1}
+.fh-say-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 조수 레이어 — 프레임 기준 좌표는 640px 원본(508,490 · 132x120) 그대로 */
+.fh-chickw{position:absolute;display:none;pointer-events:none}
+.fh-art[data-chick="join"] .fh-chickw,.fh-art[data-chick="peek"] .fh-chickw{display:block}
+.fh-art[data-chick="join"] .fh-chickw{left:79.375%;top:76.5625%;width:20.625%;height:18.75%}
+.fh-art[data-chick="peek"] .fh-chickw{left:73%;bottom:0;width:20.625%;height:18.75%;transform:translateY(88%)}
+.fh-chickw>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;
+  image-rendering:-webkit-optimize-contrast;image-rendering:pixelated}
+.fh-chickb{opacity:0}
+.fhcard.is-blink .fh-chickb{opacity:1}
+/* Lv.4~7 빼꼼 — 2.6초 동안 살랑 올라왔다 들어간다(정수 px 느낌의 steps) */
+.fh-art.is-peek .fh-chickw{animation:fhPeek 2.6s steps(1,end) 1}
+@keyframes fhPeek{0%{transform:translateY(88%)}10%,74%{transform:translateY(40%)}86%,100%{transform:translateY(88%)}}
+/* Lv.8+ 공동 액션 — 오리와 같은 박자에 한 번 늦게 폴짝 */
+:is([data-duck-live="cheer"],[data-duck-live="clap"],[data-duck-live="fanfare"],[data-duck-live="evolve"])
+  .fh-art[data-chick="join"] .fh-chickw{animation:fhChickHop 1.15s steps(1,end) 1 .12s}
+@keyframes fhChickHop{0%,100%{transform:translateY(0)}25%,55%{transform:translateY(-19%)}40%,75%{transform:translateY(0)}}
+/* 배경 톤 — 밤/새벽은 달빛, 오늘 7.5h 를 넘기면 은은한 골드 포인트(그 외는 기존 크림색 그대로) */
+.fh-sky{position:absolute;inset:0;pointer-events:none}
+.fh-moon,.fh-star,.fh-gstar{position:absolute;display:none}
+.fh-art[data-tone="night"]{background:linear-gradient(160deg,#e8eefb 0%,#f3f0ea 72%)}
+.fh-art[data-tone="night"] :is(.fh-moon,.fh-star){display:block;animation:fhTwinkle 3.2s steps(1,end) infinite}
+.fh-moon{left:7%;top:6%;width:8%;height:8%;border-radius:50%;background:rgba(246,224,150,.9);
+  box-shadow:0 0 0 2px rgba(240,181,40,.14)}
+.fh-star{width:2px;height:2px;background:#c3cde3}
+.fh-star1{left:27%;top:5%}
+.fh-star2{left:39%;top:14%;animation-delay:.9s}
+.fh-star3{left:17%;top:20%;animation-delay:1.8s}
+.fh-art[data-goal="1"]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1.5px rgba(240,181,40,.45),inset 0 0 18px rgba(240,181,40,.10)}
+.fh-art[data-goal="1"] .fh-gstar{display:block;left:52%;top:6%;width:4px;height:4px;background:#f0b429;
+  box-shadow:0 -4px 0 #f0b429,0 4px 0 #f0b429,-4px 0 0 #f0b429,4px 0 0 #f0b429;animation:fhTwinkle 2.4s steps(1,end) infinite}
+@keyframes fhTwinkle{0%,100%{opacity:.85}50%{opacity:.35}}
+/* 알약(플로팅 타이머) 미니 오리 옆 조수 — 카드와 같은 자리 */
+.tp-chick{position:absolute;left:79.375%;top:76.5625%;width:20.625%;height:18.75%;object-fit:contain;
+  image-rendering:-webkit-optimize-contrast;image-rendering:pixelated;display:block;pointer-events:none}
+.tp-chick[hidden]{display:none}
+
 @media (max-width:1000px){
   .studycard{grid-template-columns:1fr;gap:12px}
   .sc-side{border-left:0;padding-left:0;border-top:1px dashed var(--line);padding-top:12px}
