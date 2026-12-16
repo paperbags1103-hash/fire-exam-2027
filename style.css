@@ -1288,22 +1288,20 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 /* 8비트 액션 모션 — 전부 정수 px · steps 라 도트가 뭉개지지 않는다 */
 @keyframes fhActTilt{0%,100%{transform:translate(0,0)}30%,70%{transform:translate(var(--nudge,2px),calc(-1*var(--nudge,2px)))}}
 @keyframes fhActCheer{0%,100%{transform:translateY(0)}20%,60%{transform:translateY(calc(-1*var(--hop,6px)))}40%,80%{transform:translateY(0)}}
-@keyframes fhActClap{0%,100%{transform:translateY(0)}45%,65%{transform:translateY(var(--nudge,2px))}}
 @keyframes fhActWow{0%{transform:translateY(calc(-1.6*var(--hop,6px)))}45%,100%{transform:translateY(0)}60%{transform:translateY(calc(-0.4*var(--hop,6px)))}}
+@keyframes fhActPeek{0%,100%{transform:translateY(0)}8%,24%{transform:translateY(calc(-.6*var(--hop,6px)))}16%,32%{transform:translateY(0)}}
 @keyframes fhActFanfare{0%,100%{transform:translateY(0)}15%,45%{transform:translateY(calc(-1.2*var(--hop,6px)))}30%,60%{transform:translateY(0)}75%{transform:translateY(calc(-0.6*var(--hop,6px)))}}
 @keyframes fhActSwapA{0%,49.9%{opacity:1}50%,100%{opacity:0}}
 @keyframes fhActSwapB{0%,49.9%{opacity:0}50%,100%{opacity:1}}
 @keyframes fhActPop{0%{opacity:0;transform:translate(-50%,-40%)}15%,70%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,-70%)}}
 @keyframes fhActStar{0%{opacity:0;transform:translate(-50%,-50%) scale(1)}20%,60%{opacity:1;transform:translate(-50%,-50%)}100%{opacity:0;transform:translate(-50%,-80%)}}
-@keyframes fhActWingClapL{0%,49.9%{transform:translate(-50%,-50%) translateX(-45%)}50%,100%{transform:translate(-50%,-50%)}}
-@keyframes fhActWingClapR{0%,49.9%{transform:translate(-50%,-50%) translateX(45%)}50%,100%{transform:translate(-50%,-50%)}}
 /* 1) 갸우뚱 — 물음표가 톡 떠오르고 오리는 반 칸 비켜선다 */
 [data-duck-live="tilt"] .duckfx .fa.ques{display:block;animation:fhActPop 1.15s steps(1,end) 1}
 /* 스프라이트 모션은 컨디션 규칙(.fhcard[data-mode] .fh-sprite)보다 세게 걸어야 해서 id 로 잡는다 */
 #view-study[data-duck-live="tilt"] .fh-sprite,#tpDuck[data-duck-live="tilt"] .tp-sprite{animation:fhActTilt 1.15s steps(1,end) 1}
-/* 2) 만세 · 기합 · 팡파르 — 양 날개가 위/아래로 파닥인다 */
-:is([data-duck-live="cheer"],[data-duck-live="fight"],[data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.w.up{display:block;animation:fhActSwapA .5s steps(1,end) infinite}
-:is([data-duck-live="cheer"],[data-duck-live="fight"],[data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.w.dn{display:block;animation:fhActSwapB .5s steps(1,end) infinite}
+/* 2) 만세 — 오리 몸만 폴짝, 하트 2개만 (동그란 날개는 띄우지 않는다) */
+:is([data-duck-live="fight"],[data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.w.up{display:block;animation:fhActSwapA .5s steps(1,end) infinite}
+:is([data-duck-live="fight"],[data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.w.dn{display:block;animation:fhActSwapB .5s steps(1,end) infinite}
 :is(#view-study,#tpDuck)[data-duck-live="cheer"] :is(.fh-sprite,.tp-sprite){animation:fhActCheer 1.25s steps(1,end) 1}
 [data-duck-live="cheer"] .duckfx .fa.heart{display:block;animation:fhActPop 1.25s steps(1,end) 1}
 [data-duck-live="cheer"] .duckfx .fa.heart.h2{animation-delay:.2s}
@@ -1316,12 +1314,11 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 :is([data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.star.s3{animation-delay:.3s}
 :is([data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.star.s4{animation-delay:.45s}
 :is([data-duck-live="fanfare"],[data-duck-live="evolve"]) .duckfx .fa.star.s5{animation-delay:.6s}
-/* 3) 박수 — 두 날개가 몸 앞에서 모였다 벌어졌다 */
-[data-duck-live="clap"] .duckfx .fa.w.wl{left:43%;top:68%;animation:fhActWingClapL .5s steps(1,end) infinite}
-[data-duck-live="clap"] .duckfx .fa.w.wr{left:57%;top:68%;animation:fhActWingClapR .5s steps(1,end) infinite}
-[data-duck-live="clap"] .duckfx .fa.w.up{display:block}
-[data-duck-live="clap"] .duckfx .fa.w.dn{display:none}
-:is(#view-study,#tpDuck)[data-duck-live="clap"] :is(.fh-sprite,.tp-sprite){animation:fhActClap 1.1s steps(1,end) 1}
+/* 3) 조수 빼꼼 — 터치 3번째 peek 액션 전용 (2026-12-17, 박수를 대신한다).
+   Lv.1~7 은 오른쪽 아래 구석의 조수가, Lv.8~14 는 옆에 서 있는 조수가 찰싹 폴짝 반응한다. */
+#view-study[data-duck-live="peek"] .fh-art[data-chick="peek"] .fh-chickw{animation:fhPeek 2.6s steps(1,end) 1}
+#view-study[data-duck-live="peek"] .fh-art[data-chick="join"] .fh-chickw{animation:fhChickHop 1.15s steps(1,end) 1}
+:is(#view-study,#tpDuck)[data-duck-live="peek"] :is(.fh-sprite,.tp-sprite){animation:fhActPeek 2.6s steps(1,end) 1}
 /* 4) 깜짝 — 졸음 오리를 톡 건드렸을 때: 팔짝 + 느낌표 + 땀방울 */
 [data-duck-live="wow"] .duckfx .fa.bang{display:block;animation:fhActPop 1.5s steps(1,end) 1}
 [data-duck-live="wow"] .duckfx .fa.sweat{display:block;animation:fhActStar 1.5s steps(1,end) 1}
@@ -1330,8 +1327,9 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 /* ---------- 🦆 오리 한마디 말풍선 · 조수 빼꼼/동시 액션 · 배경 톤 (2026-12-16) ----------
    · 말풍선은 늘 한 줄(nowrap). 문구가 바뀌어도 카드 높이가 들썩이지 않는다.
    · 조수(병아리)는 Lv.8~14 에서 그림과 따로 얹히는 레이어다(.fh-chickw) —
-     오리가 만세·박수·팡파르·진화를 하면 한 박자 늦게 같이 폴짝 뛴다.
-   · Lv.4~7 은 같은 그림이 오른쪽 구석에서 고개만 빼꼼 내민다(.is-peek) — 곧 합류할 예고. */
+     오리가 만세·팡파르·진화를 하면 한 박자 늦게 같이 폴짝 뛴다.
+   · Lv.1~7 은 같은 그림이 [data-duck-live="peek"] 일 때만 오른쪽 구석에서 고개만 빼꼼 내민다 —
+     터치 3번째 peek 액션이 유일한 입구다(자동으로 나오지 않는다). */
 .fh-say{position:relative;align-self:flex-start;display:flex;align-items:center;gap:5px;max-width:100%;
   padding:2px 10px 2px 9px;border:1px solid var(--line);border-radius:4px 11px 11px 11px;
   background:var(--card2);color:var(--ink2);font-size:11.2px;font-weight:800;line-height:1.45;
@@ -1349,11 +1347,10 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
   image-rendering:-webkit-optimize-contrast;image-rendering:pixelated}
 .fh-chickb{opacity:0}
 .fhcard.is-blink .fh-chickb{opacity:1}
-/* Lv.4~7 빼꼼 — 2.6초 동안 살랑 올라왔다 들어간다(정수 px 느낌의 steps) */
-.fh-art.is-peek .fh-chickw{animation:fhPeek 2.6s steps(1,end) 1}
+/* Lv.1~7 빼꼼 — 2.6초 동안 살랑 올라왔다 들어간다(정수 px 느낌의 steps). 실행은 위 peek 액션 규칙 하나뿐 */
 @keyframes fhPeek{0%{transform:translateY(88%)}10%,74%{transform:translateY(40%)}86%,100%{transform:translateY(88%)}}
 /* Lv.8+ 공동 액션 — 오리와 같은 박자에 한 번 늦게 폴짝 */
-:is([data-duck-live="cheer"],[data-duck-live="clap"],[data-duck-live="fanfare"],[data-duck-live="evolve"])
+:is([data-duck-live="cheer"],[data-duck-live="fanfare"],[data-duck-live="evolve"])
   .fh-art[data-chick="join"] .fh-chickw{animation:fhChickHop 1.15s steps(1,end) 1 .12s}
 @keyframes fhChickHop{0%,100%{transform:translateY(0)}25%,55%{transform:translateY(-19%)}40%,75%{transform:translateY(0)}}
 /* 배경 톤 — 밤/새벽은 달빛, 오늘 7.5h 를 넘기면 은은한 골드 포인트(그 외는 기존 크림색 그대로) */

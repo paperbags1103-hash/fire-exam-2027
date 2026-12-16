@@ -1134,8 +1134,9 @@
      · 상태는 호스트(#view-study · #tpDuck)의 data-duck-live 에만 둔다 —
        카드가 컨디션 때문에 다시 그려져도 액션이 끊기지 않는다.
      · 소품은 assets/pixel/act/ 의 행동 전용 도트 컷(날개 위/아래 · 땀 · 별 · 하트 · ! · ?). */
-  const FH_ACT_MS = { tilt: 1150, cheer: 1250, clap: 1100, wow: 1500, fight: 1400, fanfare: 1800, evolve: 2300 };
-  const FH_ACT_TAPS = ["tilt", "cheer", "clap"];
+  // 2026-12-17 — 터치 순환에서 박수(clap)를 빼고 조수 빼꼼(peek)으로 대체. 만세(cheer)는 하트만 남긴다.
+  const FH_ACT_MS = { tilt: 1150, cheer: 1250, peek: 2600, wow: 1500, fight: 1400, fanfare: 1800, evolve: 2300 };
+  const FH_ACT_TAPS = ["tilt", "cheer", "peek"];
   const fhActT = {};
   let fhTapIdx = 0, fhTapAt = 0, fhCelebrateAt = 0, fhSeenLv = null, fhLvUpPending = false;
 
@@ -1194,12 +1195,11 @@
       el.innerHTML = '<span class="fh-ci" aria-hidden="true">' + m.icon + '</span>' + esc(m.text);
     }
   }
-  // 카드 오리를 톡 — 졸음이면 깜짝(!), 아니면 갸우뚱 → 만세 → 박수를 돌아가며
+  // 카드 오리를 톡 — 졸음이면 깜짝(!), 아니면 갸우뚱 → 만세 → 조수 빼꼼을 돌아가며
   function duckTap() {
     const now = Date.now();
     if (now - fhTapAt < 180) return;
     fhTapAt = now;
-    fhPeekOnce(2400);        // Lv.4~7 이면 조수도 같이 고개를 빼꼼
     if (fhHostMode($("#view-study")) === "sleep") { fhActPlay("wow"); return; }
     fhActPlay(FH_ACT_TAPS[fhTapIdx++ % FH_ACT_TAPS.length]);
   }
@@ -1221,6 +1221,7 @@
   }
   // 액션 소품 레이어 — 카드(.fh-act)·미니 오리(.tp-act)가 같은 마크업을 쓴다.
   // (날개 위/아래 · 땀 · ! · ? · 하트 2 · 별 5) — 실제로는 data-duck-live 에 맞는 것만 보인다.
+  // 날개는 기합·팡파르·진화에만 쓰고, 만세(cheer)는 하트만 보여 준다. 빼꼼(peek)은 조수 레이어(.fh-chickw)가 맡는다.
   function fhActHtml(cls) {
     return '<span class="' + cls + ' duckfx" aria-hidden="true">' +
       '<i class="fa w wl up"></i><i class="fa w wl dn"></i>' +
@@ -1612,7 +1613,6 @@
     // 카드를 다시 그린 직후에만 액션을 걸 수 있다(그 전에는 .fh-art 가 없다).
     if (fhLvUpPending) { fhLvUpPending = false; fhActPlay("evolve"); }
     else fhCelebrateEcho();
-    fhPeekLoop();                       // 조수 빼꼼 타이머 재시작(Lv.4~7)
   }
 
   function studyWeekBars() {
@@ -1908,9 +1908,9 @@
   const FH_PAUSE_SLEEP = 40 * 60000;   // 일시정지가 이만큼 길면 졸음 모드
   const FH_GOAL_H = 7.5;               // 하루 '동차 안정권' — 배경 축하 톤·말풍선이 이 선을 쓴다
   // 조수(병아리) — Lv.8~14 는 그림에 굽지 않고 이 레이어로 따로 얹는다(공동 액션에서 혼자 한 번 더 폴짝).
-  // Lv.4~7 은 같은 그림을 오른쪽 구석에서 빼꼼 내미는 예고 연출에 쓴다.
+  // Lv.1~7 은 같은 그림이 오른쪽 구석에서 빼꼼 내미는 연출에 쓴다 — 오직 터치 3번째 peek 액션에서만 나온다(자동 타이머 없음).
   const FH_CHICK = { from: 7, to: 13, img: "assets/pixel/act/chick", v: "?v=20261216f",
-                     peekFrom: 3, peekTo: 6 };
+                     peekFrom: 0, peekTo: 6 };
   // 달성한 단계 칩을 눌렀을 때 미리 보는 단계 인덱스. null 이면 지금 모습.
   // 저장(fx27_study·fx27_timer)은 건드리지 않는 화면 상태일 뿐이다.
   let fhPrev = null;
@@ -1983,7 +1983,7 @@
   function fhImgSrc(lvIdx, mode, b) {
     return "assets/pixel/" + (mode === "sleep" ? "duck-sleepy" : FH_LEVELS[lvIdx].img) + (b ? "-b" : "") + ".png" + FH_IMG_V;
   }
-  // 이 단계에서 조수를 어떻게 보여 줄지 — "join"(합류해 서 있음) / "peek"(곧 합류 예고) / ""(없음)
+  // 이 단계에서 조수를 어떻게 보여 줄지 — "join"(합류해 서 있음) / "peek"(peek 액션 때 구석에서 빼꼼) / ""(없음)
   function fhChickMode(lvIdx, noPreview) {
     const i = (!noPreview && fhPrev !== null) ? fhPrev : lvIdx;
     if (i >= FH_CHICK.from && i <= FH_CHICK.to) return "join";
@@ -2003,7 +2003,7 @@
   const FH_SAY_ACTS = {
     tilt: { i: "🤔", t: "음?" },
     cheer: { i: "🙌", t: "파이팅!" },
-    clap: { i: "👏", t: "짝짝짝!" },
+    peek: { i: "🐣", t: "빼꼼!" },
     wow: { i: "😳", t: "화들짝!" },
     fight: { i: "💥", t: "기합!" },
     fanfare: { i: "🎉", t: "축하합니다!" },
@@ -2092,35 +2092,11 @@
     const hh = new Date().getHours();
     return { night: hh >= 22 || hh < 5, goal: td.todayMs >= FH_GOAL_H * FH_HOUR };
   }
-  /* ---------- 🐤 조수 빼꼼 — Lv.4~7 예고 연출 ----------
-     · 조수는 Lv.8 에서 합류한다. 그 전에도 8~14초에 한 번 오른쪽 구석에서 고개만 빼꼼 내밀어
-       '곧 합류할 사람이 있다'는 기대를 준다(순수 시각 연출 — 기록·레벨은 그대로). */
-  let fhPeekT = 0, fhPeekOffT = 0;
-  function fhPeekArt() { return document.querySelector("[data-fh='art']"); }
-  // 한 번 빼꼼 — ms 뒤에 들어간다
-  function fhPeekOnce(ms) {
-    const art = fhPeekArt();
-    if (!art || art.getAttribute("data-chick") !== "peek") return false;
-    art.classList.remove("is-peek");
-    void art.offsetWidth;                      // 같은 애니메이션을 다시 시작하게
-    art.classList.add("is-peek");
-    clearTimeout(fhPeekOffT);
-    fhPeekOffT = setTimeout(function () { art.classList.remove("is-peek"); }, ms || 2600);
-    return true;
-  }
-  function fhPeekLoop() {
-    clearTimeout(fhPeekT);
-    const art = fhPeekArt();
-    if (!art || art.getAttribute("data-chick") !== "peek" || duckReduced() || document.hidden) {
-      if (art) art.classList.remove("is-peek");
-      return;
-    }
-    fhPeekT = setTimeout(function () {
-      if (document.hidden) { fhPeekLoop(); return; }
-      fhPeekOnce(2600);
-      fhPeekT = setTimeout(fhPeekLoop, 9000 + Math.random() * 8000);
-    }, 7000 + Math.random() * 6000);
-  }
+  /* ---------- 🐤 조수 빼꼼 — 터치 3번째 peek 액션 전용 (2026-12-17) ----------
+     · 조수는 Lv.8 에서 합류한다. 그 전(Lv.1~7)에는 peek 액션 때에만 오른쪽 아래 구석에서
+       고개를 빼꼼 내민다 — 주기 타이머나 다른 터치와의 연동은 없다(이 한 곳뿐).
+     · 상태는 다른 액션과 같은 호스트 data-duck-live="peek" 하나로 굴린다(CSS 가 .fh-chickw 를 움직인다).
+     · Lv.8~14 합류 단계에서는 구석 빼꼼 대신 옆에 서 있는 조수가 폴짝 반응한다 — 두 마리로 보이지 않는다. */
   function fhNoteText(td) {
     const r = td.ratio;
     if (td.mode === "wait") return "오늘 기록 없음 — 타이머를 켜면 오리가 알을 깨고 나옵니다";
@@ -2225,7 +2201,6 @@
     if (pvt) pvt.textContent = fhPrevTxt();
     fhPaintChips(card);
     fhSayPaint();
-    fhPeekLoop();
     duckBlinkLoop();                                    // 졸음 모드에서 돌아왔을 때 깜빡임 재시작
   }
   function fhCardHtml() {
