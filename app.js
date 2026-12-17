@@ -2237,12 +2237,8 @@
   function show(next) {
     if (recallMic.active) recallMicStop(true, "");   // 탭을 옮기면 녹음을 멈춘다
     if (kwRecheck.active) kwRecheckStop("");
-    // 화면을 벗어나면 읽어주기·테이프 재생·음성 채점을 안전하게 정리한다.
-    if (next !== view) {
-      if (voiceGrade.active) voiceGradeStop("");
-      if (tapePlay) tapeStop(true, true);
-      if (next !== "cards") { ttsCancelSound(); ttsLastAutoCard = null; ttsCardOwner = null; }
-    }
+    // 화면을 벗어나면 음성 채점을 안전하게 정리한다.
+    if (next !== view && voiceGrade.active) voiceGradeStop("");
     if (next !== "drill") drillFromCard = null;       // 다른 탭으로 나가면 카드 복귀 지점도 끝난다
     tlClosePop();                                     // 타임라인 편집 팝오버도 닫는다
     if (view === "game" && next !== "game") gameOnLeave();
@@ -4444,15 +4440,12 @@
     if (!box) return;
     if (kitTab === "tape") {
       box.innerHTML = kitTape();
-      if (ttsSupported()) tapeEnsureScripts();
-      if (tapePlay) tapePaint();
     }
     else if (kitTab === "notes") box.innerHTML = kitNotes();
     else box.innerHTML = kitBackup();
   }
 
   function kitTape() {
-    if (ttsSupported()) ttsRefreshVoices();
     const nt = nextTape();
     const done = tapeDoneCount();
     const pct = Math.round(done / TAPES.length * 100);
@@ -4461,27 +4454,22 @@
       (nt ? esc(nt.ep) + ' · ' + esc(nt.name) + ' (NFTC ' + esc(nt.code) + ') — 트랙 1부터' : '모두 완료') +
       '</span><span class="ns">' + done + ' / ' + TAPES.length + ' 완료 · ' + pct + '%</span></div>';
     h += '<div class="bar" style="margin:0 0 12px"><i style="width:' + pct + '%"></i></div>';
-    h += ttsHostHtml();
-    h += '<div class="toolbar"><span class="xs muted">체크하면 오늘 날짜가 기록됩니다. 메모에 마지막 트랙을 남겨 두세요. ▶ 듣기를 누르면 대본을 문단 단위로 소리 내어 읽습니다.</span></div>';
+    h += '<div class="toolbar"><span class="xs muted">체크하면 오늘 날짜가 기록됩니다. 메모에 마지막 트랙을 남겨 두세요.</span></div>';
     h += '<div class="tlist">';
-    const canTts = ttsSupported();
     TAPES.forEach(t => {
       const s = S.tape[t.id];
       const isNext = nt && nt.id === t.id;
-      const playing = !!(tapePlay && tapePlay.tid === t.id && tapePlay.active);
-      h += '<div class="trow' + (s.done ? " done" : "") + (isNext ? " next" : "") + (playing ? " playing" : "") + '">' +
+      h += '<div class="trow' + (s.done ? " done" : "") + (isNext ? " next" : "") + '">' +
         '<button class="tick" type="button" data-act="tape-toggle" data-tape="' + esc(t.id) + '" aria-pressed="' + (s.done ? "true" : "false") + '" aria-label="' + esc(t.name) + ' 청취 완료">✓</button>' +
         '<span class="ep">' + esc(t.ep) + '</span>' +
         '<span class="tcode">' + esc(t.code) + '</span>' +
         '<span class="tname">' + esc(t.name) + (isNext ? ' <span class="badge info">다음</span>' : '') + '</span>' +
-        '<button class="tplay' + (playing ? " on" : "") + '" type="button" data-act="tape-play" data-tape="' + esc(t.id) + '" aria-pressed="' + (playing ? "true" : "false") + '"' + (canTts ? ' title="대본을 소리 내어 읽습니다"' : ' disabled title="이 브라우저는 읽어주기(TTS)를 지원하지 않습니다"') + '>' + (playing ? '⏹ 정지' : (canTts ? '▶ 듣기' : '🔇')) + '</button>' +
         '<span class="tdate">' + (s.done ? md(s.done) : '–') + '</span>' +
         '<input class="tmemo" type="text" maxlength="70" data-tmemo="' + esc(t.id) + '" placeholder="마지막 트랙 · 메모" value="' + esc(s.memo) + '" aria-label="' + esc(t.name) + ' 메모">' +
         '</div>';
-      if (playing) h += tapePlayerHtml(t);
     });
     h += '</div>';
-    h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>, 할로겐화합물 및 불활성기체소화설비(107A)는 <b>5트랙</b>, 간이스프링클러설비(103A)는 <b>1트랙</b>, 화재조기진압용 스프링클러설비(103B)는 <b>2트랙</b>, 소화기구 및 자동소화장치(101)는 <b>6트랙</b>, 물분무소화설비(104)는 <b>2트랙</b>, 미분무소화설비(104A)는 <b>6트랙</b>을 따로 듣습니다.</div>';
+    h += '<div class="note">회차는 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>, 할로겐화합물 및 불활성기체소화설비(107A)는 <b>5트랙</b>, 간이스프링클러설비(103A)는 <b>1트랙</b>, 화재조기진압용 스프링클러설비(103B)는 <b>2트랙</b>, 소화기구 및 자동소화장치(101)는 <b>6트랙</b>, 물분무소화설비(104)는 <b>2트랙</b>, 미분무소화설비(104A)는 <b>6트랙</b>입니다.</div>';
     return h;
   }
 
@@ -4907,7 +4895,6 @@
   }
 
   function renderCards() {
-    if (ttsSupported()) ttsRefreshVoices();
     const tabBtn = (f, label) => '<button class="tab' + (cardFilter === f ? " on" : "") + '" type="button" data-act="card-filter" data-filter="' + f + '">' + label + ' <b>' + cardTabCount(f) + '</b></button>';
     const missN = cardTabCount("today-miss");
     const missTab = '<button class="tab miss' + (cardFilter === "today-miss" ? " on" : "") + (missN ? " hot" : "") + '" type="button" data-act="card-filter" data-filter="today-miss" title="오늘 모름·어려움으로 채점한 카드 — 저녁 10분 재확인">🌙 오늘 흔들림 <b>' + missN + '</b></button>';
@@ -4939,8 +4926,6 @@
       '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + ((cardFilter === "today" || cardFilter === "today-miss") ? ' style="display:none"' : '') + '>' +
       (showFutureCards ? '대기 카드 숨기기 (' + hid + '장)' : '대기 카드 포함 보기 (' + hid + '장)') + '</button>' +
       '<span class="xs muted kbonly">Space 단계 넘기기 · 1~4 난이도 · ←→ 카드 이동</span></div>';
-    h += ttsHostHtml(true);
-
     h += '<div class="deckbar"><div class="db-l"><b id="deckCount">–</b><span id="deckSub">–</span></div>' +
       '<div class="db-track"><i id="deckBar"></i></div>' +
       '<div class="db-r" id="deckToday">–</div></div>';
@@ -5149,8 +5134,6 @@
     if (kwRecheck.cardId && (!curCard || curCard.id !== kwRecheck.cardId || cardStep !== 2)) kwRecheckLeave();
     // ③ 말로 채점 대기 상태도 카드·단계를 벗어나면 멈춘다.
     if (voiceGrade.active && (!curCard || curCard.id !== voiceGrade.cardId || cardStep !== 2)) voiceGradeStop("");
-    // 다른 카드로 넘어가면 이전 카드 읽어주기를 끊는다.
-    if (ttsCardOwner && curCard && curCard.id !== ttsCardOwner && !tapePlay) { ttsCancelSound(); ttsCardOwner = null; }
 
     // 실수 유형 필터 때문에 덱이 비었을 때는 '오늘 다 했다'가 아니라 유형 안내를 보여 준다.
     if (!deck.length && missTagFilter) {
@@ -5318,8 +5301,8 @@
             '</div>'
           : bodyHtml) +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
-        '<div class="tts-stage-row">' + ttsStageBtnsHtml(c) + '</div>' +
-        ttsStageHintHtml(c) +
+        '<div class="mic-row">' + micStageBtnsHtml(c) + '</div>' +
+        micStageHintHtml(c) +
         missTagBar(c.id) +
         '<div class="grades">' +
           GRADES.map(g => {
@@ -5356,11 +5339,6 @@
       recallClearBtnPaint();
     }
     paintDeckList(deck);
-    // 핸즈프리 — 카드가 바뀌어 ①문제 화면이 그려지면 문제를 자동으로 읽는다.
-    if (view === "cards" && ttsSupported() && ttsCfg.handsFree && (isCloze || cardStep === 0) && c.id !== ttsLastAutoCard) {
-      ttsLastAutoCard = c.id;
-      ttsReadQuestion(c);
-    }
   }
 
   function paintDeckList(deck) {
@@ -5648,172 +5626,10 @@
     }
   }
 
-  /* ================= 5.54 🔊 읽어주기(TTS) · 카드 핸즈프리 · 테이프 재생기 =================
-     2026-12-17h
-     · window.speechSynthesis 의 한국어 음성을 고른다 — Natural > SunHi/InJoon > Google > 기본.
-     · 배속(1.0x/1.25x/1.5x)·목소리·핸즈프리는 fx27_tts_cfg 한 키에만 가볍게 기억한다.
-     · 미지원 브라우저에서는 막대를 숨기고 조용히 안내만 남긴다(에러 없음).
-     · 테이프 대본(tapes-data.js)은 테이프 탭을 열 때만 지연 로드한다.
-     · 화면을 벗어나면 speechSynthesis.cancel() 로 안전하게 정리한다. */
-  const TTS_KEY = "fx27_tts_cfg";
-  const TTS_SPEEDS = [1.0, 1.25, 1.5];
-  function ttsSupported() {
-    return typeof window !== "undefined" && !!window.speechSynthesis &&
-      typeof window.speechSynthesis.speak === "function" &&
-      typeof window.SpeechSynthesisUtterance === "function";
-  }
-  function loadTtsCfg() {
-    const o = readJSON(TTS_KEY);
-    const r = o && Number(o.rate);
-    return {
-      voiceURI: o && typeof o.voiceURI === "string" ? o.voiceURI : "",
-      rate: TTS_SPEEDS.indexOf(r) >= 0 ? r : 1.0,
-      handsFree: !!(o && o.handsFree)
-    };
-  }
-  let ttsCfg = loadTtsCfg();
-  let ttsVoices = [];
-  let ttsLastAutoCard = null;    // 핸즈프리로 문제를 마지막으로 읽은 카드 id
-  let ttsCardOwner = null;       // 카드 읽어주기 중인 카드 id (다른 카드로 넘어가면 cancel)
-  function saveTtsCfg() { lsSet(TTS_KEY, JSON.stringify(ttsCfg)); }
-  function ttsRateLabel(r) {
-    const n = Number(r);
-    return (n === 1.25 ? "1.25" : n === 1.5 ? "1.5" : "1.0") + "x";
-  }
-  function ttsScore(v) {
-    const n = String((v && v.name) || "");
-    if (/natural/i.test(n)) return 4;
-    if (/sunhi/i.test(n)) return 3;
-    if (/injoon/i.test(n)) return 3;
-    if (/google/i.test(n)) return 2;
-    return 0;
-  }
-  function ttsKoreanVoices() {
-    const ko = (ttsVoices || []).filter(function (v) {
-      const lang = String((v && v.lang) || "").toLowerCase();
-      return lang === "ko" || lang.indexOf("ko-") === 0 || lang.indexOf("ko_") === 0;
-    });
-    return ko.map(function (v, i) { return { v: v, i: i, s: ttsScore(v) }; })
-      .sort(function (a, b) { return b.s - a.s || a.i - b.i; })
-      .map(function (x) { return x.v; });
-  }
-  function ttsVoiceKey(v) { return v ? String(v.voiceURI || v.name || "") : ""; }
-  function ttsPickVoice() {
-    const ko = ttsKoreanVoices();
-    if (!ko.length) return null;
-    if (ttsCfg.voiceURI) {
-      const hit = ko.filter(function (v) { return ttsVoiceKey(v) === ttsCfg.voiceURI; })[0];
-      if (hit) return hit;
-    }
-    return ko[0];
-  }
-  function ttsBarHtml(withCardCtl) {
-    if (!ttsSupported()) {
-      return '<div class="tts-bar unsupported" role="status"><span class="tts-l">🔇 읽어주기</span>' +
-        '<span class="xs muted">이 브라우저는 음성 읽어주기(TTS)를 지원하지 않습니다 — 크롬·사파리·엣지에서 쓸 수 있어요.</span></div>';
-    }
-    const ko = ttsKoreanVoices();
-    const cur = ttsPickVoice();
-    let vh;
-    if (ko.length >= 2) {
-      vh = '<label class="tts-f">목소리 <select data-tts-voice aria-label="읽어주기 목소리">' +
-        ko.map(function (v) {
-          const key = ttsVoiceKey(v);
-          return '<option value="' + esc(key) + '"' + (cur && key === ttsVoiceKey(cur) ? ' selected' : '') + '>' +
-            esc(v.name) + (v.lang ? ' (' + esc(v.lang) + ')' : '') + '</option>';
-        }).join('') + '</select></label>';
-    } else {
-      vh = '<span class="tts-voice-name" title="한국어 음성">' + (cur ? esc(cur.name) : '한국어 음성 없음') + '</span>';
-    }
-    return '<div class="tts-bar" role="group" aria-label="읽어주기 설정">' +
-      '<span class="tts-l">🔊 읽어주기</span>' +
-      (withCardCtl
-        ? '<button class="mic-btn tts-btn" id="cardReadQBtn" type="button" data-act="tts-card-q" title="현재 카드 문제를 소리 내어 읽습니다">🔊 문제 듣기</button>' +
-          '<button class="mic-btn tts-btn hf' + (ttsCfg.handsFree ? " on" : "") + '" id="cardHFBtn" type="button" data-act="tts-handsfree" aria-pressed="' + (ttsCfg.handsFree ? "true" : "false") + '" title="켜 두면 카드를 넘길 때 문제를 자동으로 읽어 줍니다">🎧 핸즈프리' + (ttsCfg.handsFree ? " ON" : "") + '</button>'
-        : '') +
-      '<label class="tts-f">배속 <select data-tts-rate aria-label="읽어주기 배속">' +
-      TTS_SPEEDS.map(function (r) {
-        return '<option value="' + r + '"' + (Number(ttsCfg.rate) === r ? ' selected' : '') + '>' + ttsRateLabel(r) + '</option>';
-      }).join('') +
-      '</select></label>' + vh +
-      '</div>';
-  }
-  function ttsHostHtml(withCardCtl) {
-    return '<div class="tts-host" data-tts-host="' + (withCardCtl ? "cards" : "bar") + '">' + ttsBarHtml(withCardCtl) + '</div>';
-  }
-  function ttsSyncBars() {
-    $$("[data-tts-host]").forEach(function (h) { h.innerHTML = ttsBarHtml(h.getAttribute("data-tts-host") === "cards"); });
-  }
-  function ttsRefreshVoices() {
-    if (!ttsSupported()) { ttsVoices = []; return; }
-    try { ttsVoices = window.speechSynthesis.getVoices() || []; } catch (e) { ttsVoices = []; }
-    ttsSyncBars();
-  }
-  function ttsVoicesInit() {
-    if (!ttsSupported()) return;
-    ttsRefreshVoices();
-    try {
-      if (typeof window.speechSynthesis.addEventListener === "function") {
-        window.speechSynthesis.addEventListener("voiceschanged", ttsRefreshVoices);
-      }
-    } catch (e) {}
-  }
-  function ttsCancelSound() {
-    if (!ttsSupported()) return;
-    try { window.speechSynthesis.cancel(); } catch (e) {}
-  }
-  function ttsSpeakOnce(text) {
-    if (!ttsSupported()) { toast("이 브라우저는 음성 읽어주기(TTS)를 지원하지 않습니다"); return null; }
-    const s = String(text || "").trim();
-    if (!s) return null;
-    ttsCancelSound();
-    let u;
-    try { u = new window.SpeechSynthesisUtterance(s); } catch (e) { return null; }
-    const v = ttsPickVoice();
-    if (v) { try { u.voice = v; } catch (e) {} u.lang = v.lang || "ko-KR"; } else u.lang = "ko-KR";
-    u.rate = Number(ttsCfg.rate) || 1;
-    u.pitch = 1; u.volume = 1;
-    try { window.speechSynthesis.speak(u); } catch (e) { return null; }
-    return u;
-  }
   function cardCurrent() {
     const deck = cardDeck();
     if (!deck.length) return null;
     return deck[Math.max(0, Math.min(cardPos, deck.length - 1))];
-  }
-  function ttsReadQuestion(c) {
-    if (!c) return;
-    ttsCardOwner = c.id;
-    ttsSpeakOnce("문제. " + String(c.q || "").trim());
-  }
-  function cardBodySpeechText(c) {
-    if (!c) return "";
-    const parsed = splitClauseBlocks(c.body || "");
-    const arr = [];
-    (parsed.blocks || []).forEach(function (b) {
-      const plain = skelPlain(b.plain != null ? b.plain : b.html);
-      if (plain) arr.push(plain);
-    });
-    if (!arr.length) {
-      const plain = skelPlain(c.body || "");
-      if (plain) arr.push(plain);
-    }
-    return arr.join(" ");
-  }
-  function ttsSpeakMissKeywords() {
-    const c = cardCurrent();
-    if (!c) return;
-    ttsCardOwner = c.id;
-    const draft = (recallDrafts[c.id] || "").trim();
-    const reExtra = kwRecheckExtra(c.id);
-    const cmpText = (draft + (reExtra ? "\n" + reExtra : "")).trim();
-    if (!cmpText) { ttsSpeakOnce("아직 적은 인출이 없습니다. 먼저 문제를 떠올려 적어 보세요."); return; }
-    const kcmp = kwCompare(c, cmpText);
-    if (kcmp && kcmp.miss.length) {
-      ttsSpeakOnce("빠진 키워드는 " + kcmp.miss.map(function (k) { return k.raw; }).join(", ") + "입니다.");
-    } else {
-      ttsSpeakOnce("모두 맞혔습니다.");
-    }
   }
 
   /* ---------- 말로 채점 ----------
@@ -5916,212 +5732,14 @@
     voiceGradeStart();
   }
   function cardDrillBtnInline(c) { return cardDrillBtnHtml(c); }
-  function ttsStageBtnsHtml(c) {
-    if (!ttsSupported()) return "";
+  function micStageBtnsHtml(c) {
     const vgOn = !!(voiceGrade.active && voiceGrade.cardId === c.id && cardStep === 2);
-    return '<button class="mic-btn tts-btn" type="button" data-act="tts-miss-kw" title="빠진 키워드만 짚어 읽습니다">🔊 빠진 키워드 듣기</button>' +
-      '<button class="mic-btn tts-btn" type="button" data-act="tts-read-body" title="정본 조문을 처음부터 끝까지 읽습니다">🔊 정본 읽기</button>' +
-      '<button class="mic-btn grade-mic' + (vgOn ? " on" : "") + '" id="voiceGradeBtn" type="button" data-act="voice-grade-toggle" aria-pressed="' + (vgOn ? "true" : "false") + '" title="‘다시’·‘애매’·‘알겠음’·‘완벽’이라고 말해 채점합니다">' + (vgOn ? "■ 말로 채점 중지" : "🎤 말로 채점") + '</button>' +
+    return '<button class="mic-btn grade-mic' + (vgOn ? " on" : "") + '" id="voiceGradeBtn" type="button" data-act="voice-grade-toggle" aria-pressed="' + (vgOn ? "true" : "false") + '" title="‘다시’·‘애매’·‘알겠음’·‘완벽’이라고 말해 채점합니다">' + (vgOn ? "■ 말로 채점 중지" : "🎤 말로 채점") + '</button>' +
       '<span class="mic-state' + (vgOn ? " on" : "") + '" id="voiceGradeState" role="status" aria-live="polite">' + esc(vgOn ? (voiceGrade.msg || "듣는 중… ‘다시·애매·알겠음·완벽’") : (voiceGrade.msg || "")) + '</span>';
   }
-  function ttsStageHintHtml(c) {
-    if (!ttsSupported()) return "";
+  function micStageHintHtml(c) {
     const vgOn = !!(voiceGrade.active && voiceGrade.cardId === c.id && cardStep === 2);
     return vgOn ? '<div class="mic-hint" id="voiceGradeHint">음성 채점: “다시” · “애매” · “알겠음” · “완벽” (또는 “다시 채점”) — 이 화면에서만 동작합니다.</div>' : '';
-  }
-
-  /* ---------- 테이프 탭 ▶ 바로 듣기 재생기 ----------
-     tapes-data.js({ 테이프: { title, tracks:[{ n, t, p:[문단...] }] } })는 테이프 탭을 열 때 지연 로드.
-     문단(>240자는 문장 경계로 잘라) 단위로 utterance 를 이어 읽고, 현재 트랙·문단을 강조한다. */
-  const TAPE_DATA_SRC = "tapes-data.js?v=20261217h";
-  let tapeScripts = (typeof window !== "undefined" && window.FX_TAPE_SCRIPTS) ? window.FX_TAPE_SCRIPTS : null;
-  let tapeScriptsLoading = null;
-  let tapePlay = null;   // { tid, flat:[{ti,pi,t}], idx, active, paused, token, utter }
-  let tapeToken = 0;
-  function tapeEnsureScripts(cb) {
-    if (tapeScripts) { if (cb) cb(true); return; }
-    if (typeof document === "undefined") { if (cb) cb(false); return; }
-    if (!tapeScriptsLoading) {
-      tapeScriptsLoading = new Promise(function (resolve) {
-        const s = document.createElement("script");
-        s.src = TAPE_DATA_SRC;
-        s.async = true;
-        s.onload = function () {
-          tapeScripts = window.FX_TAPE_SCRIPTS || null;
-          if (!tapeScripts) tapeScriptsLoading = null;
-          resolve(!!tapeScripts);
-          if (tapeScripts && view === "kit" && kitTab === "tape") { renderKitBody(); if (tapePlay) tapePaint(); }
-        };
-        s.onerror = function () { tapeScriptsLoading = null; resolve(false); };
-        document.head.appendChild(s);
-      });
-    }
-    tapeScriptsLoading.then(function (ok) { if (cb) cb(ok); });
-  }
-  function tapeChunks(txt) {
-    const s = String(txt || "").trim();
-    if (!s) return [];
-    if (s.length <= 240) return [s];
-    const parts = s.match(/[^.!?。！？]+[.!?。！？]?/g) || [s];
-    const out = [];
-    let buf = "";
-    parts.forEach(function (p) {
-      p = p.trim(); if (!p) return;
-      if (buf && (buf + " " + p).length > 240) { out.push(buf); buf = p; }
-      else buf = buf ? buf + " " + p : p;
-    });
-    if (buf) out.push(buf);
-    const res = [];
-    out.forEach(function (x) {
-      while (x.length > 300) { res.push(x.slice(0, 280)); x = x.slice(280); }
-      if (x) res.push(x);
-    });
-    return res;
-  }
-  function tapeFlatFrom(data, fromTi) {
-    const out = [];
-    const start = Math.max(0, Number(fromTi) || 0);
-    (data.tracks || []).forEach(function (trk, ti) {
-      if (ti < start) return;
-      (trk.p || []).forEach(function (para, pi) {
-        tapeChunks(para).forEach(function (chunk) { out.push({ ti: ti, pi: pi, t: chunk }); });
-      });
-    });
-    return out;
-  }
-  function tapePlayStart(tid, fromTi) {
-    if (!ttsSupported()) { toast("이 브라우저는 음성 읽어주기(TTS)를 지원하지 않습니다"); return; }
-    tapeEnsureScripts(function (ok) {
-      if (!ok) { toast("테이프 대본을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요"); return; }
-      const data = tapeScripts && tapeScripts[tid];
-      if (!data) { toast("이 테이프의 대본을 찾지 못했습니다"); return; }
-      if (view !== "kit" || kitTab !== "tape") return;
-      if (tapePlay) tapeStop(true, true);
-      const flat = tapeFlatFrom(data, fromTi || 0);
-      if (!flat.length) { toast("이 테이프에는 읽을 대본이 없습니다"); return; }
-      tapePlay = { tid: tid, flat: flat, idx: 0, active: true, paused: false, token: (tapeToken += 1), utter: null };
-      renderKitBody();
-      tapePlayNext();
-    });
-  }
-  function tapePlayNext() {
-    if (!tapePlay || !tapePlay.active) return;
-    if (tapePlay.idx >= tapePlay.flat.length) { tapeFinish(); return; }
-    const it = tapePlay.flat[tapePlay.idx];
-    const token = tapePlay.token;
-    let u;
-    try { u = new window.SpeechSynthesisUtterance(it.t); } catch (e) { tapeStop(true); return; }
-    const v = ttsPickVoice();
-    if (v) { try { u.voice = v; } catch (e) {} u.lang = v.lang || "ko-KR"; } else u.lang = "ko-KR";
-    u.rate = Number(ttsCfg.rate) || 1;
-    u.pitch = 1; u.volume = 1;
-    u.onend = function () {
-      if (!tapePlay || tapePlay.token !== token || !tapePlay.active) return;
-      tapePlay.utter = null;
-      tapePlay.idx += 1;
-      if (tapePlay.idx >= tapePlay.flat.length) { tapeFinish(); return; }
-      tapePaint();
-      tapePlayNext();
-    };
-    u.onerror = function () {
-      if (!tapePlay || tapePlay.token !== token || !tapePlay.active) return;
-      tapePlay.utter = null;
-      tapePlay.idx += 1;
-      if (tapePlay.idx >= tapePlay.flat.length) { tapeFinish(); return; }
-      tapePaint();
-      tapePlayNext();
-    };
-    tapePlay.utter = u;
-    tapePaint();
-    try { window.speechSynthesis.speak(u); }
-    catch (e) { tapeStop(true); }
-  }
-  function tapeFinish() {
-    if (!tapePlay) return;
-    tapePlay = null;
-    tapeToken += 1;
-    toast("테이프 대본을 끝까지 읽었습니다 — 다 들었으면 ✓ 완료를 체크하세요");
-    if (view === "kit" && kitTab === "tape") renderKitBody();
-  }
-  function tapeStop(quiet, noRender) {
-    const was = !!(tapePlay && tapePlay.active);
-    if (tapePlay) { tapePlay.active = false; tapePlay = null; }
-    tapeToken += 1;
-    ttsCancelSound();
-    if (!quiet && was) toast("읽어주기를 멈췄습니다");
-    if (!noRender && view === "kit" && kitTab === "tape") renderKitBody();
-  }
-  function tapePauseToggle() {
-    if (!tapePlay || !tapePlay.active) return;
-    tapePlay.paused = !tapePlay.paused;
-    try {
-      if (tapePlay.paused) { if (typeof window.speechSynthesis.pause === "function") window.speechSynthesis.pause(); }
-      else { if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume(); }
-    } catch (e) {}
-    tapePaint();
-  }
-  function tapeSkipNext() {
-    if (!tapePlay || !tapePlay.active) return;
-    tapePlay.token = (tapeToken += 1);
-    tapePlay.idx += 1;
-    ttsCancelSound();
-    if (tapePlay.idx >= tapePlay.flat.length) { tapeFinish(); return; }
-    tapePlayNext();
-  }
-  function tapePaint() {
-    if (!tapePlay) return;
-    const it = tapePlay.flat[tapePlay.idx];
-    const player = $("#tapePlayer");
-    const data = tapeScripts && tapeScripts[tapePlay.tid];
-    if (!player || !data || !it) return;
-    const tr = data.tracks[it.ti];
-    if (!tr) return;
-    const prog = $("#tapeProg");
-    if (prog) prog.textContent = (tr.n ? "트랙 " + tr.n : "인사말") + " · " + tr.t + " · " + (it.pi + 1) + "/" + tr.p.length;
-    const now = $("#tapeNow");
-    if (now) now.textContent = it.t;
-    $$("#tapePlayer .tpp").forEach(function (el) {
-      const on = +el.getAttribute("data-ti") === it.ti && +el.getAttribute("data-pi") === it.pi;
-      el.classList.toggle("on", on);
-      if (on && el.scrollIntoView) { try { el.scrollIntoView({ block: "nearest" }); } catch (e) {} }
-    });
-    $$("#tapePlayer .tptrk").forEach(function (el) {
-      el.classList.toggle("on", +el.getAttribute("data-ti") === it.ti);
-    });
-    const pb = $("#tapePlayer [data-act='tape-pause']");
-    if (pb) pb.textContent = tapePlay.paused ? "▶ 계속" : "⏸ 일시정지";
-  }
-  function tapePlayerHtml(t) {
-    const data = tapeScripts && tapeScripts[t.id];
-    if (!data) return '<div class="tplayer loading">대본을 불러오는 중…</div>';
-    const p = tapePlay && tapePlay.tid === t.id ? tapePlay : null;
-    const cur = p && p.flat[p.idx] ? p.flat[p.idx] : null;
-    const curTi = cur ? cur.ti : 0, curPi = cur ? cur.pi : 0;
-    const tr0 = data.tracks[curTi] || data.tracks[0];
-    let h = '<div class="tplayer" id="tapePlayer" data-tape="' + esc(t.id) + '">';
-    h += '<div class="tp-head">' +
-      '<button class="btn primary tp-btn" type="button" data-act="tape-pause">' + (p && p.paused ? "▶ 계속" : "⏸ 일시정지") + '</button>' +
-      '<button class="btn tp-btn" type="button" data-act="tape-stop">⏹ 정지</button>' +
-      '<button class="btn tp-btn" type="button" data-act="tape-next">⏭ 다음 문단</button>' +
-      '<span class="tp-prog" id="tapeProg">' + esc((tr0.n ? "트랙 " + tr0.n : "인사말") + " · " + tr0.t + " · " + (curPi + 1) + "/" + (tr0.p ? tr0.p.length : 0)) + '</span>' +
-      '<span class="spacer"></span>' +
-      '<span class="xs muted">배속 ' + ttsRateLabel(ttsCfg.rate) + ' · 문단 단위로 읽습니다</span>' +
-      '</div>';
-    h += '<div class="tp-now" id="tapeNow" aria-live="polite">' + esc(cur ? cur.t : ((data.tracks[0].p || [])[0] || "")) + '</div>';
-    h += '<div class="tp-tracks" id="tapeTracks">';
-    data.tracks.forEach(function (trk, ti) {
-      const on = p && ti === curTi;
-      h += '<div class="tptrk' + (on ? " on" : "") + '" data-ti="' + ti + '">' +
-        '<div class="tptrk-h"><span class="tptrk-n">' + (trk.n ? "트랙 " + trk.n : "인사말") + '</span><b>' + esc(trk.t) + '</b>' +
-        '<button class="tptrk-play" type="button" data-act="tape-play-track" data-tape="' + esc(t.id) + '" data-ti="' + ti + '">▶ 이 트랙부터</button></div>';
-      (trk.p || []).forEach(function (para, pi) {
-        const pon = p && ti === curTi && pi === curPi;
-        h += '<p class="tpp' + (pon ? " on" : "") + '" data-ti="' + ti + '" data-pi="' + pi + '">' + esc(para) + '</p>';
-      });
-      h += '</div>';
-    });
-    h += '</div></div>';
-    return h;
   }
 
   /* ================= 5.55 두문자 퍼즐 (🎮 게임) =================
@@ -9661,33 +9279,7 @@
     }
     if (act === "mic-toggle") { recallMicToggle(); return; }
     if (act === "recall-clear") { recallClearMemo(); return; }
-    if (act === "tts-card-q") { const c0 = cardCurrent(); if (c0) ttsReadQuestion(c0); return; }
-    if (act === "tts-handsfree") {
-      ttsCfg.handsFree = !ttsCfg.handsFree;
-      saveTtsCfg();
-      ttsLastAutoCard = null;
-      if (!ttsCfg.handsFree) { ttsCancelSound(); ttsCardOwner = null; }
-      toast(ttsCfg.handsFree ? "핸즈프리 켜짐 — 카드를 넘기면 문제를 자동으로 읽어 줍니다" : "핸즈프리 꺼짐");
-      ttsSyncBars();
-      const hfb = $("#cardHFBtn");
-      if (hfb) { hfb.classList.toggle("on", ttsCfg.handsFree); hfb.setAttribute("aria-pressed", ttsCfg.handsFree ? "true" : "false"); hfb.textContent = "🎧 핸즈프리" + (ttsCfg.handsFree ? " ON" : ""); }
-      // 켜는 순간 지금 보고 있는 카드 문제부터 읽어 준다.
-      if (ttsCfg.handsFree) { const cc = cardCurrent(); if (cc) { ttsLastAutoCard = cc.id; ttsReadQuestion(cc); } }
-      return;
-    }
-    if (act === "tts-miss-kw") { ttsSpeakMissKeywords(); return; }
-    if (act === "tts-read-body") { const c0 = cardCurrent(); if (c0) { ttsCardOwner = c0.id; ttsSpeakOnce(cardBodySpeechText(c0)); } return; }
     if (act === "voice-grade-toggle") { voiceGradeToggle(); return; }
-    if (act === "tape-play") {
-      const tid = btn.getAttribute("data-tape");
-      if (tapePlay && tapePlay.tid === tid && tapePlay.active) tapeStop(false);
-      else tapePlayStart(tid, 0);
-      return;
-    }
-    if (act === "tape-play-track") { tapePlayStart(btn.getAttribute("data-tape"), +btn.getAttribute("data-ti")); return; }
-    if (act === "tape-pause") { tapePauseToggle(); return; }
-    if (act === "tape-stop") { tapeStop(false); return; }
-    if (act === "tape-next") { tapeSkipNext(); return; }
     if (act === "kw-recheck-toggle") { kwRecheckToggle(); return; }
     if (act === "kw-recheck-chip") { kwRecheckChip(btn.getAttribute("data-kw") || ""); return; }
     if (act === "card-flip") {
@@ -9783,7 +9375,6 @@
     }
 
     if (act === "kit-tab") {
-      if (kitTab === "tape" && tapePlay) tapeStop(true, true);
       kitTab = btn.getAttribute("data-tab");
       renderKit();
       return;
@@ -9861,16 +9452,6 @@
 
   document.addEventListener("change", function (e) {
     const t = e.target;
-    if (t.hasAttribute && t.hasAttribute("data-tts-rate")) {
-      const r = Number(t.value);
-      if (TTS_SPEEDS.indexOf(r) >= 0) { ttsCfg.rate = r; saveTtsCfg(); }
-      return;
-    }
-    if (t.hasAttribute && t.hasAttribute("data-tts-voice")) {
-      ttsCfg.voiceURI = t.value || "";
-      saveTtsCfg();
-      return;
-    }
     if (t.id === "nftcSort") { nftcSort = t.value; renderNftcList(); return; }
     if (t.id === "stDate") { updateStudyCur(); return; }
     if (t.id === "tlDate") { tlSet(t.value); return; }
@@ -10102,7 +9683,6 @@
 
   initTheme();
   syncMetaDescription();
-  ttsVoicesInit();
   loadAll();
   seed();
   loadAll();
