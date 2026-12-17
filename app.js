@@ -1433,13 +1433,12 @@
     return "";
   }
   function recallVoiceErase(raw) {
+    // 지우기 명령이 들어 있으면 그 말통은 적지 않는다(남은 말은 같이 버린다).
     const t = micNorm(raw);
-    if (!t) return null;
-    let act = "", rest = t;
-    if (RECALL_CLEAR_CMD.test(t)) { act = "clear"; rest = t.replace(RECALL_CLEAR_CMD, " "); }
-    else if (RECALL_UNDO_CMD.test(t)) { act = "undo"; rest = t.replace(RECALL_UNDO_CMD, " "); }
-    if (!act) return null;
-    return { act: act, rest: micNorm(rest).replace(/^[ ,]+/, "").trim() };
+    if (!t) return "";
+    if (RECALL_CLEAR_CMD.test(t)) return "clear";
+    if (RECALL_UNDO_CMD.test(t)) return "undo";
+    return "";
   }
   function recallMicFlashMsg(msg) {
     recallMic.msg = msg || "";
@@ -1458,7 +1457,7 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  function recallErase(kind, rest, quiet) {
+  function recallErase(kind, quiet) {
     // 음성 지우기 — kind: "undo"(직전 덩어리) · "clear"(전체)
     const id = recallMic.cardId || paintedCardId;
     if (!id) return;
@@ -1476,11 +1475,6 @@
       recallMic.base = "";
       recallMic.interim = "";
       if (!quiet) recallMicFlashMsg("메모를 비웠어요");
-    }
-    if (rest) {
-      recallUndoPush(id, micTrimEnd(recallDrafts[id] || ""));
-      recallMic.base = micAppendText(recallMic.base, rest);
-      recallDrafts[id] = micTrimEnd(recallMic.base);
     }
     const el = $("#recallMemo");
     if (el) el.value = micTrimEnd(recallMic.base);
@@ -1570,7 +1564,7 @@
           let stopNow = false;
           if (RECALL_STOP_CMD.test(say)) { say = say.replace(RECALL_STOP_CMD, " "); stopNow = true; }
           const er = recallVoiceErase(say);
-          if (er) recallErase(er.act, er.rest, false);
+          if (er) recallErase(er, false);
           else if (say.trim()) {
             if (recallMic.cardId) recallUndoPush(recallMic.cardId, micTrimEnd(recallMic.base));
             recallMic.base = micAppendText(recallMic.base, say);
