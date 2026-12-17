@@ -1330,23 +1330,176 @@
   /* ---------- 🎤 백지 인출 음성 입력 (Web Speech API) ----------
      ①문제·②두문자 단계의 메모(#recallMemo)에 말로 받아 적는다.
      기존 메모는 지우지 않고 뒤에 이어 붙이며, 확정(final)된 문장만 recallDrafts 에 쌓는다.
+     말로 "줄바꿈·다음 줄·엔터"라고 하면 줄을 바꾸고, "첫째·둘째…" 같은 서수는 앞에 줄바꿈을 넣어 항목별로 나눈다.
      카드 이동·단계 넘김·탭 전환·앱이 뒤로 갈 때 녹음을 멈추고 확정분은 남긴다. */
   const recallMic = { rec: null, active: false, want: false, cardId: null, step: 0, base: "", interim: "", restarts: 0, msg: "" };
   const RECALL_MIC_NOSUP = "이 브라우저는 음성 입력을 지원하지 않아요 — 키보드로 적어 주세요.";
   const RECALL_MIC_DENY = "마이크 권한이 필요합니다 — 주소창의 마이크를 허용해 주세요.";
   const RECALL_MIC_NOCAP = "마이크를 찾지 못했어요 — 기기 마이크를 확인해 주세요.";
   const RECALL_MIC_STOPPED = "음성 입력이 멈췄어요 — 다시 눌러 주세요.";
+  const RECALL_MIC_DONE = "녹음 종료되었습니다.";
+  // 녹음 중에만 보이는 한 줄 명령어 안내
+  const RECALL_MIC_HINT = '음성 명령: “줄바꿈” · “첫째~여덟째” 자동 줄바꿈 · “방금 지워” · “다 지워” · “녹음 끝”';
 
   function recallMicCtor() {
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
-  function micJoin() {
-    const parts = [];
-    for (let i = 0; i < arguments.length; i++) {
-      const t = String(arguments[i] == null ? "" : arguments[i]).replace(/\s+/g, " ").trim();
-      if (t) parts.push(t);
+  // 말로 한 줄바꿈 명령 — "줄바꿈" · "다음 줄" · "다음줄" · "엔터". 어절 경계에서만 명령으로 본다.
+  const RECALL_NL_CMD_RE = /(?:줄\s*바꿈|다음\s*줄|엔터(?:\s*키)?)(?=\s|[,.]|$)/g;
+  // 말로 한 서수 — 항목이 바뀌는 자리라 앞에 줄바꿈을 넣는다.
+  const RECALL_ORD_RE = /첫째|둘째|셋째|넷째|다섯째|여섯째|일곱째|여덟째/g;
+  function micNorm(t) {
+    // 줄바꿈(\n)은 남기고 나머지 공백만 한 칸으로 접는다.
+    return String(t == null ? "" : t)
+      .replace(/\r\n?/g, "\n")
+      .replace(/[^\S\n]+/g, " ")
+      .replace(/ ?\n ?/g, "\n")
+      .replace(/\n{2,}/g, "\n");
+  }
+  function micTrimEnd(t) {
+    return micNorm(t).replace(/[ \t]+$/, "");
+  }
+  function micSaid(raw) {
+    // 확정 문장에서 줄바꿈 명령을 \n 으로 바꾼다(앞뒤 공백만 정리, \n 자체는 남긴다).
+    return micNorm(String(raw == null ? "" : raw).replace(RECALL_NL_CMD_RE, "\n"));
+  }
+  function micOrdinalSplit(s) {
+    // 메모에 내용이 이어진 상태에서 "첫째·둘째…"가 나오면 그 앞에 \n 을 넣어 항목별로 나눈다.
+    const src = String(s || "");
+    if (!src) return "";
+    let out = "", last = 0, m;
+    RECALL_ORD_RE.lastIndex = 0;
+    while ((m = RECALL_ORD_RE.exec(src)) !== null) {
+      const i = m.index, word = m[0];
+      const before = i > 0 ? src.charAt(i - 1) : "";
+      const after = src.charAt(i + word.length) || "";
+      // 어절 안('열두째' 등)이거나 뒤에 조사가 붙은 문장 내 참조('첫째에')는 그대로 둔다.
+      if (before && !/[\s,]/.test(before)) continue;
+      if (after && !/[\s,]/.test(after)) continue;
+      const head = src.slice(last, i).replace(/[ \t]+$/, "");
+      // 메모가 비었거나 이미 줄 머리면 줄을 또 나누지 않는다.
+      if (!head || /\n$/.test(head)) continue;
+      // '위 첫째에 해당하지 않는' 같은 앞 문장 참조는 나누지 않는다.
+      if (/(?:^|\s)위$/.test(head)) continue;
+      out += head + "\n";
+      last = i;
     }
-    return parts.join(" ");
+    return out + src.slice(last);
+  }
+  function micAppendText(base, raw) {
+    // 확정 문장을 기존 메모 뒤에 잇는다 — 줄바꿈 앞뒤 공백 정리, 중복 빈 줄 방지.
+    const cur = micTrimEnd(base);
+    const add = micSaid(raw).replace(/^ /, "");   // 줄 앞 빈칸은 두지 않는다(\n 으로 시작하는 줄바꿈은 그대로)
+    if (!add.trim() && !/\n/.test(add)) return cur;
+    let out;
+    if (!cur) out = add.replace(/^\n+/, "");            // 메모가 비면 앞 빈 줄은 만들지 않는다
+    else if (/\n$/.test(cur)) out = cur + add.replace(/^\n+/, "");  // 직전이 줄바꿈 — 빈 줄을 겹치지 않는다
+    else out = cur + (/^\n/.test(add) ? "" : " ") + add;
+    return micOrdinalSplit(out.replace(/\n{2,}/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n"));
+  }
+  function micPreview(base, interim) {
+    // 중간 결과 미리보기 — 서수 줄나눔은 그대로 보여 주고, 명령어는 공백으로 접는다.
+    const add = micNorm(String(interim == null ? "" : interim)
+      .replace(RECALL_NL_CMD_RE, " ")
+      .replace(RECALL_STOP_CMD, " ")
+      .replace(RECALL_CLEAR_CMD, " ")
+      .replace(RECALL_UNDO_CMD, " ")).trim();
+    return add ? micAppendText(base, add) : micTrimEnd(base);
+  }
+  // 말로 한 지우기 명령 — "방금 지워"(직전에 붙인 덩어리 되돌리기) · "다 지워"(전체 비우기)
+  const RECALL_UNDO_CMD = /(?:방금\s*지워|방금\s*취소|한\s*줄\s*지워)/;
+  const RECALL_CLEAR_CMD = /(?:다\s*지워|전체\s*삭제|전체\s*지워|전부\s*지워|모두\s*지워)/;
+  // 말로 한 녹음 종료 명령 — 두 어절 명령만 본다(짧은 "끝" 한 글자로는 멈추지 않는다).
+  const RECALL_STOP_CMD = /(?:녹음\s*끝|입력\s*끝|녹음\s*중지|입력\s*완료)/;
+  const recallUndoStack = {};   // 카드별 되돌리기 지점 — 음성으로 이어 붙이기 전 상태
+  let recallMsgTimer = null;
+
+  function recallUndoPush(id, val) {
+    if (!id) return;
+    const st = recallUndoStack[id] || (recallUndoStack[id] = []);
+    const v = micTrimEnd(val || "");
+    if (st.length && st[st.length - 1] === v) return;
+    st.push(v);
+    if (st.length > 30) st.shift();
+  }
+  function recallDropLastChunk(s) {
+    // 되돌릴 지점이 없을 때의 안전망 — 마지막 줄, 줄이 없으면 마지막 문장을 뗀다.
+    const t = micTrimEnd(s);
+    if (!t) return "";
+    const nl = t.lastIndexOf("\n");
+    if (nl > 0) return t.slice(0, nl).replace(/[ \t]+$/, "");
+    const m = t.match(/^(.*[.?!])\s+[^.?!]*$/);
+    if (m && m[1].replace(/[ \t]+$/, "")) return m[1].replace(/[ \t]+$/, "");
+    return "";
+  }
+  function recallVoiceErase(raw) {
+    const t = micNorm(raw);
+    if (!t) return null;
+    let act = "", rest = t;
+    if (RECALL_CLEAR_CMD.test(t)) { act = "clear"; rest = t.replace(RECALL_CLEAR_CMD, " "); }
+    else if (RECALL_UNDO_CMD.test(t)) { act = "undo"; rest = t.replace(RECALL_UNDO_CMD, " "); }
+    if (!act) return null;
+    return { act: act, rest: micNorm(rest).replace(/^[ ,]+/, "").trim() };
+  }
+  function recallMicFlashMsg(msg) {
+    recallMic.msg = msg || "";
+    recallMicBtnPaint();
+    if (recallMsgTimer) clearTimeout(recallMsgTimer);
+    recallMsgTimer = setTimeout(function () {
+      recallMsgTimer = null;
+      if (recallMic.msg === (msg || "")) { recallMic.msg = ""; recallMicBtnPaint(); }
+    }, 1800);
+  }
+  function recallClearBtnPaint() {
+    const btn = $("#recallClearBtn");
+    if (!btn) return;
+    const el = $("#recallMemo");
+    const has = !!(el && String(el.value || "").trim());
+    btn.disabled = !has;
+    btn.classList.toggle("off", !has);
+  }
+  function recallErase(kind, rest, quiet) {
+    // 음성 지우기 — kind: "undo"(직전 덩어리) · "clear"(전체)
+    const id = recallMic.cardId || paintedCardId;
+    if (!id) return;
+    const cur = micTrimEnd(recallDrafts[id] || recallMic.base || "");
+    if (kind === "undo") {
+      const st = recallUndoStack[id] || [];
+      const prev = st.length ? st.pop() : recallDropLastChunk(cur);
+      recallDrafts[id] = prev;
+      recallMic.base = prev;
+      recallMic.interim = "";
+      if (!quiet) recallMicFlashMsg(prev ? "방금 붙인 줄을 지웠어요" : "메모를 비웠어요");
+    } else {
+      recallUndoPush(id, cur);
+      recallDrafts[id] = "";
+      recallMic.base = "";
+      recallMic.interim = "";
+      if (!quiet) recallMicFlashMsg("메모를 비웠어요");
+    }
+    if (rest) {
+      recallUndoPush(id, micTrimEnd(recallDrafts[id] || ""));
+      recallMic.base = micAppendText(recallMic.base, rest);
+      recallDrafts[id] = micTrimEnd(recallMic.base);
+    }
+    const el = $("#recallMemo");
+    if (el) el.value = micTrimEnd(recallMic.base);
+    recallClearBtnPaint();
+    recallMicBtnPaint();
+  }
+  function recallClearMemo() {
+    // 메모 위 '지우기' 버튼 — 한 번에 비운다(비어 있으면 조용히 넘어간다).
+    const id = paintedCardId;
+    if (!id) return;
+    const el = $("#recallMemo");
+    const cur = micTrimEnd((el ? el.value : "") || recallDrafts[id] || "");
+    if (!cur.trim()) { recallClearBtnPaint(); return; }
+    recallUndoPush(id, cur);
+    recallDrafts[id] = "";
+    if (recallMic.cardId === id) { recallMic.base = ""; recallMic.interim = ""; }
+    if (el) el.value = "";
+    recallClearBtnPaint();
+    recallMicFlashMsg("메모를 비웠어요");
   }
   function recallMicOnThisCard() {
     return !!(recallMic.cardId && paintedCardId === recallMic.cardId && recallMic.step === cardStep);
@@ -1366,6 +1519,8 @@
       st.textContent = on ? (recallMic.msg || "듣는 중…") : (recallMic.msg || "");
       st.classList.toggle("on", on);
     }
+    const hint = $("#micHint");
+    if (hint) hint.hidden = !on;
   }
   function recallMicMsg(msg) {
     recallMic.msg = msg || "";
@@ -1375,9 +1530,10 @@
     if (!recallMicOnThisCard()) return;
     const el = $("#recallMemo");
     if (el) {
-      const txt = micJoin(recallMic.base, recallMic.interim);
+      const txt = micPreview(recallMic.base, recallMic.interim);
       if (el.value !== txt) el.value = txt;
     }
+    recallClearBtnPaint();
     recallMicBtnPaint();
   }
   function recallMicStart() {
@@ -1390,7 +1546,7 @@
     recallMic.want = true;
     recallMic.cardId = id;
     recallMic.step = cardStep;
-    recallMic.base = String(recallDrafts[id] || "").replace(/\s+$/, "");
+    recallMic.base = micTrimEnd(recallDrafts[id] || "");
     recallMic.interim = "";
     recallMic.restarts = 0;
     recallMic.msg = "";
@@ -1409,11 +1565,22 @@
         const r = ev.results[i];
         if (!r) continue;
         const txt = String((r[0] && r[0].transcript) || "");
-        if (r.isFinal) { recallMic.base = micJoin(recallMic.base, txt); recallMic.restarts = 0; }
-        else interim += txt;
+        if (r.isFinal) {
+          let say = micNorm(txt);
+          let stopNow = false;
+          if (RECALL_STOP_CMD.test(say)) { say = say.replace(RECALL_STOP_CMD, " "); stopNow = true; }
+          const er = recallVoiceErase(say);
+          if (er) recallErase(er.act, er.rest, false);
+          else if (say.trim()) {
+            if (recallMic.cardId) recallUndoPush(recallMic.cardId, micTrimEnd(recallMic.base));
+            recallMic.base = micAppendText(recallMic.base, say);
+          }
+          recallMic.restarts = 0;
+          if (stopNow) recallMicStop(true, RECALL_MIC_DONE);
+        } else interim += txt;
       }
       recallMic.interim = interim;
-      if (recallMic.cardId) recallDrafts[recallMic.cardId] = micJoin(recallMic.base, "");
+      if (recallMic.cardId) recallDrafts[recallMic.cardId] = micTrimEnd(recallMic.base);
       recallMicPaint();
     };
     rec.onerror = function (ev) {
@@ -1449,10 +1616,10 @@
     }
     recallMic.interim = "";
     if (was && commit !== false && recallMic.cardId) {
-      const txt = micJoin(recallMic.base, "");
+      const txt = micTrimEnd(recallMic.base);
       if (txt) recallDrafts[recallMic.cardId] = txt;
     }
-    recallMic.base = recallMic.cardId ? micJoin(recallDrafts[recallMic.cardId] || "", "") : "";
+    recallMic.base = recallMic.cardId ? micTrimEnd(recallDrafts[recallMic.cardId] || "") : "";
     recallMic.msg = msg || "";
     recallMicPaint();
   }
@@ -1462,10 +1629,14 @@
   }
   function recallToolsHtml(c) {
     const on = !!(recallMic.active && recallMic.cardId === c.id && recallMic.step === cardStep);
+    const has = !!String(recallDrafts[c.id] || "").trim();
     return '<div class="recall-tools">' +
       '<button class="mic-btn' + (on ? " on" : "") + '" id="micBtn" type="button" data-act="mic-toggle" aria-pressed="' + (on ? "true" : "false") + '" title="마이크에 대고 말하면 메모에 받아 적습니다">' +
       '<span class="mic-ico" aria-hidden="true">' + (on ? "■" : "🎤") + '</span><span class="mic-label">' + (on ? "녹음 중지" : "말로 입력") + '</span></button>' +
+      '<button class="mic-btn clear' + (has ? "" : " off") + '" id="recallClearBtn" type="button" data-act="recall-clear"' + (has ? "" : " disabled") + ' title="메모를 비웁니다">' +
+      '<span class="mic-ico" aria-hidden="true">🧹</span><span class="mic-label">지우기</span></button>' +
       '<span class="mic-state' + (on ? " on" : "") + '" id="micState" role="status" aria-live="polite">' + esc(on ? (recallMic.msg || "듣는 중…") : (recallMic.msg || "")) + '</span>' +
+      '<span class="mic-hint" id="micHint"' + (on ? "" : " hidden") + '>' + esc(RECALL_MIC_HINT) + '</span>' +
       '</div>';
   }
 
@@ -4363,6 +4534,7 @@
       }
       memoEl.addEventListener("mouseup", function () { saveRecallMemoHeight(memoEl); });
       memoEl.addEventListener("touchend", function () { saveRecallMemoHeight(memoEl); });
+      recallClearBtnPaint();
     }
     paintDeckList(deck);
   }
@@ -8021,6 +8193,7 @@
       return;
     }
     if (act === "mic-toggle") { recallMicToggle(); return; }
+    if (act === "recall-clear") { recallClearMemo(); return; }
     if (act === "card-flip") {
       if (e.target.closest("textarea, input, button:not([data-act='card-flip']), a, details, summary, .cweak-btn")) return;
       advanceCard();
@@ -8184,6 +8357,7 @@
       if (id) recallDrafts[id] = t.value;
       // 녹음 중에 직접 고치면 그 내용을 새 기준으로 삼는다(다음 말한 문장은 뒤에 붙는다).
       if (recallMic.active && recallMic.cardId === id) { recallMic.base = t.value; recallMic.interim = ""; }
+      recallClearBtnPaint();
       return;
     }
   });
