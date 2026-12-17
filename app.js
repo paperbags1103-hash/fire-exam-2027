@@ -1333,19 +1333,25 @@
      말로 "줄바꿈·다음 줄·엔터"라고 하면 줄을 바꾸고, "첫째·둘째…" 같은 서수는 앞에 줄바꿈을 넣어 항목별로 나눈다.
      카드 이동·단계 넘김·탭 전환·앱이 뒤로 갈 때 녹음을 멈추고 확정분은 남긴다. */
   const recallMic = { rec: null, active: false, want: false, cardId: null, step: 0, base: "", interim: "", restarts: 0, msg: "" };
+  // 3순위 · ③단계 '빠진 키워드 재인출 체크' — 그 카드를 보는 동안만 가볍게 기억한다(저장 안 함).
+  const kwRecheck = { cardId: null, all: [], said: "", manual: {}, rec: null, active: false, want: false, interim: "", restarts: 0, msg: "" };
   const RECALL_MIC_NOSUP = "이 브라우저는 음성 입력을 지원하지 않아요 — 키보드로 적어 주세요.";
   const RECALL_MIC_DENY = "마이크 권한이 필요합니다 — 주소창의 마이크를 허용해 주세요.";
   const RECALL_MIC_NOCAP = "마이크를 찾지 못했어요 — 기기 마이크를 확인해 주세요.";
   const RECALL_MIC_STOPPED = "음성 입력이 멈췄어요 — 다시 눌러 주세요.";
   const RECALL_MIC_DONE = "녹음 종료되었습니다.";
   // 녹음 중에만 보이는 한 줄 명령어 안내
-  const RECALL_MIC_HINT = '음성 명령: “줄바꿈” · “첫째~여덟째” 자동 줄바꿈 · “방금 지워” · “다 지워” · “녹음 끝”';
+  const RECALL_MIC_HINT = '음성 명령: “줄바꿈” · “첫째~여덟째” 자동 줄바꿈 · “괄호 열고”·“괄호 닫고” · “두문자 보기”·“정답 보기” · “다음 카드” · “방금 지워” · “다 지워” · “녹음 끝”';
 
   function recallMicCtor() {
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
   }
   // 말로 한 줄바꿈 명령 — "줄바꿈" · "다음 줄" · "다음줄" · "엔터". 어절 경계에서만 명령으로 본다.
   const RECALL_NL_CMD_RE = /(?:줄\s*바꿈|다음\s*줄|엔터(?:\s*키)?)(?=\s|[,.]|$)/g;
+  // 말로 한 괄호 명령 — "괄호 열고/열기"·"가로 열고/열기" → "(", "괄호 닫고/닫기"·"가로 닫고/닫기" → ")"
+  //   공백 유무와 뒤에 붙은 쉼표·마침표까지 함께 먹는다("( ," 처럼 괄호에 구두점이 붙지 않게).
+  const RECALL_OPEN_CMD_RE = /(?:괄호|가로)[ \t]*(?:열고|열기|열어)[ \t]*[,.]?/g;
+  const RECALL_CLOSE_CMD_RE = /(?:괄호|가로)[ \t]*(?:닫고|닫기|닫아)[ \t]*[,.]?/g;
   // 말로 한 서수 — 항목이 바뀌는 자리라 앞에 줄바꿈을 넣는다.
   const RECALL_ORD_RE = /첫째|둘째|셋째|넷째|다섯째|여섯째|일곱째|여덟째/g;
   function micNorm(t) {
@@ -1359,9 +1365,113 @@
   function micTrimEnd(t) {
     return micNorm(t).replace(/[ \t]+$/, "");
   }
+  function micParens(t) {
+    // 괄호 명령이 만든 ( ) 의 공백을 정리한다.
+    //   "(" 앞 — 앞에 글자가 있으면 1칸 띄우고, 줄 머리면 붙이지 않는다.
+    //   "(" 뒤 — 불필요한 공백을 없앤다("비상전원 ( 내연기관" → "비상전원 (내연기관").
+    //   ")" 앞 — 공백을 없앤다("제외한다 )" → "제외한다)").
+    let s = String(t == null ? "" : t);
+    if (!/\(|\)/.test(s)) return s;
+    s = s.replace(/[ \t]*\([ \t]*/g, "(");
+    s = s.replace(/([^\s\n(])\(/g, "$1 (");
+    s = s.replace(/[ \t]*\)/g, ")");
+    s = s.replace(/\)([^\s\n.,;:!?)\]}])/g, ") $1");
+    return s;
+  }
   function micSaid(raw) {
-    // 확정 문장에서 줄바꿈 명령을 \n 으로 바꾼다(앞뒤 공백만 정리, \n 자체는 남긴다).
-    return micNorm(String(raw == null ? "" : raw).replace(RECALL_NL_CMD_RE, "\n"));
+    // 확정 문장에서 용어·단위를 정본 표기로 고치고, 괄호·줄바꿈 명령을 기호로 바꾼다.
+    return micParens(micNorm(micTermFix(raw)
+      .replace(RECALL_OPEN_CMD_RE, "(")
+      .replace(RECALL_CLOSE_CMD_RE, ")")
+      .replace(RECALL_NL_CMD_RE, "\n")));
+  }
+  /* ---------- 1순위 · 소방 용어·단위 자동 교정 사전 ----------
+     ko-KR 음성 엔진이 자주 띄어 쓰거나 비슷한 소리로 오인식하는 표기를 cards.js 정본 표기로 바꾼다.
+     왼쪽 정규식은 띄어쓰기 변형을 함께 집고, 오른쪽은 정본 표기다. */
+  const RECALL_FIX = [
+    // 단위·기호 (긴 단위를 먼저)
+    [/분당\s*리터|리터\s*(?:퍼|퍼\s*미닛|per)\s*미닛/gi, "L/min"],
+    [/밀리\s*리터/gi, "mL"],
+    [/메가\s*파스칼/gi, "MPa"],
+    [/킬로\s*파스칼/gi, "kPa"],
+    [/세제곱\s*미터|입방\s*미터/gi, "㎥"],
+    [/제곱\s*미터|평방\s*미터|평방미터/gi, "㎡"],
+    [/밀리\s*미터/gi, "mm"],
+    [/센티\s*미터/gi, "cm"],
+    [/데시\s*벨/gi, "dB"],
+    [/퍼\s*센트/gi, "%"],
+    [/(\d)[ \t]*프로(?![가-힣])/g, "$1%"],
+    [/(^|[\s(])프로(?=\s|$)/g, "$1%"],
+    [/(\d)[ \t]*리터(?![가-힣])/g, "$1L"],
+    [/(^|[\s(])리터(?=\s|$)/g, "$1L"],
+    // 소방 용어·오인식
+    [/체적\s*운전|체절\s*운전/gi, "체절운전"],
+    [/유수\s*검지\s*장치|유수\s*검지/gi, "유수검지장치"],
+    [/이상\s*화\s*탄소|이산화\s*탄소/gi, "이산화탄소"],
+    [/이상화탄소/gi, "이산화탄소"],
+    [/옥내\s*소화전/gi, "옥내소화전"],
+    [/옥외\s*소화전/gi, "옥외소화전"],
+    [/간이\s*스프링\s*쿨러|간이\s*스프링클러/gi, "간이스프링클러"],
+    [/스프링\s*쿨러\s*설비/gi, "스프링클러설비"],
+    [/스프링\s*쿨러/gi, "스프링클러"],
+    [/자동\s*화재\s*탐지/gi, "자동화재탐지"],
+    [/특별\s*피난\s*계단/gi, "특별피난계단"],
+    [/가압\s*수조\s*방식/gi, "가압수조방식"],
+    [/가압\s*수조/gi, "가압수조"],
+    [/옥상\s*수조\s*방식/gi, "옥상수조방식"],
+    [/옥상\s*수조/gi, "옥상수조"],
+    [/압력\s*수조\s*방식/gi, "압력수조방식"],
+    [/압력\s*수조/gi, "압력수조"],
+    [/고가\s*수조/gi, "고가수조"],
+    [/가압\s*송수\s*장치/gi, "가압송수장치"],
+    [/방화\s*구획/gi, "방화구획"],
+    [/방화\s*댐퍼/gi, "방화댐퍼"],
+    [/감압\s*밸브/gi, "감압밸브"],
+    [/알람\s*밸브/gi, "알람밸브"],
+    [/일제\s*개방\s*밸브/gi, "일제개방밸브"],
+    [/프리\s*액션/gi, "프리액션"],
+    [/비상\s*전원/gi, "비상전원"],
+    [/상용\s*전원/gi, "상용전원"],
+    [/예비\s*전원/gi, "예비전원"],
+    [/감시\s*제어반/gi, "감시제어반"],
+    [/시각\s*경보\s*장치/gi, "시각경보장치"],
+    [/연기\s*감지기/gi, "연기감지기"],
+    [/열\s*감지기/gi, "열감지기"],
+    [/제연\s*설비/gi, "제연설비"],
+    [/배출\s*풍도/gi, "배출풍도"],
+    [/비상\s*조명등/gi, "비상조명등"],
+    [/소화\s*약제/gi, "소화약제"],
+    [/자동\s*폐쇄\s*장치/gi, "자동폐쇄장치"]
+  ];
+  // 한글 수 + 단위 → 숫자+"단위"("이천 ㎡" → "2,000㎡", "십오 분" → "15분")
+  const RECALL_NUM_UNIT_RE = /([영공일이삼사오육칠팔구십백천만]{2,})[ \t]*(?=㎡|㎥|mm|cm|MPa|kPa|dB|kg|L|%|분|초|개소|개|회|종|배|도|층)/g;
+  function micCommaNum(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+  function micTermFix(raw) {
+    let s = String(raw == null ? "" : raw);
+    RECALL_FIX.forEach(function (p) { s = s.replace(p[0], p[1]); });
+    s = s.replace(RECALL_NUM_UNIT_RE, function (m, ko) {
+      const n = kwKo2num(ko);
+      return n === null ? m : micCommaNum(n);
+    });
+    return s;
+  }
+  /* ---------- 2순위 · 말로 단계 넘기기 ----------
+     "두문자 보기"·"정답 보기"·"다음 카드" 처럼 두 어절이 붙은 명령만 본다(조문 본문 "다음의 기준"과 겹치지 않게). */
+  const RECALL_NAV_CMDS = [
+    { re: /(?:두문자|힌트)\s*보기/, act: "hint" },
+    { re: /(?:정답)\s*보기|(?:조문)\s*보기|채점\s*하기/, act: "answer" },
+    { re: /다음\s*카드|넘어가기/, act: "next" }
+  ];
+  function recallVoiceNav(raw) {
+    const t = micNorm(raw);
+    if (!t) return null;
+    for (let i = 0; i < RECALL_NAV_CMDS.length; i++) {
+      const c = RECALL_NAV_CMDS[i];
+      if (c.re.test(t)) return { act: c.act, text: t.replace(c.re, " ") };
+    }
+    return null;
   }
   function micOrdinalSplit(s) {
     // 메모에 내용이 이어진 상태에서 "첫째·둘째…"가 나오면 그 앞에 \n 을 넣어 항목별로 나눈다.
@@ -1395,10 +1505,10 @@
     if (!cur) out = add.replace(/^\n+/, "");            // 메모가 비면 앞 빈 줄은 만들지 않는다
     else if (/\n$/.test(cur)) out = cur + add.replace(/^\n+/, "");  // 직전이 줄바꿈 — 빈 줄을 겹치지 않는다
     else out = cur + (/^\n/.test(add) ? "" : " ") + add;
-    return micOrdinalSplit(out.replace(/\n{2,}/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n"));
+    return micOrdinalSplit(micParens(out.replace(/\n{2,}/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n")));
   }
   function micPreview(base, interim) {
-    // 중간 결과 미리보기 — 서수 줄나눔은 그대로 보여 주고, 명령어는 공백으로 접는다.
+    // 중간 결과 미리보기 — 서수 줄나눔·괄호는 그대로 보여 주고, 나머지 명령어는 공백으로 접는다.
     const add = micNorm(String(interim == null ? "" : interim)
       .replace(RECALL_NL_CMD_RE, " ")
       .replace(RECALL_STOP_CMD, " ")
@@ -1565,9 +1675,18 @@
           if (RECALL_STOP_CMD.test(say)) { say = say.replace(RECALL_STOP_CMD, " "); stopNow = true; }
           const er = recallVoiceErase(say);
           if (er) recallErase(er, false);
-          else if (say.trim()) {
-            if (recallMic.cardId) recallUndoPush(recallMic.cardId, micTrimEnd(recallMic.base));
-            recallMic.base = micAppendText(recallMic.base, say);
+          else {
+            // "두문자 보기"·"정답 보기"·"다음 카드" — 구문은 메모에 남기지 않고 앞의 말만 저장한 뒤 넘어간다.
+            const nav = stopNow ? null : recallVoiceNav(say);
+            if (nav) say = nav.text;
+            if (say.trim()) {
+              if (recallMic.cardId) recallUndoPush(recallMic.cardId, micTrimEnd(recallMic.base));
+              recallMic.base = micAppendText(recallMic.base, say);
+            }
+            if (nav) {
+              if (recallMic.cardId) recallDrafts[recallMic.cardId] = micTrimEnd(recallMic.base);
+              recallMicNavGo(nav.act);
+            }
           }
           recallMic.restarts = 0;
           if (stopNow) recallMicStop(true, RECALL_MIC_DONE);
@@ -1620,6 +1739,30 @@
   function recallMicToggle() {
     if (recallMic.active) { recallMicStop(true, ""); return; }
     recallMicStart();
+  }
+  function recallMicNavGo(act) {
+    // 말로 단계·카드 넘기기 — 앞의 본문은 이미 recallDrafts 에 저장돼 있고,
+    // paintStage 가 단계가 바뀌는 것을 보고 녹음을 안전하게 멈춘다.
+    const deck = cardDeck();
+    if (!deck.length) return;
+    if (act === "hint") {
+      if (cardStep === 0) { advanceCard(); toast("② 두문자 단계 — 말한 앞부분은 메모에 남겼습니다"); }
+      else if (cardStep === 1) toast("이미 ② 두문자 단계입니다");
+      else toast("지금은 ③ 정본 조문 단계입니다");
+      return;
+    }
+    if (act === "answer") {
+      if (cardStep < 2) {
+        cardStep = 2;
+        paintStage();
+        toast("③ 정본 조문 단계 — 말한 앞부분은 메모에 남겼습니다");
+      } else toast("이미 ③ 정본 조문 단계입니다");
+      return;
+    }
+    if (act === "next") {
+      moveCard(1);
+      toast("다음 카드 — 말한 앞부분은 메모에 남겼습니다");
+    }
   }
   function recallToolsHtml(c) {
     const on = !!(recallMic.active && recallMic.cardId === c.id && recallMic.step === cardStep);
@@ -1852,11 +1995,159 @@
         : '<span class="kw-chip done">모두 맞힘 🎉</span>') +
       '<span class="kw-memoline" title="내가 적은 인출">✏️ ' + esc(kwExcerpt(draft)) + '</span>' +
       '</div>' +
-      (miss
-        ? '<div class="kw-misslist"><span>빠진 키워드</span>' + cmp.miss.map(function (k) { return '<b>' + esc(k.raw) + '</b>'; }).join("") +
-          '<em>정본에서 빨간 줄로 표시했습니다</em></div>'
+      kwMissListHtml(cmp);
+  }
+  /* ---------- 3순위 · ③단계 빠진 키워드 재인출 체크 ----------
+     빠진 키워드를 입으로 다시 읊거나 칩을 눌러 확인하면 초록 ✓ 로 바뀌고,
+     맞힘/빠짐 숫자와 정본 빨간 줄도 함께 줄어든다. 그 카드를 보는 동안만 기억한다. */
+  function kwRecheckExtra(id) {
+    if (!kwRecheck.cardId || kwRecheck.cardId !== id) return "";
+    const man = Object.keys(kwRecheck.manual).map(function (k) { return kwRecheck.manual[k]; });
+    return [kwRecheck.said].concat(man).filter(function (s) { return !!String(s || "").trim(); }).join("\n");
+  }
+  function kwRecheckClear() {
+    kwRecheck.all = [];
+    kwRecheck.said = "";
+    kwRecheck.manual = {};
+    kwRecheck.interim = "";
+    kwRecheck.msg = "";
+  }
+  function kwRecheckStop(msg) {
+    kwRecheck.want = false;
+    kwRecheck.active = false;
+    const rec = kwRecheck.rec;
+    kwRecheck.rec = null;
+    if (rec) {
+      try { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.stop(); } catch (e) {}
+    }
+    kwRecheck.interim = "";
+    kwRecheck.msg = msg || "";
+  }
+  function kwRecheckLeave() {
+    kwRecheckStop("");
+    kwRecheck.cardId = null;
+    kwRecheckClear();
+  }
+  function kwRecheckStart() {
+    const Ctor = recallMicCtor();
+    if (!Ctor) { kwRecheck.msg = RECALL_MIC_NOSUP; kwRecheckPaintState(); return; }
+    if (kwRecheck.active) return;
+    const id = paintedCardId;
+    if (!id || cardStep !== 2) return;
+    if (recallMic.active) recallMicStop(true, "");    // 마이크는 한 번에 하나만
+    kwRecheck.active = true;
+    kwRecheck.want = true;
+    kwRecheck.cardId = id;
+    kwRecheck.interim = "";
+    kwRecheck.msg = "";
+    kwRecheck.restarts = 0;
+    let rec;
+    try { rec = new Ctor(); } catch (e) { kwRecheck.active = false; kwRecheck.want = false; kwRecheck.msg = RECALL_MIC_NOSUP; kwRecheckPaintState(); return; }
+    try {
+      rec.lang = "ko-KR";
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+    } catch (e) {}
+    rec.onresult = function (ev) {
+      if (kwRecheck.rec !== rec) return;
+      let interim = "", gotFinal = false;
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (!r) continue;
+        const txt = String((r[0] && r[0].transcript) || "");
+        if (r.isFinal) {
+          const add = micNorm(micTermFix(txt));
+          if (add.trim()) {
+            kwRecheck.said = micTrimEnd((kwRecheck.said ? kwRecheck.said + " " : "") + add);
+            gotFinal = true;
+          }
+        } else interim += txt;
+      }
+      kwRecheck.restarts = 0;
+      kwRecheck.interim = micNorm(interim);
+      if (gotFinal) paintStage();          // 맞힘/빠짐·칩·빨간 줄을 다시 계산한다
+      else kwRecheckPaintState();
+    };
+    rec.onerror = function (ev) {
+      if (kwRecheck.rec !== rec) return;
+      const err = ev && ev.error ? String(ev.error) : "";
+      if (err === "not-allowed" || err === "service-not-allowed") {
+        kwRecheckStop(RECALL_MIC_DENY); kwRecheckPaintState();
+      } else if (err === "audio-capture") {
+        kwRecheckStop(RECALL_MIC_NOCAP); kwRecheckPaintState();
+      }
+    };
+    rec.onend = function () {
+      if (kwRecheck.rec !== rec || !kwRecheck.want) return;
+      kwRecheck.restarts += 1;
+      if (kwRecheck.restarts > 40) { kwRecheckStop(RECALL_MIC_STOPPED); kwRecheckPaintState(); return; }
+      setTimeout(function () {
+        if (kwRecheck.rec !== rec || !kwRecheck.want) return;
+        try { rec.start(); } catch (e) { kwRecheckStop(RECALL_MIC_STOPPED); kwRecheckPaintState(); }
+      }, 150);
+    };
+    kwRecheck.rec = rec;
+    try { rec.start(); }
+    catch (e) {
+      kwRecheck.rec = null; kwRecheck.active = false; kwRecheck.want = false;
+      kwRecheck.msg = RECALL_MIC_STOPPED; kwRecheckPaintState(); return;
+    }
+    kwRecheckPaintState();
+  }
+  function kwRecheckToggle() {
+    if (kwRecheck.active) { kwRecheckStop(""); paintStage(); return; }
+    kwRecheckStart();
+    paintStage();
+  }
+  function kwRecheckChip(raw) {
+    if (!raw || !kwRecheck.cardId || kwRecheck.cardId !== paintedCardId || cardStep !== 2) return;
+    const key = kwNorm(raw);
+    if (kwRecheck.manual[key]) delete kwRecheck.manual[key];
+    else kwRecheck.manual[key] = raw;
+    paintStage();
+  }
+  function kwRecheckStateText(cmp) {
+    if (kwRecheck.active) {
+      if (kwRecheck.interim) return "듣는 중… " + kwRecheck.interim;
+      return "빠진 키워드를 입으로 다시 읊어 보세요 — 초록으로 바뀝니다";
+    }
+    if (kwRecheck.msg) return kwRecheck.msg;
+    if (cmp && !cmp.miss.length) return "빠진 키워드를 모두 확인했습니다 ✓";
+    return "칩을 누르면 확인함으로 표시됩니다 · 저장하지 않습니다";
+  }
+  function kwRecheckPaintState() {
+    const btn = $("#kwRecheckBtn"), st = $("#kwRecheckState");
+    if (btn) {
+      btn.classList.toggle("on", !!kwRecheck.active);
+      btn.setAttribute("aria-pressed", kwRecheck.active ? "true" : "false");
+      const ico = btn.querySelector(".mic-ico");
+      if (ico) ico.textContent = kwRecheck.active ? "■" : "🎤";
+      const lab = btn.querySelector(".mic-label");
+      if (lab) lab.textContent = kwRecheck.active ? "듣는 중지" : "빠진 것만 다시 말하기";
+    }
+    if (st) st.textContent = kwRecheckStateText(null);
+  }
+  function kwMissListHtml(cmp) {
+    if (!cmp || !cmp.kws.length) return "";
+    const list = kwRecheck.all.length ? kwRecheck.all : cmp.miss;
+    if (!list.length) return "";
+    const anyMiss = cmp.miss.length > 0;
+    const chips = list.map(function (k) {
+      const ok = kwHit(cmp.memo, k.norm);
+      return '<button class="kw-miss-chip' + (ok ? " ok" : "") + '" type="button" data-act="kw-recheck-chip" data-kw="' + esc(k.raw) + '" aria-pressed="' + (ok ? "true" : "false") + '" title="' + (ok ? "확인함 — 다시 누르면 해제" : "눌러서 확인함으로 표시") + '"><b>' + (ok ? "✓ " : "") + esc(k.raw) + '</b></button>';
+    }).join("");
+    return '<div class="kw-misslist"><span>빠진 키워드</span>' + chips +
+      '<em>' + (anyMiss ? "정본에서 빨간 줄로 표시했습니다" : "모두 확인했습니다") + '</em></div>' +
+      (anyMiss
+        ? '<div class="kw-recheck" id="kwRecheck">' +
+            '<button class="mic-btn recheck' + (kwRecheck.active ? " on" : "") + '" id="kwRecheckBtn" type="button" data-act="kw-recheck-toggle" aria-pressed="' + (kwRecheck.active ? "true" : "false") + '">' +
+            '<span class="mic-ico" aria-hidden="true">' + (kwRecheck.active ? "■" : "🎤") + '</span><span class="mic-label">' + (kwRecheck.active ? "듣는 중지" : "빠진 것만 다시 말하기") + '</span></button>' +
+            '<span class="kw-recheck-state" id="kwRecheckState" role="status" aria-live="polite">' + esc(kwRecheckStateText(cmp)) + '</span>' +
+          '</div>'
         : '');
   }
+
 
   let relearnQueue = [];         // 당일 '다시' 누른 카드 id 순서(뒤로 미루기용)
   let clozeRelearnQueue = [];    // 빈칸 퀴즈용 별도 재학습 큐
@@ -1927,6 +2218,7 @@
 
   function show(next) {
     if (recallMic.active) recallMicStop(true, "");   // 탭을 옮기면 녹음을 멈춘다
+    if (kwRecheck.active) kwRecheckStop("");
     tlClosePop();                                     // 타임라인 편집 팝오버도 닫는다
     if (view === "game" && next !== "game") gameOnLeave();
     if (next === "game" && view !== "game") gameOnEnter();
@@ -4719,10 +5011,12 @@
     paintDeckMeta(deck);
 
     // 카드가 바뀌거나 단계를 넘기면(다음·이전·뒤집기·채점·필터 변경) 녹음을 멈춘다 — 말한 확정분은 recallDrafts 에 남는다.
+    const curCard = deck.length ? deck[Math.max(0, Math.min(cardPos, deck.length - 1))] : null;
     if (recallMic.cardId) {
-      const cur = deck.length ? deck[Math.max(0, Math.min(cardPos, deck.length - 1))] : null;
-      if (!cur || cur.id !== recallMic.cardId || recallMic.step !== cardStep) recallMicStop(true, "");
+      if (!curCard || curCard.id !== recallMic.cardId || recallMic.step !== cardStep) recallMicStop(true, "");
     }
+    // ③ 빠진 키워드 재인출 체크도 카드를 벗어나거나 단계가 바뀌면 닫는다(보는 동안만).
+    if (kwRecheck.cardId && (!curCard || curCard.id !== kwRecheck.cardId || cardStep !== 2)) kwRecheckLeave();
 
     // 실수 유형 필터 때문에 덱이 비었을 때는 '오늘 다 했다'가 아니라 유형 안내를 보여 준다.
     if (!deck.length && missTagFilter) {
@@ -4859,8 +5153,21 @@
         '</article>';
     } else {
       const draft = (recallDrafts[c.id] || "").trim();
+      // ③단계 재인출 체크 상태는 이 카드를 보는 동안만 유지한다.
+      if (!kwRecheck.cardId || kwRecheck.cardId !== c.id) {
+        kwRecheckStop("");
+        kwRecheckClear();
+        kwRecheck.cardId = c.id;
+      }
+      const reExtra = kwRecheckExtra(c.id);
+      const cmpText = (draft + (reExtra ? "\n" + reExtra : "")).trim();
       // ①·②단계에서 적은(또는 말한) 인출과 정본을 키워드 단위로 자동 대조한다.
-      const kcmp = draft ? kwCompare(c, draft) : null;
+      const kcmp = cmpText ? kwCompare(c, cmpText) : null;
+      // 처음 빠진 목록을 기억해 두면, 다시 읊어 맞힌 키워드도 칩에 남아 초록 ✓ 로 바뀐다.
+      if (!kwRecheck.all.length && kcmp && kcmp.miss.length) {
+        kwRecheck.all = kcmp.miss.map(function (k) { return { raw: k.raw, norm: k.norm }; });
+      }
+      if (kcmp && !kcmp.miss.length && kwRecheck.active) kwRecheckStop("빠진 키워드를 모두 확인했습니다");
       const markSrc = renderMarkableBody(c, st);
       const bodyHtml = '<div class="cbody">' + (kcmp && kcmp.miss.length ? kwMarkHtml(markSrc, kcmp.miss) : markSrc) + '</div>';
       h += '<article class="scard back' + (draft ? " has-draft" : "") + '">' + head +
@@ -8578,6 +8885,8 @@
     }
     if (act === "mic-toggle") { recallMicToggle(); return; }
     if (act === "recall-clear") { recallClearMemo(); return; }
+    if (act === "kw-recheck-toggle") { kwRecheckToggle(); return; }
+    if (act === "kw-recheck-chip") { kwRecheckChip(btn.getAttribute("data-kw") || ""); return; }
     if (act === "card-flip") {
       if (e.target.closest("textarea, input, button:not([data-act='card-flip']), a, details, summary, .cweak-btn")) return;
       advanceCard();
@@ -8999,7 +9308,8 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) paintTimer(); });
   // 앱을 뒤로 보내거나 닫으면 마이크를 끈다(말한 확정분은 그대로 남는다).
   document.addEventListener("visibilitychange", function () { if (document.hidden && recallMic.active) recallMicStop(true, ""); });
-  window.addEventListener("pagehide", function () { if (recallMic.active) recallMicStop(true, ""); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && kwRecheck.active) kwRecheckStop(""); });
+  window.addEventListener("pagehide", function () { if (recallMic.active) recallMicStop(true, ""); if (kwRecheck.active) kwRecheckStop(""); });
   window.addEventListener("storage", function (e) {
     if (e.key === TIMER_KEY) { timer = loadTimer(); paintTimer(); }
     else if (e.key === STUDY_KEY) { study = loadStudy(); refreshStudyUI(); }

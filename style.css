@@ -1515,6 +1515,18 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 .kw-misslist>span{font-weight:800;color:#dc2626}
 .kw-misslist>b{font-weight:800;color:#b91c1c;background:rgba(220,38,38,.09);border-radius:6px;padding:2px 7px}
 .kw-misslist>em{font-style:normal;font-weight:600;opacity:.75}
+/* ③ 빠진 키워드 재인출 체크 — 칩을 눌러 확인하거나 입으로 다시 읊는다 */
+.kw-miss-chip{font:inherit;font-size:11.5px;font-weight:800;color:#b91c1c;background:rgba(220,38,38,.09);border:1px solid transparent;border-radius:6px;padding:2px 7px;cursor:pointer;line-height:1.5}
+.kw-miss-chip b{font-weight:800}
+.kw-miss-chip:hover{border-color:#dc2626}
+.kw-miss-chip:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.kw-miss-chip.ok{color:#15803d;background:rgba(22,163,74,.14)}
+.kw-miss-chip.ok:hover{border-color:#16a34a}
+.kw-recheck{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-4px 0 10px}
+.mic-btn.recheck{font-size:11.5px;padding:4px 9px}
+.kw-recheck-state{font-size:11px;font-weight:700;color:var(--muted);min-width:0;flex:1}
+html[data-theme="dark"] .kw-miss-chip{color:#fecaca;background:rgba(248,113,113,.14)}
+html[data-theme="dark"] .kw-miss-chip.ok{color:#86efac;background:rgba(34,197,94,.18)}
 mark.kw-miss{background:rgba(220,38,38,.10);color:inherit;border-bottom:2px solid #dc2626;border-radius:3px;padding:0 1px;text-decoration:none}
 html[data-theme="dark"] .mic-btn{background:var(--card2)}
 html[data-theme="dark"] .mic-btn:hover{border-color:#f87171;color:#fca5a5}
