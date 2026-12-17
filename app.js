@@ -5829,6 +5829,7 @@
   const GAME_PAIR_N = 4;       // 모드 B 한 라운드 짝 수 — 단원 전체를 4쌍씩 이어서 완주
   const GAME_PENALTY = 2;      // 모드 B 실수 1회 = +2초
   const GAME_AUTO_NEXT = 8000; // 모드 A 정답 확인 후 자동 진행
+  const GAME_MAX_TOKENS = 20;  // 모드 A/B 한 문제의 최대 토큰 수 — 한 글자씩 쪼개도 기존 카드가 빠지지 않는 상한
 
   /* 모드 C · 수치·OX 타임어택 — 문항은 cards.js 의 FX_TIMEATTACK 에서 읽는다. */
   const TIME_BANK = Array.isArray(window.FX_TIMEATTACK) ? window.FX_TIMEATTACK : [];
@@ -5977,8 +5978,14 @@
      "설치장소 7연2, 바3 / 설치제외 둘·하·가" → 설치장소 · 7연2 · 바3 · 설치제외 · 둘 · 하 · 가
      "특(정·펄·불·가)·실"          → 특 · 정 · 펄 · 불 · 가 · 실
      "가·10·최·고·지 (또는 …)"      → 가 · 10 · 최 · 고 · 지   (괄호는 보충 설명으로 따로)
-     "직 5 장 1/2, 공집위"          → 직 · 5 · 장 · 1/2 · 공집위  (공백 없는 '/'는 값의 일부) */
-  function hintParts(hint) {
+     "직 5 장 1/2, 공집위"          → 직 · 5 · 장 · 1/2 · 공집위  (공백 없는 '/'는 값의 일부)
+
+     2026-12-17l — 게임(모드 A·B)은 두문자를 **한 글자씩** 낸다: splitHangul=true 로 부르면
+     순수 한글 음절 덩어리(차배바가 · 물고운 · 화초점문시공 …)를 글자마다 쪼갠다.
+     숫자·영문·기호가 섞인 값(7연2 · 1/2 · 10cm · 260℃ · P형 · 60331-1)은 숫자가 깨지지 않도록
+     한 덩어리로 그대로 둔다. 암기카드·소방링고가 쓰는 c.hint 원문은 건드리지 않는다. */
+  const HINT_HANGUL_ONLY = /^[가-힣]+$/;
+  function hintParts(hint, splitHangul) {
     let s = String(hint == null ? "" : hint);
     const notes = [];
     // 앞에 공백이 있는 괄호는 보충 설명이라 토큰에서 분리한다. 글자에 붙은 괄호("특(정·펄…)")는 토큰 경계로만 쓴다.
@@ -5997,6 +6004,10 @@
     s.split(/[\s|]+/).forEach(raw => {
       const t = String(raw).replace(/^[.\-]+/, "").replace(/\.+$/, "").trim();
       if (!t || skip[t]) return;
+      if (splitHangul && t.length > 1 && HINT_HANGUL_ONLY.test(t)) {
+        for (let k = 0; k < t.length; k++) tokens.push(t.charAt(k));
+        return;
+      }
       tokens.push(t);
     });
     return { tokens: tokens, note: notes.join(" · ") };
@@ -6006,13 +6017,15 @@
     return CARDS.filter(c => c && c.hint && c.kind !== "num" && !/^num-/.test(c.id) && c.title);
   }
   function gameTokensOf(c) {
-    if (!GAME_TOKENS[c.id]) GAME_TOKENS[c.id] = hintParts(c.hint);
+    // 게임은 두문자를 한 글자씩 낸다(숫자·단위가 붙은 값은 한 덩어리) — 2026-12-17l
+    if (!GAME_TOKENS[c.id]) GAME_TOKENS[c.id] = hintParts(c.hint, true);
     return GAME_TOKENS[c.id].tokens;
   }
-  // 2~10토큰 · 토큰 길이 12자 이하 · '=' 같은 계산 기호가 없는 카드만 게임에 쓴다.
+  // 2~20토큰 · 토큰 길이 12자 이하 · '=' 같은 계산 기호가 없는 카드만 게임에 쓴다.
+  //  한 글자씩 쪼개면 토큰 수가 2~3배가 되므로 상한을 10 → 20으로 올렸다(기존에 나오던 카드가 빠지지 않게).
   function gamePlayable(c) {
     const t = gameTokensOf(c);
-    if (t.length < 2 || t.length > 10) return false;
+    if (t.length < 2 || t.length > GAME_MAX_TOKENS) return false;
     return t.every(x => x.length <= 12 && x.indexOf("=") < 0);
   }
   function gamePool() {
@@ -6050,19 +6063,41 @@
   }
 
   // 함정 토큰 — 같은 카드가 아닌 다른 카드의 토큰에서 고른다(정답에 없는 것만).
+  //  2026-12-17l: 게임은 두문자를 한 글자씩 내므로 함정도 **한 글자**를 먼저 고르고,
+  //  같은 단원(같은 NFTC) 카드의 글자를 먼저 쓴다 — 다른 단원 글자가 섞이면 티가 나서 연습이 안 된다.
+  //  같은 단원·한 글자 함정이 모자랄 때만 전체 카드·다른 길이 토큰으로 넘어간다.
   function gameDecoys(answer, cardId, n) {
-    const used = {};
-    answer.forEach(t => { used[t] = 1; });
-    const cands = [];
+    const answerSet = {};
+    answer.forEach(t => { answerSet[t] = 1; });
+    const wantSingle = answer.some(t => t.length === 1);
+    const card = CARDS.find(c => c.id === cardId);
+    const near = [], far = [];   // near: 같은 단원 / far: 그 밖의 카드
     gameAllCards().forEach(c => {
       if (c.id === cardId) return;
-      gameTokensOf(c).forEach(t => {
-        if (used[t] || t.length > 5) return;
-        used[t] = 1;
-        cands.push(t);
-      });
+      if (card && c.code === card.code) near.push(c); else far.push(c);
     });
-    return gameShuffle(cands).slice(0, n);
+    const seen = {};
+    function collect(cards, singleOnly) {
+      const out = [];
+      cards.forEach(c => {
+        gameTokensOf(c).forEach(t => {
+          if (answerSet[t] || t.length > 5 || seen[t]) return;
+          if (singleOnly && t.length !== 1) return;
+          seen[t] = 1;
+          out.push(t);
+        });
+      });
+      return out;
+    }
+    const pick = [];
+    const groups = wantSingle
+      ? [[near, true], [far, true], [near, false], [far, false]]
+      : [[near, false], [far, false]];
+    for (let k = 0; k < groups.length && pick.length < n; k++) {
+      const cand = gameShuffle(collect(groups[k][0], groups[k][1])).slice(0, n - pick.length);
+      for (let j = 0; j < cand.length; j++) pick.push(cand[j]);
+    }
+    return pick;
   }
 
   function clearGameTimers() {
@@ -7118,7 +7153,7 @@
       const cls = 'gpair hint' + (done ? " done" : "") + (b.selR === c.id ? " sel" : "") + (b.badR === c.id ? " bad" : "");
       const hp = hintParts(c.hint);
       h += '<button class="' + cls + '" type="button" data-act="game-right" data-id="' + esc(c.id) + '"' + (done ? " disabled" : "") + ' aria-pressed="' + (b.selR === c.id ? "true" : "false") + '">' +
-        esc(hp.tokens.join(" · ") + (hp.note ? " (" + hp.note + ")" : "")) + '</button>';
+        esc(gameTokensOf(c).join(" · ") + (hp.note ? " (" + hp.note + ")" : "")) + '</button>';
     });
     h += '</div></div>';
     h += '<div class="gd-foot xs muted" style="margin-top:12px">왼쪽 제목 → 오른쪽 두문자 순서로 누르세요. 틀리면 ' + GAME_PENALTY + '초가 붙습니다. 이 라운드 카드 ' + b.cards.length + '장.</div>';
