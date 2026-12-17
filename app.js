@@ -3340,10 +3340,12 @@
     e.preventDefault();
     tlClosePop();
     const nb = tlNeighbors(iso, k);
-    tlDrag = { iso: iso, k: k, edge: h.getAttribute("data-edge"), ses: ses, bar: bar, seg: seg, nb: nb,
+    tlDrag = { iso: iso, k: k, edge: h.getAttribute("data-edge"), ses: ses, bar: bar, seg: seg, nb: nb, handle: h,
       orig: { s: ses.s, e: ses.e, ms: ses.ms, p: (ses.p || []).map(q => [q[0], q[1]]) },
       s: ses.s, e: ses.e, moved: false,
       rect: bar.getBoundingClientRect(), snap: tlClone(daySessions(iso)), dayMs: studyMs(iso) };
+    // 포인터를 붙잡아 두면 창 밖에서 손을 떼도 pointerup 이 들어옵니다.
+    try { h.setPointerCapture(e.pointerId); } catch (err) { }
     seg.classList.add("dragging");
     seg.querySelectorAll(".tlpause").forEach(n => { n.style.display = "none"; });
     document.body.classList.add("tldragging");
@@ -3398,6 +3400,7 @@
     document.removeEventListener("pointercancel", tlEndDrag);
     document.body.classList.remove("tldragging");
     if (!d) return;
+    try { if (d.handle && e) d.handle.releasePointerCapture(e.pointerId); } catch (err) { }
     if (d.seg) {
       d.seg.classList.remove("dragging");
       // 미리보기 중 숨겼던 일시정지를 원래대로 (편집이 적용되면어차피 다시 그려집니다)
