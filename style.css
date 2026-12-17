@@ -565,6 +565,10 @@ html[data-theme="dark"] .badge.c103a{color:#5eead4}
 html[data-theme="dark"] .badge.c103b{color:#fcd34d}
 .badge.c101{background:rgba(225,29,72,.12);color:#be123c}
 html[data-theme="dark"] .badge.c101{color:#fda4af}
+.badge.c104{background:rgba(79,70,229,.13);color:#4338ca}
+html[data-theme="dark"] .badge.c104{color:#a5b4fc}
+.badge.c104a{background:rgba(147,51,234,.13);color:#7e22ce}
+html[data-theme="dark"] .badge.c104a{color:#d8b4fe}
 .deckbar{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow-sm);margin-bottom:12px;flex-wrap:wrap}
 .db-l{display:flex;flex-direction:column;min-width:132px}
 .db-l b{font-size:13px;font-weight:800;letter-spacing:-.02em}
@@ -1757,6 +1761,10 @@ html[data-theme="dark"] .dcode.c103a{color:#5eead4}
 html[data-theme="dark"] .dcode.c103b{color:#fcd34d}
 .dcode.c101{background:rgba(225,29,72,.13);color:#be123c}
 html[data-theme="dark"] .dcode.c101{color:#fda4af}
+.dcode.c104{background:rgba(79,70,229,.14);color:#4338ca}
+html[data-theme="dark"] .dcode.c104{color:#a5b4fc}
+.dcode.c104a{background:rgba(147,51,234,.14);color:#7e22ce}
+html[data-theme="dark"] .dcode.c104a{color:#d8b4fe}
 .dcode.cweak{background:var(--red-soft);color:var(--red)}
 .dcode.cclue{background:rgba(79,70,229,.13);color:#4338ca}
 
