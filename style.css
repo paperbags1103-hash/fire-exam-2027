@@ -1445,6 +1445,41 @@ html[data-theme="dark"] .tp-btn.save{color:#140806}
 .recall-wrap{margin:10px 0 4px}
 .recall-box{width:100%;box-sizing:border-box;border:1.5px dashed var(--line-strong,#94a3b8);border-radius:10px;background:var(--bg,#fff);color:var(--ink);font:inherit;font-size:13px;line-height:1.5;padding:8px 10px;resize:vertical}
 .recall-box:focus{outline:none;border-style:solid;border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+/* 🎤 말로 입력 — ①·②단계 백지 인출 메모 위 */
+.recall-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;min-height:26px}
+.mic-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:99px;padding:4px 12px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;transition:border-color .15s,background .15s,color .15s}
+.mic-btn:hover{border-color:#dc2626;color:#dc2626}
+.mic-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.mic-btn.on{background:#dc2626;border-color:#dc2626;color:#fff}
+.mic-btn.on:hover{color:#fff}
+.mic-btn .mic-ico{font-size:12.5px;line-height:1}
+.mic-btn.on .mic-ico{animation:micPulse 1.1s ease-in-out infinite}
+@keyframes micPulse{0%,100%{opacity:1}50%{opacity:.3}}
+.mic-state{font-size:11.5px;font-weight:700;color:var(--muted)}
+.mic-state.on{color:#dc2626}
+@media (prefers-reduced-motion:reduce){.mic-btn.on .mic-ico{animation:none}}
+/* ③ 정본 조문 — 키워드 자동 대조 결과 */
+.kwbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 8px;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card2)}
+.kw-chip{font-size:12px;font-weight:800;border-radius:99px;padding:3px 10px;white-space:nowrap}
+.kw-chip b{font-weight:900;font-variant-numeric:tabular-nums}
+.kw-chip.hit{background:rgba(22,163,74,.12);color:#15803d}
+.kw-chip.hit.full{background:#16a34a;color:#fff}
+.kw-chip.miss{background:rgba(220,38,38,.12);color:#dc2626}
+.kw-chip.done{background:rgba(22,163,74,.12);color:#15803d}
+.kw-memoline{font-size:11.5px;font-weight:600;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;flex:1}
+.kw-misslist{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:-2px 0 10px;font-size:11.5px;color:var(--muted)}
+.kw-misslist>span{font-weight:800;color:#dc2626}
+.kw-misslist>b{font-weight:800;color:#b91c1c;background:rgba(220,38,38,.09);border-radius:6px;padding:2px 7px}
+.kw-misslist>em{font-style:normal;font-weight:600;opacity:.75}
+mark.kw-miss{background:rgba(220,38,38,.10);color:inherit;border-bottom:2px solid #dc2626;border-radius:3px;padding:0 1px;text-decoration:none}
+html[data-theme="dark"] .mic-btn{background:var(--card2)}
+html[data-theme="dark"] .mic-btn:hover{border-color:#f87171;color:#fca5a5}
+html[data-theme="dark"] .kw-chip.hit,html[data-theme="dark"] .kw-chip.done{background:rgba(34,197,94,.18);color:#86efac}
+html[data-theme="dark"] .kw-chip.hit.full{background:#16a34a;color:#fff}
+html[data-theme="dark"] .kw-chip.miss{background:rgba(248,113,113,.18);color:#fca5a5}
+html[data-theme="dark"] .kw-misslist>span{color:#fca5a5}
+html[data-theme="dark"] .kw-misslist>b{color:#fecaca;background:rgba(248,113,113,.14)}
+html[data-theme="dark"] mark.kw-miss{background:rgba(248,113,113,.16);border-bottom-color:#f87171;color:#fee2e2}
 .recall-compare{margin:8px 0 10px;padding:9px 11px;border-radius:10px;border:1px solid rgba(37,99,235,.28);background:rgba(37,99,235,.06)}
 .recall-compare>span{display:block;font-size:11.5px;font-weight:800;color:#2563eb;margin-bottom:4px}
 .recall-compare>pre{margin:0;white-space:pre-wrap;word-break:break-word;font:inherit;font-size:13px;line-height:1.5;color:var(--ink)}
