@@ -1927,6 +1927,7 @@
 
   function show(next) {
     if (recallMic.active) recallMicStop(true, "");   // 탭을 옮기면 녹음을 멈춘다
+    tlClosePop();                                     // 타임라인 편집 팝오버도 닫는다
     if (view === "game" && next !== "game") gameOnLeave();
     if (next === "game" && view !== "game") gameOnEnter();
     view = next;
@@ -2954,6 +2955,9 @@
             '<button class="tlb today" type="button" data-act="tl-today"' + (iso === t ? " disabled" : "") + '>오늘</button>' +
           '</div>' +
           '<div class="tlhead-r"><span class="tlwd">' + wdText(iso) + '</span>' +
+            '<button class="tlb undo" type="button" data-act="tl-undo"' + (tlHist.length ? "" : " disabled") +
+              ' title="' + esc(tlHist.length ? "마지막 편집: " + tlHist[tlHist.length - 1].label + " · 최대 " + TL_HIST_MAX + "단계" : "되돌릴 편집이 없습니다") + '">' +
+              "↩ 되돌리기" + (tlHist.length ? " " + tlHist.length : "") + '</button>' +
             '<button class="tlb add' + (tlAddOpen ? " on" : "") + '" type="button" id="tlAddBtn" data-act="tl-add-toggle" aria-expanded="' + (tlAddOpen ? "true" : "false") + '">' +
               (tlAddOpen ? "닫기" : "+ 세션 추가") + '</button>' +
             '<button class="linklike" type="button" data-act="tl-edit">이 날 기록 수정</button></div>' +
@@ -2970,7 +2974,7 @@
     const live = isToday ? liveSession() : null;
 
     const rows = [];
-    daySessions(iso).forEach(x => rows.push({ s: x.s, e: x.e, ms: x.ms, p: x.p || [], live: false }));
+    daySessions(iso).forEach((x, i) => rows.push({ s: x.s, e: x.e, ms: x.ms, p: x.p || [], live: false, k: i }));
     // 새벽 3시 경계를 걸친 세션: 다음 날 키에 저장됐지만 이 날 밤(03:00 전)에 시작한 몫을 막대 끝에 이어 그린다.
     daySessions(addDays(iso, 1)).forEach(x => {
       if (x.s >= base + DAY_MS) return;
@@ -2983,14 +2987,21 @@
     rows.forEach(r => {
       const s = Math.max(r.s, base), e = Math.min(r.e, base + DAY_MS);
       if (e <= s) return;
-      vis.push({ s: s, e: e, ms: r.ms, p: r.p || [], live: r.live, running: r.running, first: r.s,
+      // 저장된 이 날 세션만 편집 대상 — 측정 중(live) · 다음 날 기록(cont) · 3시 경계를 넘은 막대는 읽기 전용.
+      const ed = !r.live && !r.cont && !(r.s < base) && !(r.e > base + DAY_MS);
+      vis.push({ s: s, e: e, ms: r.ms, p: r.p || [], live: r.live, running: r.running, first: r.s, k: r.k, ed: ed,
         cont: r.cont, fromS: r.fromS, fromIso: r.fromIso, late: r.s < base, spills: r.e > base + DAY_MS });
     });
 
-    let bars = "", prevEnd = 0;
+    let bars = "", prevEnd = 0, prev = null;
     vis.forEach(r => {
       if (prevEnd && r.s - prevEnd >= 60000) {
-        bars += '<i class="tlgap" style="left:' + pctAt(prevEnd, base) + '%;width:' + pctW(r.s - prevEnd) + '%"></i>';
+        const canMerge = !!(prev && prev.ed && r.ed && prev.k != null && r.k != null);
+        bars += '<i class="tlgap' + (canMerge ? " can" : "") + '" style="left:' + pctAt(prevEnd, base) + '%;width:' + pctW(r.s - prevEnd) + '%"' +
+          (canMerge
+            ? ' data-act="tl-gap" data-k1="' + prev.k + '" data-k2="' + r.k + '" title="' + esc(hmOf(prevEnd) + "~" + hmOf(r.s) + " · " + fmtDur(r.s - prevEnd) + " 빈 구간 — 눌러서 이어 붙이기") + '"'
+            : ' aria-hidden="true" title="' + esc(hmOf(prevEnd) + "~" + hmOf(r.s) + " 빈 구간") + '"') +
+          '></i>';
       }
       let inner = "";
       const span = r.e - r.s;
@@ -3003,9 +3014,15 @@
         hmOf(r.s) + "~" + hmOf(r.e) + " · " + fmtDur(r.ms) +
         (r.spills ? " · 03:00 이후로 이어짐" : "") +
         (r.live ? (r.running ? " · 진행 중" : " · 일시정지") : "");
-      bars += '<i class="tlseg' + (r.live ? " live" : "") + (r.cont ? " cont" : "") + '"' + (r.live ? ' id="tlLive"' : "") +
-        ' style="left:' + pctAt(r.s, base) + '%;width:' + pctW(span) + '%" title="' + esc(label) + '">' + inner + '</i>';
+      bars += '<i class="tlseg' + (r.live ? " live" : "") + (r.cont ? " cont" : "") + (r.ed ? " ed" : "") + '"' + (r.live ? ' id="tlLive"' : "") +
+        ' style="left:' + pctAt(r.s, base) + '%;width:' + pctW(span) + '%"' +
+        (r.ed ? ' data-act="tl-seg" data-k="' + r.k + '" data-s="' + r.first + '" tabindex="0" role="button" aria-label="' +
+          esc(hmOf(r.s) + "~" + hmOf(r.e) + " 세션 편집 — 누르면 그 시각에서 자르기") + '"' : "") +
+        ' title="' + esc(label + (r.ed ? " · 끝을 끌어 늘리기 · 눌러서 자르기" : "")) + '">' + inner +
+        (r.ed ? '<b class="tlh l" data-edge="s" aria-hidden="true"></b><b class="tlh r" data-edge="e" aria-hidden="true"></b>' : "") +
+        '</i>';
       prevEnd = r.e;
+      prev = r;
     });
 
     let ticks = "";
@@ -3020,6 +3037,10 @@
       '<span><i class="sw gap"></i>세션 사이</span>' +
       (live ? '<span class="tlive" data-tl="live"><i></i>' + (live.running ? "측정 중 " : "일시정지 ") +
         '<b>' + fmtHMS(live.ms) + '</b></span>' : '') + '</div>';
+    // 편집 안내 — 저장된 세션이 하나라도 있을 때만 (매일 보는 화면이라 한 줄로 짧게)
+    const hint = vis.some(r => r.ed)
+      ? '<div class="tlhint">막대 <b>끝을 끌면</b> 늘리기·줄이기 · 막대를 <b>누르면</b> 그 시각에서 자르기 · 세션 사이 <b>빈 구간을 누르면</b> 이어 붙이기 · 실수는 <b>↩ 되돌리기</b></div>'
+      : "";
 
     if (!vis.length) {
       const note = saved > 0
@@ -3093,7 +3114,7 @@
     });
     log += '</div>';
 
-    return bar + legend + stats + log;
+    return bar + legend + hint + stats + log;
   }
 
   function paintTimeline() {
@@ -3110,6 +3131,8 @@
     if (wd) wd.textContent = wdText(iso);
     const body = $("#tlBody");
     if (body) body.innerHTML = timelineBodyHtml(iso);
+    tlClosePop();
+    paintUndoBtn();
   }
 
   function tlSet(iso) {
@@ -3159,6 +3182,358 @@
     renderChrome();
     paintTimer();
     toast("세션을 지웠습니다 · " + iso + " 합계 " + (studyMs(iso) ? fmtDur(studyMs(iso)) : "0분"));
+  }
+
+  /* ---------- 5.1d 타임라인 마우스 편집 — 늘리기·줄이기·자르기·붙이기·되돌리기 ----------
+     저장 구조는 그대로 { s, e, ms, p } 와 study.days[iso] 입니다.
+     · 편집은 그 날(iso) 세션만 건드리고, 일시정지(p)는 새 [s, e] 안으로 잘라 넣습니다.
+     · 하루 합계(days)는 '편집 전 합계 + (바뀐 세션 ms 차이)' 로 맞춥니다 — 타임라인 밖 기록은 건드리지 않습니다.
+     · 측정 중(live) 세션과 다음 날에서 넘어온(cont) 세션은 편집할 수 없습니다. */
+  const TL_MIN_MS = 60000;      // 한 세션의 최소 길이 (1분)
+  const TL_HIST_MAX = 10;       // 되돌리기 최대 10단계
+  let tlHist = [];              // [{ iso, sessions, dayMs, label }]
+  let tlDrag = null;            // 진행 중인 핸들 드래그
+  let tlPop = null;             // 열린 편집 팝오버 상태
+  let tlPopEl = null;
+  let tlSkipClickAt = 0;        // 드래그 직후 따라오는 click 무시용
+
+  function tlSnap(ms) { return Math.round(ms / TL_MIN_MS) * TL_MIN_MS; }
+  function tlClone(list) {
+    return (list || []).map(x => ({ s: x.s, e: x.e, ms: x.ms, p: (x.p || []).map(q => [q[0], q[1]]) }));
+  }
+  function tlPauseSum(list, s, e) {
+    let t = 0;
+    (list || []).forEach(q => { t += Math.max(0, Math.min(q[1], e) - Math.max(q[0], s)); });
+    return t;
+  }
+  function tlClipPauses(list, s, e) {
+    const out = [];
+    (list || []).forEach(q => {
+      const a = Math.max(q[0], s), b = Math.min(q[1], e);
+      if (b - a >= 1000) out.push([a, b]);
+    });
+    out.sort((x, y) => x[0] - y[0]);
+    return out;
+  }
+  // 세션의 순공부(ms)를 새 [s, e]에 맞춰 다시 계산합니다.
+  // 원래 ms 와 (길이 - 일시정지) 의 차이(ms 가 그보다 짧거나 긴 몫)는 그대로 두어 합계를 흔들지 않습니다.
+  function tlRefitMs(ses, s, e) {
+    const oldActive = Math.max(0, (ses.e - ses.s) - tlPauseSum(ses.p, ses.s, ses.e));
+    const slack = Math.round(Number(ses.ms) || 0) - oldActive;
+    const p = tlClipPauses(ses.p, s, e);
+    const active = Math.max(0, (e - s) - tlPauseSum(p, s, e));
+    return { ms: Math.max(0, Math.min(e - s, Math.round(active + slack))), p: p };
+  }
+  // 이 세션 앞뒤 경계 — 다른 세션(같은 날 · 다음 날 새벽 · 측정 중)과 03:00 경계를 침범하지 않습니다.
+  function tlNeighbors(iso, k) {
+    const base = studyDayStart(iso), dayEnd = base + DAY_MS;
+    const list = daySessions(iso);
+    const ses = list[k];
+    const out = { base: base, dayEnd: dayEnd, prevEnd: base, nextStart: dayEnd, pk: null, nk: null };
+    if (!ses) return out;
+    list.forEach((x, i) => {
+      if (i === k) return;
+      if (x.e <= ses.s + 1000 && x.e > out.prevEnd) { out.prevEnd = x.e; out.pk = i; }
+      if (x.s >= ses.e - 1000 && x.s < out.nextStart) { out.nextStart = x.s; out.nk = i; }
+    });
+    daySessions(addDays(iso, 1)).forEach(x => {
+      if (x.s >= dayEnd) return;
+      if (x.e <= ses.s + 1000 && x.e > out.prevEnd) { out.prevEnd = x.e; out.pk = null; }
+      if (x.s >= ses.e - 1000 && x.s < out.nextStart) { out.nextStart = Math.min(dayEnd, x.s); out.nk = null; }
+    });
+    if (iso === studyToday()) {
+      const lv = liveSession();
+      if (lv) {
+        if (lv.e <= ses.s + 1000 && lv.e > out.prevEnd) { out.prevEnd = lv.e; out.pk = null; }
+        if (lv.s >= ses.e - 1000 && lv.s < out.nextStart) { out.nextStart = lv.s; out.nk = null; }
+      }
+    }
+    return out;
+  }
+  function paintUndoBtn() {
+    const b = $("[data-act='tl-undo']");
+    if (!b) return;
+    const h = tlHist[tlHist.length - 1];
+    if (b.disabled !== !h) b.disabled = !h;
+    const txt = "↩ 되돌리기" + (h ? " " + tlHist.length : "");
+    if (b.textContent !== txt) b.textContent = txt;
+    b.title = h ? "마지막 편집: " + h.label + " · 최대 " + TL_HIST_MAX + "단계" : "되돌릴 편집이 없습니다";
+  }
+  function tlUndo() {
+    const h = tlHist.pop();
+    if (!h) { toast("되돌릴 편집이 없습니다"); return; }
+    if (!study.sessions || typeof study.sessions !== "object") study.sessions = {};
+    if (h.sessions && h.sessions.length) study.sessions[h.iso] = tlClone(h.sessions);
+    else delete study.sessions[h.iso];
+    setStudyMs(h.iso, h.dayMs);
+    saveStudyState();
+    tlIso = h.iso;
+    tlDelArmed = 0;
+    paintTimeline();
+    paintDaySection(false);
+    renderChrome();
+    paintTimer();
+    toast("되돌렸습니다 · " + h.label);
+  }
+
+  /* 팝오버 — 자르기(막대 클릭) · 붙이기(빈 구간 클릭)용 작은 카드 */
+  function tlShowPop(html, x, y) {
+    if (!tlPopEl) {
+      tlPopEl = document.createElement("div");
+      tlPopEl.id = "tlPop";
+      tlPopEl.className = "tlpop";
+      tlPopEl.setAttribute("role", "dialog");
+      tlPopEl.setAttribute("aria-label", "타임라인 세션 편집");
+      document.body.appendChild(tlPopEl);
+    }
+    tlPopEl.innerHTML = html;
+    tlPopEl.hidden = false;
+    const w = tlPopEl.offsetWidth || 268, h = tlPopEl.offsetHeight || 200;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const left = Math.max(8, Math.min(x - w / 2, vw - w - 8));
+    let top = y + 14;
+    if (top + h > vh - 8) top = Math.max(8, y - h - 14);
+    tlPopEl.style.left = Math.round(left) + "px";
+    tlPopEl.style.top = Math.round(top) + "px";
+  }
+  function tlClosePop() {
+    if (tlPopEl) { tlPopEl.hidden = true; tlPopEl.innerHTML = ""; }
+    tlPop = null;
+  }
+  function tlEditSession(iso, k, s, e, label) {
+    const list = daySessions(iso);
+    const ses = list[k];
+    if (!ses || (s === ses.s && e === ses.e)) return false;
+    const snap = tlClone(list), dayMs = studyMs(iso);
+    const fit = tlRefitMs(ses, s, e);
+    const msOld = Math.round(Number(ses.ms) || 0);
+    ses.s = s; ses.e = e; ses.ms = fit.ms; ses.p = fit.p;
+    study.sessions[iso] = list.slice().sort((a, b) => a.s - b.s);
+    tlHist.push({ iso: iso, sessions: snap, dayMs: dayMs, label: label });
+    if (tlHist.length > TL_HIST_MAX) tlHist = tlHist.slice(-TL_HIST_MAX);
+    setStudyMs(iso, Math.max(0, studyMs(iso) + (fit.ms - msOld)));
+    saveStudyState();               // 연결된 브라우저면 이 저장이 Gist push 대상이 됩니다
+    return true;
+  }
+  function tlAfterEdit(iso, msg) {
+    tlIso = iso;
+    paintTimeline();
+    paintDaySection(false);
+    paintFirehouse();
+    renderChrome();
+    paintTimer();
+    if (msg) toast(msg);
+  }
+
+  /* ① 늘리기 / 줄이기 — 막대 양쪽 끝 핸들 드래그 */
+  function tlBeginDrag(e) {
+    const h = e.target && e.target.closest ? e.target.closest(".tlseg .tlh") : null;
+    if (!h) return;
+    const seg = h.closest(".tlseg");
+    const bar = seg && seg.parentNode;
+    if (!seg || !bar || !bar.getBoundingClientRect) return;
+    const iso = tlIsoSafe();
+    const k = +seg.getAttribute("data-k");
+    const ses = daySessions(iso)[k];
+    if (!ses) return;
+    if (e.button != null && e.button > 0) return;
+    e.preventDefault();
+    tlClosePop();
+    const nb = tlNeighbors(iso, k);
+    tlDrag = { iso: iso, k: k, edge: h.getAttribute("data-edge"), ses: ses, bar: bar, seg: seg, nb: nb,
+      orig: { s: ses.s, e: ses.e, ms: ses.ms, p: (ses.p || []).map(q => [q[0], q[1]]) },
+      s: ses.s, e: ses.e, moved: false,
+      rect: bar.getBoundingClientRect(), snap: tlClone(daySessions(iso)), dayMs: studyMs(iso) };
+    seg.classList.add("dragging");
+    seg.querySelectorAll(".tlpause").forEach(n => { n.style.display = "none"; });
+    document.body.classList.add("tldragging");
+    document.addEventListener("pointermove", tlMoveDrag, { passive: false });
+    document.addEventListener("pointerup", tlEndDrag);
+    document.addEventListener("pointercancel", tlEndDrag);
+    tlPaintDragTip();
+  }
+  function tlPaintDragTip() {
+    const d = tlDrag;
+    if (!d) return;
+    let el = $("#tlTip");
+    if (!el) {
+      const wrap = $("#tlBody .tlbarwrap");
+      if (!wrap) return;
+      el = document.createElement("div");
+      el.id = "tlTip";
+      el.className = "tltip";
+      el.setAttribute("aria-live", "polite");
+      wrap.appendChild(el);
+    }
+    el.textContent = hmOf(d.s) + " ~ " + hmOf(d.e) + " · " + fmtDur(d.e - d.s) + (d.edge === "s" ? " (시작)" : " (끝)");
+    const edgeTs = d.edge === "s" ? d.s : d.e;
+    el.style.left = Math.max(7, Math.min(93, (edgeTs - d.nb.base) / DAY_MS * 100)) + "%";
+    // 막대가 화면 맨 위에 붙어 있으면 툴팁을 막대 아래로 내려서 가려지지 않게 한다.
+    el.classList.toggle("below", d.bar.getBoundingClientRect().top < 64);
+    el.hidden = false;
+  }
+  function tlMoveDrag(e) {
+    const d = tlDrag;
+    if (!d) return;
+    e.preventDefault();
+    const w = Math.max(1, d.rect.width);
+    const raw = d.nb.base + ((e.clientX - d.rect.left) / w) * DAY_MS;
+    const ts = tlSnap(raw);
+    if (d.edge === "s") {
+      const hi = d.e - TL_MIN_MS;
+      d.s = Math.max(Math.min(d.nb.prevEnd, hi), Math.min(hi, ts));
+    } else {
+      const lo = d.s + TL_MIN_MS;
+      d.e = Math.max(lo, Math.min(Math.max(lo, d.nb.nextStart), ts));
+    }
+    if (d.s !== d.orig.s || d.e !== d.orig.e) d.moved = true;
+    d.seg.style.left = pctAt(d.s, d.nb.base) + "%";
+    d.seg.style.width = pctW(d.e - d.s) + "%";
+    tlPaintDragTip();
+  }
+  function tlEndDrag(e) {
+    const d = tlDrag;
+    document.removeEventListener("pointermove", tlMoveDrag);
+    document.removeEventListener("pointerup", tlEndDrag);
+    document.removeEventListener("pointercancel", tlEndDrag);
+    document.body.classList.remove("tldragging");
+    if (!d) return;
+    if (d.seg) {
+      d.seg.classList.remove("dragging");
+      // 미리보기 중 숨겼던 일시정지를 원래대로 (편집이 적용되면어차피 다시 그려집니다)
+      d.seg.querySelectorAll(".tlpause").forEach(n => { n.style.display = ""; });
+    }
+    const tip = $("#tlTip"); if (tip) tip.hidden = true;
+    tlDrag = null;
+    tlSkipClickAt = Date.now();
+    if (!d.moved) return;
+    const ses = daySessions(d.iso)[d.k];
+    if (!ses || ses.s !== d.orig.s) return;      // 그 사이 다른 편집이 있으면 건너뜁니다
+    const label = hmOf(d.s) + "~" + hmOf(d.e) + " " + (d.edge === "s" ? "시작" : "끝") + " 조정";
+    if (!tlEditSession(d.iso, d.k, d.s, d.e, label)) return;
+    tlAfterEdit(d.iso, "세션 시간을 고쳤습니다 · " + hmOf(d.s) + "~" + hmOf(d.e) + " (" + fmtDur(d.e - d.s) + ")");
+    // 인접 세션에 딱 붙였으면 이어 붙이기 제안 (붙는 쪽 = 끌었던 방향의 이웃)
+    const x = e && e.clientX ? e.clientX : 0, y = e && e.clientY ? e.clientY : 0;
+    if (d.edge === "e" && d.nb.nk != null && d.e >= d.nb.nextStart - 1000) tlOpenGapPop(d.k, d.nb.nk, x, y, true);
+    else if (d.edge === "s" && d.nb.pk != null && d.s <= d.nb.prevEnd + 1000) tlOpenGapPop(d.nb.pk, d.k, x, y, true);
+  }
+
+  /* ①-2 미세 조정 — 팝오버의 ±1분 · ±5분 */
+  function tlNudge(edge, deltaMin) {
+    if (!tlPop || tlPop.kind !== "seg") return;
+    const iso = tlIsoSafe(), k = tlPop.k, x = tlPop.x, y = tlPop.y;
+    const ses = daySessions(iso)[k];
+    if (!ses) { tlClosePop(); return; }
+    const nb = tlNeighbors(iso, k);
+    let s = ses.s, e = ses.e;
+    if (edge === "s") {
+      const hi = e - TL_MIN_MS;
+      s = Math.max(Math.min(nb.prevEnd, hi), Math.min(hi, tlSnap(s + deltaMin * TL_MIN_MS)));
+    } else {
+      const lo = s + TL_MIN_MS;
+      e = Math.max(lo, Math.min(Math.max(lo, nb.nextStart), tlSnap(e + deltaMin * TL_MIN_MS)));
+    }
+    if (s === ses.s && e === ses.e) return;
+    const label = hmOf(s) + "~" + hmOf(e) + " " + (edge === "s" ? "시작" : "끝") + " " + (deltaMin > 0 ? "+" : "") + deltaMin + "분";
+    if (!tlEditSession(iso, k, s, e, label)) return;
+    tlAfterEdit(iso, null);
+    tlOpenSegPop(k, x, y, null);
+  }
+
+  /* ② 자르기 — 막대 본문 클릭 */
+  function tlOpenSegPop(k, x, y, clientX, atMs) {
+    const iso = tlIsoSafe();
+    const ses = daySessions(iso)[k];
+    if (!ses) { tlClosePop(); return; }
+    const bar = $("#tlBody .tlbar");
+    const rect = bar ? bar.getBoundingClientRect() : null;
+    let at = atMs != null ? atMs : ses.s + (ses.e - ses.s) / 2;
+    if (atMs == null && rect && clientX != null) {
+      at = tlSnap(studyDayStart(iso) + ((clientX - rect.left) / Math.max(1, rect.width)) * DAY_MS);
+    }
+    at = tlSnap(at);
+    const canSplit = ses.e - ses.s >= 2 * TL_MIN_MS;
+    if (canSplit) at = Math.max(ses.s + TL_MIN_MS, Math.min(ses.e - TL_MIN_MS, at));
+    tlPop = { kind: "seg", k: k, x: x, y: y, at: at, iso: iso };
+    const rest = tlPauseSum(ses.p, ses.s, ses.e);
+    const row = (edge, name) => '<div class="tlpop-nudge"><span>' + name + '</span>' +
+      [-5, -1, 1, 5].map(n => '<button type="button" class="tlpop-nb" data-act="tl-nudge" data-edge="' + edge + '" data-n="' + n + '">' + (n > 0 ? "+" : "") + n + '</button>').join("") + '</div>';
+    tlShowPop(
+      '<div class="tlpop-h"><b>' + (canSplit ? hmOf(at) + "에서 자르기" : "세션 다듬기") + '</b>' +
+        '<button class="tlpop-x" type="button" data-act="tl-pop-close" aria-label="닫기">✕</button></div>' +
+      '<div class="tlpop-meta">' + hmOf(ses.s) + ' ~ ' + hmOf(ses.e) + ' · ' + fmtDur(ses.e - ses.s) +
+        (rest >= 60000 ? ' · 휴식 ' + fmtDur(rest) : "") + (ses.ms < ses.e - ses.s - rest ? " · 순공부 " + fmtDur(ses.ms) : "") + '</div>' +
+      (canSplit
+        ? '<button class="tlpop-b primary" type="button" data-act="tl-split">✂ ' + hmOf(at) + '에서 둘로 자르기</button>'
+        : '<p class="tlpop-note">2분보다 짧아 자를 수 없습니다 — 아래 ± 버튼으로 분 단위를 맞춰 보세요.</p>') +
+      row("s", "시작") + row("e", "끝") +
+      '<p class="tlpop-note">1분 단위 · 앞뒤 세션과 3시 경계는 넘지 않습니다. 자르기는 총 공부 시간을 그대로 나눕니다.</p>',
+      x, y);
+  }
+  function tlSplit(k, atMs) {
+    const iso = tlIsoSafe();
+    const list = daySessions(iso);
+    const ses = list[k];
+    if (!ses) { tlClosePop(); return false; }
+    const cut = Math.max(ses.s + TL_MIN_MS, Math.min(ses.e - TL_MIN_MS, tlSnap(atMs)));
+    if (!(cut > ses.s && cut < ses.e)) { toast("자를 시각이 너무 가깝습니다"); return false; }
+    const msAll = Math.max(0, Math.min(ses.e - ses.s, Math.round(Number(ses.ms) || 0)));
+    const p1 = tlClipPauses(ses.p, ses.s, cut), p2 = tlClipPauses(ses.p, cut, ses.e);
+    const a1 = Math.max(0, (cut - ses.s) - tlPauseSum(p1, ses.s, cut));
+    const a2 = Math.max(0, (ses.e - cut) - tlPauseSum(p2, cut, ses.e));
+    const tot = a1 + a2;
+    let ms1 = tot > 0 ? Math.round(msAll * a1 / tot) : Math.round(msAll / 2);
+    ms1 = Math.max(0, Math.min(cut - ses.s, ms1));
+    const ms2 = Math.max(0, Math.min(ses.e - cut, msAll - ms1));
+    ms1 = Math.max(0, Math.min(cut - ses.s, msAll - ms2));   // 두 조각의 합 = 원래 ms
+    const one = { s: ses.s, e: cut, ms: ms1, p: p1 };
+    const two = { s: cut, e: ses.e, ms: ms2, p: p2 };
+    const snap = tlClone(list), dayMs = studyMs(iso);
+    study.sessions[iso] = list.filter((x, i) => i !== k).concat([one, two]).sort((a, b) => a.s - b.s);
+    tlHist.push({ iso: iso, sessions: snap, dayMs: dayMs, label: hmOf(cut) + "에서 자르기" });
+    if (tlHist.length > TL_HIST_MAX) tlHist = tlHist.slice(-TL_HIST_MAX);
+    saveStudyState();
+    tlAfterEdit(iso, hmOf(one.s) + "~" + hmOf(one.e) + " · " + hmOf(two.s) + "~" + hmOf(two.e) + " 둘로 나눴습니다");
+    return true;
+  }
+
+  /* ③ 붙이기 — 세션 사이 빈 구간 클릭 */
+  function tlOpenGapPop(k1, k2, x, y, tight) {
+    const iso = tlIsoSafe();
+    const list = daySessions(iso);
+    const a = list[k1], b = list[k2];
+    if (!a || !b || b.s < a.e - 1000) { tlClosePop(); return; }
+    const gap = Math.max(0, b.s - a.e);
+    tlPop = { kind: "gap", k1: k1, k2: k2, x: x, y: y, iso: iso };
+    tlShowPop(
+      '<div class="tlpop-h"><b>' + (tight ? "딱 붙였습니다" : hmOf(a.e) + "~" + hmOf(b.s) + " 빈 구간") + '</b>' +
+        '<button class="tlpop-x" type="button" data-act="tl-pop-close" aria-label="닫기">✕</button></div>' +
+      '<div class="tlpop-meta">' + hmOf(a.s) + '~' + hmOf(a.e) + ' ' + fmtDur(a.ms) + ' + ' + hmOf(b.s) + '~' + hmOf(b.e) + ' ' + fmtDur(b.ms) + '</div>' +
+      '<button class="tlpop-b primary" type="button" data-act="tl-merge" data-k1="' + k1 + '" data-k2="' + k2 + '">🔗 ' +
+        (gap >= 60000 ? hmOf(a.e) + '~' + hmOf(b.s) + ' 이어 붙이기' : "두 세션 붙이기") + '</button>' +
+      '<p class="tlpop-note">' + (gap >= 60000 ? '빈 구간 <b>' + fmtDur(gap) + '</b>은 휴식으로 남기고 두 세션을 <b>한 세션</b>으로 붙입니다.' : '두 세션을 <b>한 세션</b>으로 붙입니다.') +
+        ' 총 공부 시간은 그대로입니다.</p>',
+      x, y);
+  }
+  function tlMerge(k1, k2) {
+    const iso = tlIsoSafe();
+    const list = daySessions(iso);
+    const a = list[k1], b = list[k2];
+    if (!a || !b || b.s < a.e - 1000) { tlClosePop(); return false; }
+    const s = Math.min(a.s, b.s), e = Math.max(a.e, b.e);
+    const msOld = Math.round(Number(a.ms) || 0) + Math.round(Number(b.ms) || 0);
+    const p = tlClipPauses((a.p || []).concat(b.p || []), s, e);
+    if (b.s - a.e >= 1000) p.push([a.e, b.s]);
+    p.sort((x, y) => x[0] - y[0]);
+    const merged = { s: s, e: e, ms: Math.max(0, Math.min(e - s, msOld)), p: p };
+    const snap = tlClone(list), dayMs = studyMs(iso);
+    study.sessions[iso] = list.filter((x, i) => i !== k1 && i !== k2).concat([merged]).sort((x, y) => x.s - y.s);
+    tlHist.push({ iso: iso, sessions: snap, dayMs: dayMs, label: hmOf(a.e) + "~" + hmOf(b.s) + " 이어 붙이기" });
+    if (tlHist.length > TL_HIST_MAX) tlHist = tlHist.slice(-TL_HIST_MAX);
+    setStudyMs(iso, Math.max(0, studyMs(iso) + (merged.ms - msOld)));
+    saveStudyState();
+    tlAfterEdit(iso, "두 세션을 하나로 붙였습니다 · " + hmOf(s) + "~" + hmOf(e) + " (" + fmtDur(e - s) + ")");
+    return true;
   }
 
   // 1초마다: 진행 중인 세션 막대만 늘립니다 (전체 다시 그리지 않음)
@@ -8000,6 +8375,18 @@
     if (act === "tl-add-toggle") { tlAddToggle(); return; }
     if (act === "tl-add-save") { addTlSessionFromForm(); return; }
     if (act === "tl-del") { deleteTlSession(+btn.getAttribute("data-s")); return; }
+    if (act === "tl-undo") { tlUndo(); return; }
+    if (act === "tl-seg") {
+      if (Date.now() - tlSkipClickAt < 450) return;      // 방금 끝을 끌었으면 클릭으로 보지 않음
+      // 키보드(Enter·Space)로 누른 클릭은 좌표가 없으니 세션 가운데를 기준으로 연다.
+      tlOpenSegPop(+btn.getAttribute("data-k"), e.clientX, e.clientY, e.detail ? e.clientX : null);
+      return;
+    }
+    if (act === "tl-gap") { tlOpenGapPop(+btn.getAttribute("data-k1"), +btn.getAttribute("data-k2"), e.clientX, e.clientY, false); return; }
+    if (act === "tl-split") { tlSplit(tlPop ? tlPop.k : -1, tlPop ? tlPop.at : 0); return; }
+    if (act === "tl-merge") { tlMerge(+btn.getAttribute("data-k1"), +btn.getAttribute("data-k2")); return; }
+    if (act === "tl-nudge") { tlNudge(btn.getAttribute("data-edge"), +btn.getAttribute("data-n")); return; }
+    if (act === "tl-pop-close") { tlClosePop(); return; }
     if (act === "go-review") { nftcFilter = "today"; show("nftc"); return; }
     if (act === "go-tape") { kitTab = "tape"; show("kit"); return; }
     if (act === "go-nftc") { nftcFilter = "all"; show("nftc"); return; }
@@ -8508,6 +8895,27 @@
     else if (caretTop + lh > t.scrollTop + t.clientHeight) t.scrollTop = caretTop + lh - t.clientHeight + lh * 0.5;
   });
 
+  // 타임라인 편집 팝오버 — Esc 로 닫기
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" && e.key !== "Esc") return;
+    if (!tlPopEl || tlPopEl.hidden) return;
+    tlClosePop();
+  });
+  // 막대는 tab 으로 짚을 수 있게 두고, Enter·Space 로 편집 팝오버를 연다(마우스 없이도 자르기·±분).
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
+    const t = e.target;
+    const el = t && t.closest ? t.closest("[data-act='tl-seg']") : null;
+    if (!el || !el.contains(t)) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    tlOpenSegPop(+el.getAttribute("data-k"), r.left + r.width / 2, r.top + r.height + 6, null);
+  });
+  // 팝오버는 화면 고정 좌표라, 스크롤하면 막대와 어긋난다 — 그때는 닫는다.
+  window.addEventListener("scroll", function () {
+    if (tlPopEl && !tlPopEl.hidden) tlClosePop();
+  }, { passive: true });
+
   // 오리 터치 반응 — .fh-art 는 role="button" 이라 Enter·Space 로도 같은 반응이 나가게 한다.
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
@@ -8595,6 +9003,11 @@
   });
   const mback = $("#syncModal");
   if (mback) mback.addEventListener("click", function (e) { if (e.target === mback) closeSyncModal(); });
+  // 타임라인 편집 — 막대 끝 핸들 드래그 / 팝오버 바깥 누르면 닫기
+  document.addEventListener("pointerdown", function (e) {
+    if (tlPopEl && !tlPopEl.hidden && !(e.target.closest && e.target.closest("#tlPop"))) tlClosePop();
+    if (e.target && e.target.closest) tlBeginDrag(e);
+  });
   window.addEventListener("hashchange", function () {
     const h = (location.hash || "").replace("#", "");
     if (TITLES[h] && h !== view) show(h);
