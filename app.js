@@ -1343,7 +1343,7 @@
   const RECALL_MIC_STOPPED = "음성 입력이 멈췄어요 — 다시 눌러 주세요.";
   const RECALL_MIC_DONE = "녹음 종료되었습니다.";
   // 녹음 중에만 보이는 한 줄 명령어 안내
-  const RECALL_MIC_HINT = '음성 명령: “줄바꿈” · “첫째~여덟째” 자동 줄바꿈 · “괄호 열고”·“괄호 닫고” · “두문자 보기”·“정답 보기” · “다음 카드” · “방금 지워” · “다 지워” · “녹음 끝”';
+  const RECALL_MIC_HINT = '음성 명령: “줄바꿈” · “첫째~여덟째” 자동 줄바꿈 · “괄호 열고”·“괄호 닫고” · “두문자 보기”·“정답 보기” · “다음 카드” · “다시 채점”·“애매 채점”·“알겠음 채점”·“완벽 채점” · “방금 지워” · “다 지워” · “녹음 끝”';
 
   function recallMicCtor() {
     return window.SpeechRecognition || window.webkitSpeechRecognition || null;
@@ -1391,6 +1391,8 @@
      ko-KR 음성 엔진이 자주 띄어 쓰거나 비슷한 소리로 오인식하는 표기를 cards.js 정본 표기로 바꾼다.
      왼쪽 정규식은 띄어쓰기 변형을 함께 집고, 오른쪽은 정본 표기다. */
   const RECALL_FIX = [
+    // 온도 — “25도씨”·“260 도 씨” → “25℃”. “씨”가 붙은 경우에만 바꾼다(“10도” 같은 각도·조사는 그대로).
+    [/(\d+(?:\.\d+)?)\s*도\s*씨/g, "$1℃"],
     // 단위·기호 (긴 단위를 먼저)
     [/분당\s*리터|리터\s*(?:퍼|퍼\s*미닛|per)\s*미닛/gi, "L/min"],
     [/밀리\s*리터/gi, "mL"],
@@ -1446,17 +1448,26 @@
     [/자동\s*폐쇄\s*장치/gi, "자동폐쇄장치"]
   ];
   // 한글 수 + 단위 → 숫자+"단위"("이천 ㎡" → "2,000㎡", "십오 분" → "15분")
-  const RECALL_NUM_UNIT_RE = /([영공일이삼사오육칠팔구십백천만]{2,})[ \t]*(?=㎡|㎥|mm|cm|MPa|kPa|dB|kg|L|%|분|초|개소|개|회|종|배|도|층)/g;
+  const RECALL_NUM_UNIT_RE = /([영공일이삼사오육칠팔구십백천만]{2,})[ \t]*(?=도\s*씨|㎡|㎥|mm|cm|MPa|kPa|dB|kg|L|%|분|초|개소|개|회|종|배|도|층)/g;
+  // 한글 수(이십오·이백육십…) + “도씨/도 씨” — “씨”가 붙은 경우에만 ℃ 로 바꾼다.
+  const RECALL_KO_TEMP_RE = /([영공일이삼사오육칠팔구십백천만]{2,})\s*도\s*씨/g;
   function micCommaNum(n) {
     return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   }
   function micTermFix(raw) {
     let s = String(raw == null ? "" : raw);
+    // 한글 수 + “도씨/도 씨” → “25℃” 를 먼저 (예: “이십오 도씨”) — 아래 한글 수 변환보다 앞서야 한다.
+    s = s.replace(RECALL_KO_TEMP_RE, function (m, ko) {
+      const n = kwKo2num(ko);
+      return n === null ? m : micCommaNum(n) + "℃";
+    });
     RECALL_FIX.forEach(function (p) { s = s.replace(p[0], p[1]); });
     s = s.replace(RECALL_NUM_UNIT_RE, function (m, ko) {
       const n = kwKo2num(ko);
       return n === null ? m : micCommaNum(n);
     });
+    // “25 도 씨” 처럼 한글 수 변환 뒤에 남은 숫자+도씨도 한 번 더 정리한다.
+    s = s.replace(/(\d+(?:\.\d+)?)\s*도\s*씨/g, "$1℃");
     return s;
   }
   /* ---------- 2순위 · 말로 단계 넘기기 ----------
@@ -1673,6 +1684,9 @@
         const txt = String((r[0] && r[0].transcript) || "");
         if (r.isFinal) {
           let say = micNorm(txt);
+          // 말로 채점 — “다시 채점”·“애매 채점”·“알겠음 채점”·“완벽 채점”은 메모에 남기지 않고 바로 채점한다.
+          const vgNow = voiceGradeMatch(say, false);
+          if (vgNow) { recallMic.restarts = 0; performVoiceGrade(vgNow.g); return; }
           let stopNow = false;
           if (RECALL_STOP_CMD.test(say)) { say = say.replace(RECALL_STOP_CMD, " "); stopNow = true; }
           const er = recallVoiceErase(say);
@@ -2158,6 +2172,8 @@
   let subOpen = {};
   let clauseOpen = {};   // 세부 주제별 조문 펼침 상태 (기억만, 저장 안 함)
   let cardStep = 0;   // 0 = 문제 · 1 = 두문자 · 2 = 정본 조문
+  let cardSkelOpen = false;   // 2026-12-17 ②단계 숫자·뼈대 힌트 펼침 — 카드가 바뀌면 자동으로 접힌다
+  let cardSkelCard = null;    // 마지막으로 ②단계 힌트를 연 카드 id
   let nftcFilter = "all";
   let nftcQuery = "";
   let nftcSort = "order";
@@ -2221,6 +2237,13 @@
   function show(next) {
     if (recallMic.active) recallMicStop(true, "");   // 탭을 옮기면 녹음을 멈춘다
     if (kwRecheck.active) kwRecheckStop("");
+    // 화면을 벗어나면 읽어주기·테이프 재생·음성 채점을 안전하게 정리한다.
+    if (next !== view) {
+      if (voiceGrade.active) voiceGradeStop("");
+      if (tapePlay) tapeStop(true, true);
+      if (next !== "cards") { ttsCancelSound(); ttsLastAutoCard = null; ttsCardOwner = null; }
+    }
+    if (next !== "drill") drillFromCard = null;       // 다른 탭으로 나가면 카드 복귀 지점도 끝난다
     tlClosePop();                                     // 타임라인 편집 팝오버도 닫는다
     if (view === "game" && next !== "game") gameOnLeave();
     if (next === "game" && view !== "game") gameOnEnter();
@@ -4419,12 +4442,17 @@
   function renderKitBody() {
     const box = $("#kitBody");
     if (!box) return;
-    if (kitTab === "tape") box.innerHTML = kitTape();
+    if (kitTab === "tape") {
+      box.innerHTML = kitTape();
+      if (ttsSupported()) tapeEnsureScripts();
+      if (tapePlay) tapePaint();
+    }
     else if (kitTab === "notes") box.innerHTML = kitNotes();
     else box.innerHTML = kitBackup();
   }
 
   function kitTape() {
+    if (ttsSupported()) ttsRefreshVoices();
     const nt = nextTape();
     const done = tapeDoneCount();
     const pct = Math.round(done / TAPES.length * 100);
@@ -4433,19 +4461,24 @@
       (nt ? esc(nt.ep) + ' · ' + esc(nt.name) + ' (NFTC ' + esc(nt.code) + ') — 트랙 1부터' : '모두 완료') +
       '</span><span class="ns">' + done + ' / ' + TAPES.length + ' 완료 · ' + pct + '%</span></div>';
     h += '<div class="bar" style="margin:0 0 12px"><i style="width:' + pct + '%"></i></div>';
-    h += '<div class="toolbar"><span class="xs muted">체크하면 오늘 날짜가 기록됩니다. 메모에 마지막 트랙을 남겨 두세요.</span></div>';
+    h += ttsHostHtml();
+    h += '<div class="toolbar"><span class="xs muted">체크하면 오늘 날짜가 기록됩니다. 메모에 마지막 트랙을 남겨 두세요. ▶ 듣기를 누르면 대본을 문단 단위로 소리 내어 읽습니다.</span></div>';
     h += '<div class="tlist">';
+    const canTts = ttsSupported();
     TAPES.forEach(t => {
       const s = S.tape[t.id];
       const isNext = nt && nt.id === t.id;
-      h += '<div class="trow' + (s.done ? " done" : "") + (isNext ? " next" : "") + '">' +
+      const playing = !!(tapePlay && tapePlay.tid === t.id && tapePlay.active);
+      h += '<div class="trow' + (s.done ? " done" : "") + (isNext ? " next" : "") + (playing ? " playing" : "") + '">' +
         '<button class="tick" type="button" data-act="tape-toggle" data-tape="' + esc(t.id) + '" aria-pressed="' + (s.done ? "true" : "false") + '" aria-label="' + esc(t.name) + ' 청취 완료">✓</button>' +
         '<span class="ep">' + esc(t.ep) + '</span>' +
         '<span class="tcode">' + esc(t.code) + '</span>' +
         '<span class="tname">' + esc(t.name) + (isNext ? ' <span class="badge info">다음</span>' : '') + '</span>' +
+        '<button class="tplay' + (playing ? " on" : "") + '" type="button" data-act="tape-play" data-tape="' + esc(t.id) + '" aria-pressed="' + (playing ? "true" : "false") + '"' + (canTts ? ' title="대본을 소리 내어 읽습니다"' : ' disabled title="이 브라우저는 읽어주기(TTS)를 지원하지 않습니다"') + '>' + (playing ? '⏹ 정지' : (canTts ? '▶ 듣기' : '🔇')) + '</button>' +
         '<span class="tdate">' + (s.done ? md(s.done) : '–') + '</span>' +
         '<input class="tmemo" type="text" maxlength="70" data-tmemo="' + esc(t.id) + '" placeholder="마지막 트랙 · 메모" value="' + esc(s.memo) + '" aria-label="' + esc(t.name) + ' 메모">' +
         '</div>';
+      if (playing) h += tapePlayerHtml(t);
     });
     h += '</div>';
     h += '<div class="note">대본은 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>, 할로겐화합물 및 불활성기체소화설비(107A)는 <b>5트랙</b>, 간이스프링클러설비(103A)는 <b>1트랙</b>, 화재조기진압용 스프링클러설비(103B)는 <b>2트랙</b>, 소화기구 및 자동소화장치(101)는 <b>6트랙</b>, 물분무소화설비(104)는 <b>2트랙</b>, 미분무소화설비(104A)는 <b>6트랙</b>을 따로 듣습니다.</div>';
@@ -4874,6 +4907,7 @@
   }
 
   function renderCards() {
+    if (ttsSupported()) ttsRefreshVoices();
     const tabBtn = (f, label) => '<button class="tab' + (cardFilter === f ? " on" : "") + '" type="button" data-act="card-filter" data-filter="' + f + '">' + label + ' <b>' + cardTabCount(f) + '</b></button>';
     const missN = cardTabCount("today-miss");
     const missTab = '<button class="tab miss' + (cardFilter === "today-miss" ? " on" : "") + (missN ? " hot" : "") + '" type="button" data-act="card-filter" data-filter="today-miss" title="오늘 모름·어려움으로 채점한 카드 — 저녁 10분 재확인">🌙 오늘 흔들림 <b>' + missN + '</b></button>';
@@ -4905,6 +4939,7 @@
       '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + ((cardFilter === "today" || cardFilter === "today-miss") ? ' style="display:none"' : '') + '>' +
       (showFutureCards ? '대기 카드 숨기기 (' + hid + '장)' : '대기 카드 포함 보기 (' + hid + '장)') + '</button>' +
       '<span class="xs muted kbonly">Space 단계 넘기기 · 1~4 난이도 · ←→ 카드 이동</span></div>';
+    h += ttsHostHtml(true);
 
     h += '<div class="deckbar"><div class="db-l"><b id="deckCount">–</b><span id="deckSub">–</span></div>' +
       '<div class="db-track"><i id="deckBar"></i></div>' +
@@ -5006,6 +5041,93 @@
     paintStage();
   }
 
+  /* ---------- 2026-12-17 ②단계 숫자·뼈대 힌트 ----------
+     카드 정본(body)을 항목·줄(블록)로 나눠, 각 블록에서 숫자·단위·등급·예외 키워드만
+     자동으로 뽑아 "1) 25㎡ · 1단위 · K급 / 2) 50㎡ · 600V · 750V" 처럼 압축한다.
+     정본 문장 전체는 보여 주지 않는다 — 숫자·단위·예외 단서만 짚어 주는 힌트다. */
+  const SKEL_NUM_RE = /\d[\d,]*(?:\.\d+)?\s*(?:㎡|m2|㎥|m3|제곱미터|세제곱미터|mm|cm|km|m|L|ℓ|리터|kg|MPa|kPa|Pa|kV|V|mA|A|kW|W|%|퍼센트|℃|시간|개월|분|초|일|년|층|단위|배|회)(?:\s*(?:이하|이상|미만|초과))?(?:\s*(?:은|는)?\s*\d+\s*개)?/g;
+  const SKEL_GRADE_RE = /[A-Za-z]급/g;
+  const SKEL_EX_RE = /그러하지\s*아니하다|다만|제외한다|제외|예외|한정|할\s*수\s*있다/g;
+  function skelPlain(html) {
+    return String(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function skelTokensOf(plain) {
+    const found = [];
+    const pushAll = function (re) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(plain)) !== null) {
+        let t = String(m[0]).replace(/\s+/g, " ").trim();
+        // 「10㎡ 이하는 1개」 → 「10㎡ 이하 1개」처럼 조사는 떼어 낸다.
+        t = t.replace(/(이하|이상|미만|초과)(은|는)\s*/g, "$1 ").trim();
+        if (t) found.push({ i: m.index, t: t });
+      }
+    };
+    pushAll(SKEL_NUM_RE);
+    pushAll(SKEL_GRADE_RE);
+    pushAll(SKEL_EX_RE);
+    found.sort(function (a, b) { return a.i - b.i || a.t.length - b.t.length; });
+    const out = [], seen = {};
+    found.forEach(function (o) {
+      const k = o.t.replace(/\s+/g, "");
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push(o.t);
+    });
+    return out;
+  }
+  function cardSkeletonHints(c) {
+    if (!c || !c.body) return [];
+    const parsed = splitClauseBlocks(c.body);
+    const blocks = [];
+    (parsed.blocks || []).forEach(function (b) {
+      const plain = skelPlain(b.plain != null ? b.plain : b.html);
+      if (plain) blocks.push(plain);
+    });
+    if (!blocks.length) {
+      const plain = skelPlain(c.body);
+      if (plain) blocks.push(plain);
+    }
+    const numLines = [], exLines = [];
+    blocks.forEach(function (plain) {
+      const toks = skelTokensOf(plain);
+      if (!toks.length) return;
+      const numToks = toks.filter(function (t) { return /\d/.test(t) || /[A-Za-z]급/.test(t); });
+      if (numToks.length) numLines.push(numToks.slice(0, 4));
+      else {
+        // '다만'만 홀로 남는 항목은 뼈대가 아닌 군더더기라 뺀다.
+        const exToks = toks.filter(function (t) { return t !== "다만"; });
+        if (exToks.length) exLines.push(exToks.slice(0, 4));
+      }
+    });
+    // 숫자·등급 토큰이 있는 항목을 먼저 보여 주고, 그런 항목이 없을 때만 예외 키워드만 있는 항목을 쓴다.
+    return numLines.length ? numLines : exLines;
+  }
+  function cardSkelHintHtml(c) {
+    const lines = cardSkeletonHints(c);
+    if (!lines.length) return '<span class="skel-none">숫자·수치 뼈대가 없는 조문입니다 — 두문자와 핵심 용어로 외우세요.</span>';
+    return lines.slice(0, 8).map(function (toks, i) {
+      return '<span class="skel-item"><b>' + (i + 1) + ')</b> ' + esc(toks.join(" · ")) + '</span>';
+    }).join('<span class="skel-sep" aria-hidden="true"> / </span>') +
+      (lines.length > 8 ? '<span class="skel-sep"> …</span>' : '');
+  }
+  /* 이 카드에 대응하는 소방링고 레슨(수작업 우선, 없으면 자동 생성). 숫자·계산 카드는 레슨이 없다. */
+  function cardDrillLesson(c) {
+    if (!c || !c.body || !c.title || !c.q) return null;
+    if (/^(num-|ta-|ins-)/.test(c.id)) return null;
+    return drillLessonForCard(c);
+  }
+  function cardDrillChipHtml(c) {
+    const lesson = cardDrillLesson(c);
+    if (!lesson) return "";
+    return '<button class="btn cd-drill chip" type="button" data-act="card-to-drill" data-id="' + esc(c.id) + '" title="이 조문을 소방링고 3단계(워밍업 → 핵심어 빈칸 → 어구 블록)로 먼저 익힙니다">🦉 이 조문 링고로 먼저 익히기</button>';
+  }
+  function cardDrillBtnHtml(c) {
+    const lesson = cardDrillLesson(c);
+    if (!lesson) return "";
+    return '<div class="card-drill-row"><button class="btn cd-drill" type="button" data-act="card-to-drill" data-id="' + esc(c.id) + '" title="이 조문을 소방링고 3단계(워밍업 → 핵심어 빈칸 → 어구 블록)로 먼저 익힙니다">🦉 이 조문 링고로 먼저 익히기</button></div>';
+  }
+
   function paintStage() {
     const box = $("#cardStage");
     if (!box) return;
@@ -5016,11 +5138,19 @@
 
     // 카드가 바뀌거나 단계를 넘기면(다음·이전·뒤집기·채점·필터 변경) 녹음을 멈춘다 — 말한 확정분은 recallDrafts 에 남는다.
     const curCard = deck.length ? deck[Math.max(0, Math.min(cardPos, deck.length - 1))] : null;
+    // ②단계 숫자·뼈대 힌트 — 카드가 바뀌거나 ②단계를 벗어나면 자동으로 다시 접는다.
+    const skelSame = cardSkelOpen && cardStep === 1 && curCard && curCard.id === cardSkelCard;
+    if (!skelSame) cardSkelOpen = false;
+    if (cardStep === 1 && curCard) cardSkelCard = curCard.id;
     if (recallMic.cardId) {
       if (!curCard || curCard.id !== recallMic.cardId || recallMic.step !== cardStep) recallMicStop(true, "");
     }
     // ③ 빠진 키워드 재인출 체크도 카드를 벗어나거나 단계가 바뀌면 닫는다(보는 동안만).
     if (kwRecheck.cardId && (!curCard || curCard.id !== kwRecheck.cardId || cardStep !== 2)) kwRecheckLeave();
+    // ③ 말로 채점 대기 상태도 카드·단계를 벗어나면 멈춘다.
+    if (voiceGrade.active && (!curCard || curCard.id !== voiceGrade.cardId || cardStep !== 2)) voiceGradeStop("");
+    // 다른 카드로 넘어가면 이전 카드 읽어주기를 끊는다.
+    if (ttsCardOwner && curCard && curCard.id !== ttsCardOwner && !tapePlay) { ttsCancelSound(); ttsCardOwner = null; }
 
     // 실수 유형 필터 때문에 덱이 비었을 때는 '오늘 다 했다'가 아니라 유형 안내를 보여 준다.
     if (!deck.length && missTagFilter) {
@@ -5095,7 +5225,7 @@
       '<span class="strack">트랙 ' + c.track + '</span>' +
       stepDots +
       '<span class="spacer"></span>' + missBadges + targetTag + weakTag + leechTag + dueTag +
-      '<span class="spos">' + (cardPos + 1) + ' / ' + deck.length + '</span></div>';
+      '<span class="spos">' + (cardPos + 1) + ' / ' + deck.length + '</span>' + cardDrillChipHtml(c) + '</div>';
 
     let h = "";
     const isCloze = (c.kind === "num" && c.clozeBody) || (clozeMode && c.body);
@@ -5152,6 +5282,10 @@
           ? '<div class="mnembig"><span>② 두문자</span><b>' + esc(c.hint) + '</b></div>' +
             '<div class="stepnote">이 두문자로 항목을 떠올린 뒤 정본 조문으로 확인하세요.</div>'
           : '<div class="mnembig none"><span>② 두문자</span><b>두문자 없음</b><em>표·숫자로 외우는 카드입니다</em></div>') +
+        '<div class="skel-hint" id="cardSkelHint">' +
+          '<button class="skel-toggle' + (cardSkelOpen ? ' on' : '') + '" id="cardSkelBtn" type="button" data-act="card-skel-toggle" aria-expanded="' + (cardSkelOpen ? 'true' : 'false') + '" aria-controls="cardSkelPanel">🔢 숫자·뼈대 힌트 보기</button>' +
+          '<div class="skel-panel" id="cardSkelPanel"' + (cardSkelOpen ? '' : ' hidden') + '>' + cardSkelHintHtml(c) + '</div>' +
+        '</div>' +
         '<div class="recall-wrap">' + recallToolsHtml(c) + '<textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 두문자를 보고 떠올린 키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
         '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>③ 정본 조문</b> 보기</div>' +
         '</article>';
@@ -5184,6 +5318,8 @@
             '</div>'
           : bodyHtml) +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
+        '<div class="tts-stage-row">' + cardDrillBtnInline(c) + ttsStageBtnsHtml(c) + '</div>' +
+        ttsStageHintHtml(c) +
         missTagBar(c.id) +
         '<div class="grades">' +
           GRADES.map(g => {
@@ -5220,6 +5356,11 @@
       recallClearBtnPaint();
     }
     paintDeckList(deck);
+    // 핸즈프리 — 카드가 바뀌어 ①문제 화면이 그려지면 문제를 자동으로 읽는다.
+    if (view === "cards" && ttsSupported() && ttsCfg.handsFree && (isCloze || cardStep === 0) && c.id !== ttsLastAutoCard) {
+      ttsLastAutoCard = c.id;
+      ttsReadQuestion(c);
+    }
   }
 
   function paintDeckList(deck) {
@@ -5507,6 +5648,482 @@
     }
   }
 
+  /* ================= 5.54 🔊 읽어주기(TTS) · 카드 핸즈프리 · 테이프 재생기 =================
+     2026-12-17h
+     · window.speechSynthesis 의 한국어 음성을 고른다 — Natural > SunHi/InJoon > Google > 기본.
+     · 배속(1.0x/1.25x/1.5x)·목소리·핸즈프리는 fx27_tts_cfg 한 키에만 가볍게 기억한다.
+     · 미지원 브라우저에서는 막대를 숨기고 조용히 안내만 남긴다(에러 없음).
+     · 테이프 대본(tapes-data.js)은 테이프 탭을 열 때만 지연 로드한다.
+     · 화면을 벗어나면 speechSynthesis.cancel() 로 안전하게 정리한다. */
+  const TTS_KEY = "fx27_tts_cfg";
+  const TTS_SPEEDS = [1.0, 1.25, 1.5];
+  function ttsSupported() {
+    return typeof window !== "undefined" && !!window.speechSynthesis &&
+      typeof window.speechSynthesis.speak === "function" &&
+      typeof window.SpeechSynthesisUtterance === "function";
+  }
+  function loadTtsCfg() {
+    const o = readJSON(TTS_KEY);
+    const r = o && Number(o.rate);
+    return {
+      voiceURI: o && typeof o.voiceURI === "string" ? o.voiceURI : "",
+      rate: TTS_SPEEDS.indexOf(r) >= 0 ? r : 1.0,
+      handsFree: !!(o && o.handsFree)
+    };
+  }
+  let ttsCfg = loadTtsCfg();
+  let ttsVoices = [];
+  let ttsLastAutoCard = null;    // 핸즈프리로 문제를 마지막으로 읽은 카드 id
+  let ttsCardOwner = null;       // 카드 읽어주기 중인 카드 id (다른 카드로 넘어가면 cancel)
+  function saveTtsCfg() { lsSet(TTS_KEY, JSON.stringify(ttsCfg)); }
+  function ttsRateLabel(r) {
+    const n = Number(r);
+    return (n === 1.25 ? "1.25" : n === 1.5 ? "1.5" : "1.0") + "x";
+  }
+  function ttsScore(v) {
+    const n = String((v && v.name) || "");
+    if (/natural/i.test(n)) return 4;
+    if (/sunhi/i.test(n)) return 3;
+    if (/injoon/i.test(n)) return 3;
+    if (/google/i.test(n)) return 2;
+    return 0;
+  }
+  function ttsKoreanVoices() {
+    const ko = (ttsVoices || []).filter(function (v) {
+      const lang = String((v && v.lang) || "").toLowerCase();
+      return lang === "ko" || lang.indexOf("ko-") === 0 || lang.indexOf("ko_") === 0;
+    });
+    return ko.map(function (v, i) { return { v: v, i: i, s: ttsScore(v) }; })
+      .sort(function (a, b) { return b.s - a.s || a.i - b.i; })
+      .map(function (x) { return x.v; });
+  }
+  function ttsVoiceKey(v) { return v ? String(v.voiceURI || v.name || "") : ""; }
+  function ttsPickVoice() {
+    const ko = ttsKoreanVoices();
+    if (!ko.length) return null;
+    if (ttsCfg.voiceURI) {
+      const hit = ko.filter(function (v) { return ttsVoiceKey(v) === ttsCfg.voiceURI; })[0];
+      if (hit) return hit;
+    }
+    return ko[0];
+  }
+  function ttsBarHtml(withCardCtl) {
+    if (!ttsSupported()) {
+      return '<div class="tts-bar unsupported" role="status"><span class="tts-l">🔇 읽어주기</span>' +
+        '<span class="xs muted">이 브라우저는 음성 읽어주기(TTS)를 지원하지 않습니다 — 크롬·사파리·엣지에서 쓸 수 있어요.</span></div>';
+    }
+    const ko = ttsKoreanVoices();
+    const cur = ttsPickVoice();
+    let vh;
+    if (ko.length >= 2) {
+      vh = '<label class="tts-f">목소리 <select data-tts-voice aria-label="읽어주기 목소리">' +
+        ko.map(function (v) {
+          const key = ttsVoiceKey(v);
+          return '<option value="' + esc(key) + '"' + (cur && key === ttsVoiceKey(cur) ? ' selected' : '') + '>' +
+            esc(v.name) + (v.lang ? ' (' + esc(v.lang) + ')' : '') + '</option>';
+        }).join('') + '</select></label>';
+    } else {
+      vh = '<span class="tts-voice-name" title="한국어 음성">' + (cur ? esc(cur.name) : '한국어 음성 없음') + '</span>';
+    }
+    return '<div class="tts-bar" role="group" aria-label="읽어주기 설정">' +
+      '<span class="tts-l">🔊 읽어주기</span>' +
+      (withCardCtl
+        ? '<button class="mic-btn tts-btn" id="cardReadQBtn" type="button" data-act="tts-card-q" title="현재 카드 문제를 소리 내어 읽습니다">🔊 문제 듣기</button>' +
+          '<button class="mic-btn tts-btn hf' + (ttsCfg.handsFree ? " on" : "") + '" id="cardHFBtn" type="button" data-act="tts-handsfree" aria-pressed="' + (ttsCfg.handsFree ? "true" : "false") + '" title="켜 두면 카드를 넘길 때 문제를 자동으로 읽어 줍니다">🎧 핸즈프리' + (ttsCfg.handsFree ? " ON" : "") + '</button>'
+        : '') +
+      '<label class="tts-f">배속 <select data-tts-rate aria-label="읽어주기 배속">' +
+      TTS_SPEEDS.map(function (r) {
+        return '<option value="' + r + '"' + (Number(ttsCfg.rate) === r ? ' selected' : '') + '>' + ttsRateLabel(r) + '</option>';
+      }).join('') +
+      '</select></label>' + vh +
+      '</div>';
+  }
+  function ttsHostHtml(withCardCtl) {
+    return '<div class="tts-host" data-tts-host="' + (withCardCtl ? "cards" : "bar") + '">' + ttsBarHtml(withCardCtl) + '</div>';
+  }
+  function ttsSyncBars() {
+    $$("[data-tts-host]").forEach(function (h) { h.innerHTML = ttsBarHtml(h.getAttribute("data-tts-host") === "cards"); });
+  }
+  function ttsRefreshVoices() {
+    if (!ttsSupported()) { ttsVoices = []; return; }
+    try { ttsVoices = window.speechSynthesis.getVoices() || []; } catch (e) { ttsVoices = []; }
+    ttsSyncBars();
+  }
+  function ttsVoicesInit() {
+    if (!ttsSupported()) return;
+    ttsRefreshVoices();
+    try {
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", ttsRefreshVoices);
+      }
+    } catch (e) {}
+  }
+  function ttsCancelSound() {
+    if (!ttsSupported()) return;
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+  function ttsSpeakOnce(text) {
+    if (!ttsSupported()) { toast("이 브라우저는 음성 읽어주기(TTS)를 지원하지 않습니다"); return null; }
+    const s = String(text || "").trim();
+    if (!s) return null;
+    ttsCancelSound();
+    let u;
+    try { u = new window.SpeechSynthesisUtterance(s); } catch (e) { return null; }
+    const v = ttsPickVoice();
+    if (v) { try { u.voice = v; } catch (e) {} u.lang = v.lang || "ko-KR"; } else u.lang = "ko-KR";
+    u.rate = Number(ttsCfg.rate) || 1;
+    u.pitch = 1; u.volume = 1;
+    try { window.speechSynthesis.speak(u); } catch (e) { return null; }
+    return u;
+  }
+  function cardCurrent() {
+    const deck = cardDeck();
+    if (!deck.length) return null;
+    return deck[Math.max(0, Math.min(cardPos, deck.length - 1))];
+  }
+  function ttsReadQuestion(c) {
+    if (!c) return;
+    ttsCardOwner = c.id;
+    ttsSpeakOnce("문제. " + String(c.q || "").trim());
+  }
+  function cardBodySpeechText(c) {
+    if (!c) return "";
+    const parsed = splitClauseBlocks(c.body || "");
+    const arr = [];
+    (parsed.blocks || []).forEach(function (b) {
+      const plain = skelPlain(b.plain != null ? b.plain : b.html);
+      if (plain) arr.push(plain);
+    });
+    if (!arr.length) {
+      const plain = skelPlain(c.body || "");
+      if (plain) arr.push(plain);
+    }
+    return arr.join(" ");
+  }
+  function ttsSpeakMissKeywords() {
+    const c = cardCurrent();
+    if (!c) return;
+    ttsCardOwner = c.id;
+    const draft = (recallDrafts[c.id] || "").trim();
+    const reExtra = kwRecheckExtra(c.id);
+    const cmpText = (draft + (reExtra ? "\n" + reExtra : "")).trim();
+    if (!cmpText) { ttsSpeakOnce("아직 적은 인출이 없습니다. 먼저 문제를 떠올려 적어 보세요."); return; }
+    const kcmp = kwCompare(c, cmpText);
+    if (kcmp && kcmp.miss.length) {
+      ttsSpeakOnce("빠진 키워드는 " + kcmp.miss.map(function (k) { return k.raw; }).join(", ") + "입니다.");
+    } else {
+      ttsSpeakOnce("모두 맞혔습니다.");
+    }
+  }
+
+  /* ---------- 말로 채점 ----------
+     마이크가 켜져 있을 때 "다시 채점·애매 채점·알겠음 채점·완벽 채점"을 알아듣고,
+     ③ 정본 화면의 '🎤 말로 채점' 대기 상태에서는 "다시·애매·알겠음·완벽" 한 마디로도 채점한다. */
+  const voiceGrade = { active: false, want: false, rec: null, cardId: null, msg: "", restarts: 0 };
+  const VOICE_GRADE_SUFFIX = [
+    { re: /(?:다시|모름)\s*채점/, g: 0 },
+    { re: /(?:애매|어려움)\s*채점/, g: 1 },
+    { re: /(?:알겠음|좋음)\s*채점/, g: 2 },
+    { re: /완벽\s*채점/, g: 3 }
+  ];
+  const VOICE_GRADE_WORD = [
+    { re: /^(?:다시|모름)$/, g: 0 },
+    { re: /^(?:애매|어려움)$/, g: 1 },
+    { re: /^(?:알겠음|좋음)$/, g: 2 },
+    { re: /^완벽$/, g: 3 }
+  ];
+  function voiceGradeNorm(raw) {
+    return micNorm(raw).replace(/[.,!?~]/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function voiceGradeMatch(raw, allowBare) {
+    const t = voiceGradeNorm(raw);
+    if (!t) return null;
+    for (let i = 0; i < VOICE_GRADE_SUFFIX.length; i++) {
+      if (VOICE_GRADE_SUFFIX[i].re.test(t)) return { g: VOICE_GRADE_SUFFIX[i].g };
+    }
+    if (allowBare) {
+      for (let i = 0; i < VOICE_GRADE_WORD.length; i++) {
+        if (VOICE_GRADE_WORD[i].re.test(t)) return { g: VOICE_GRADE_WORD[i].g };
+      }
+    }
+    return null;
+  }
+  function performVoiceGrade(g) {
+    const c = cardCurrent();
+    if (!c || !GRADES[g]) return false;
+    if (recallMic.active) recallMicStop(true, "");
+    if (voiceGrade.active) voiceGradeStop("");
+    gradeCard(c, g);
+    return true;
+  }
+  function voiceGradeStart() {
+    const Ctor = recallMicCtor();
+    if (!Ctor) { toast(RECALL_MIC_NOSUP); return; }
+    if (voiceGrade.active) return;
+    if (cardStep !== 2) { toast("③ 정본 조문 화면에서만 말로 채점할 수 있어요"); return; }
+    const id = paintedCardId;
+    if (!id) return;
+    voiceGrade.active = true; voiceGrade.want = true; voiceGrade.cardId = id;
+    voiceGrade.msg = ""; voiceGrade.restarts = 0;
+    let rec;
+    try { rec = new Ctor(); } catch (e) { voiceGrade.active = false; voiceGrade.want = false; toast(RECALL_MIC_NOSUP); return; }
+    try { rec.lang = "ko-KR"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1; } catch (e) {}
+    rec.onresult = function (ev) {
+      if (voiceGrade.rec !== rec) return;
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (!r || !r.isFinal) continue;
+        const txt = String((r[0] && r[0].transcript) || "");
+        const vg = voiceGradeMatch(txt, true);
+        if (vg) { voiceGrade.restarts = 0; performVoiceGrade(vg.g); return; }
+      }
+    };
+    rec.onerror = function (ev) {
+      if (voiceGrade.rec !== rec) return;
+      const err = ev && ev.error ? String(ev.error) : "";
+      if (err === "not-allowed" || err === "service-not-allowed") voiceGradeStop(RECALL_MIC_DENY);
+      else if (err === "audio-capture") voiceGradeStop(RECALL_MIC_NOCAP);
+    };
+    rec.onend = function () {
+      if (voiceGrade.rec !== rec || !voiceGrade.want) return;
+      voiceGrade.restarts += 1;
+      if (voiceGrade.restarts > 40) { voiceGradeStop(RECALL_MIC_STOPPED); return; }
+      setTimeout(function () {
+        if (voiceGrade.rec !== rec || !voiceGrade.want) return;
+        try { rec.start(); } catch (e) { voiceGradeStop(RECALL_MIC_STOPPED); }
+      }, 150);
+    };
+    voiceGrade.rec = rec;
+    try { rec.start(); } catch (e) { voiceGrade.rec = null; voiceGrade.active = false; voiceGrade.want = false; toast(RECALL_MIC_STOPPED); return; }
+    paintStage();
+  }
+  function voiceGradeStop(msg) {
+    const was = voiceGrade.active;
+    voiceGrade.want = false; voiceGrade.active = false;
+    const rec = voiceGrade.rec; voiceGrade.rec = null;
+    if (rec) { try { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.stop(); } catch (e) {} }
+    voiceGrade.msg = msg || "";
+    if (msg) toast(msg);
+    if (was && paintedCardId) {
+      const btn = $("#voiceGradeBtn"), st = $("#voiceGradeState");
+      if (btn) { btn.classList.remove("on"); btn.setAttribute("aria-pressed", "false"); btn.textContent = "🎤 말로 채점"; }
+      if (st) { st.textContent = msg || ""; st.classList.remove("on"); }
+      const hint = $("#voiceGradeHint"); if (hint) hint.hidden = true;
+    }
+  }
+  function voiceGradeToggle() {
+    if (voiceGrade.active) { voiceGradeStop(""); paintStage(); return; }
+    voiceGradeStart();
+  }
+  function cardDrillBtnInline(c) { return cardDrillBtnHtml(c); }
+  function ttsStageBtnsHtml(c) {
+    if (!ttsSupported()) return "";
+    const vgOn = !!(voiceGrade.active && voiceGrade.cardId === c.id && cardStep === 2);
+    return '<button class="mic-btn tts-btn" type="button" data-act="tts-miss-kw" title="빠진 키워드만 짚어 읽습니다">🔊 빠진 키워드 듣기</button>' +
+      '<button class="mic-btn tts-btn" type="button" data-act="tts-read-body" title="정본 조문을 처음부터 끝까지 읽습니다">🔊 정본 읽기</button>' +
+      '<button class="mic-btn grade-mic' + (vgOn ? " on" : "") + '" id="voiceGradeBtn" type="button" data-act="voice-grade-toggle" aria-pressed="' + (vgOn ? "true" : "false") + '" title="‘다시’·‘애매’·‘알겠음’·‘완벽’이라고 말해 채점합니다">' + (vgOn ? "■ 말로 채점 중지" : "🎤 말로 채점") + '</button>' +
+      '<span class="mic-state' + (vgOn ? " on" : "") + '" id="voiceGradeState" role="status" aria-live="polite">' + esc(vgOn ? (voiceGrade.msg || "듣는 중… ‘다시·애매·알겠음·완벽’") : (voiceGrade.msg || "")) + '</span>';
+  }
+  function ttsStageHintHtml(c) {
+    if (!ttsSupported()) return "";
+    const vgOn = !!(voiceGrade.active && voiceGrade.cardId === c.id && cardStep === 2);
+    return vgOn ? '<div class="mic-hint" id="voiceGradeHint">음성 채점: “다시” · “애매” · “알겠음” · “완벽” (또는 “다시 채점”) — 이 화면에서만 동작합니다.</div>' : '';
+  }
+
+  /* ---------- 테이프 탭 ▶ 바로 듣기 재생기 ----------
+     tapes-data.js({ 테이프: { title, tracks:[{ n, t, p:[문단...] }] } })는 테이프 탭을 열 때 지연 로드.
+     문단(>240자는 문장 경계로 잘라) 단위로 utterance 를 이어 읽고, 현재 트랙·문단을 강조한다. */
+  const TAPE_DATA_SRC = "tapes-data.js?v=20261217h";
+  let tapeScripts = (typeof window !== "undefined" && window.FX_TAPE_SCRIPTS) ? window.FX_TAPE_SCRIPTS : null;
+  let tapeScriptsLoading = null;
+  let tapePlay = null;   // { tid, flat:[{ti,pi,t}], idx, active, paused, token, utter }
+  let tapeToken = 0;
+  function tapeEnsureScripts(cb) {
+    if (tapeScripts) { if (cb) cb(true); return; }
+    if (typeof document === "undefined") { if (cb) cb(false); return; }
+    if (!tapeScriptsLoading) {
+      tapeScriptsLoading = new Promise(function (resolve) {
+        const s = document.createElement("script");
+        s.src = TAPE_DATA_SRC;
+        s.async = true;
+        s.onload = function () {
+          tapeScripts = window.FX_TAPE_SCRIPTS || null;
+          if (!tapeScripts) tapeScriptsLoading = null;
+          resolve(!!tapeScripts);
+          if (tapeScripts && view === "kit" && kitTab === "tape") { renderKitBody(); if (tapePlay) tapePaint(); }
+        };
+        s.onerror = function () { tapeScriptsLoading = null; resolve(false); };
+        document.head.appendChild(s);
+      });
+    }
+    tapeScriptsLoading.then(function (ok) { if (cb) cb(ok); });
+  }
+  function tapeChunks(txt) {
+    const s = String(txt || "").trim();
+    if (!s) return [];
+    if (s.length <= 240) return [s];
+    const parts = s.match(/[^.!?。！？]+[.!?。！？]?/g) || [s];
+    const out = [];
+    let buf = "";
+    parts.forEach(function (p) {
+      p = p.trim(); if (!p) return;
+      if (buf && (buf + " " + p).length > 240) { out.push(buf); buf = p; }
+      else buf = buf ? buf + " " + p : p;
+    });
+    if (buf) out.push(buf);
+    const res = [];
+    out.forEach(function (x) {
+      while (x.length > 300) { res.push(x.slice(0, 280)); x = x.slice(280); }
+      if (x) res.push(x);
+    });
+    return res;
+  }
+  function tapeFlatFrom(data, fromTi) {
+    const out = [];
+    const start = Math.max(0, Number(fromTi) || 0);
+    (data.tracks || []).forEach(function (trk, ti) {
+      if (ti < start) return;
+      (trk.p || []).forEach(function (para, pi) {
+        tapeChunks(para).forEach(function (chunk) { out.push({ ti: ti, pi: pi, t: chunk }); });
+      });
+    });
+    return out;
+  }
+  function tapePlayStart(tid, fromTi) {
+    if (!ttsSupported()) { toast("이 브라우저는 음성 읽어주기(TTS)를 지원하지 않습니다"); return; }
+    tapeEnsureScripts(function (ok) {
+      if (!ok) { toast("테이프 대본을 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요"); return; }
+      const data = tapeScripts && tapeScripts[tid];
+      if (!data) { toast("이 테이프의 대본을 찾지 못했습니다"); return; }
+      if (view !== "kit" || kitTab !== "tape") return;
+      if (tapePlay) tapeStop(true, true);
+      const flat = tapeFlatFrom(data, fromTi || 0);
+      if (!flat.length) { toast("이 테이프에는 읽을 대본이 없습니다"); return; }
+      tapePlay = { tid: tid, flat: flat, idx: 0, active: true, paused: false, token: (tapeToken += 1), utter: null };
+      renderKitBody();
+      tapePlayNext();
+    });
+  }
+  function tapePlayNext() {
+    if (!tapePlay || !tapePlay.active) return;
+    if (tapePlay.idx >= tapePlay.flat.length) { tapeFinish(); return; }
+    const it = tapePlay.flat[tapePlay.idx];
+    const token = tapePlay.token;
+    let u;
+    try { u = new window.SpeechSynthesisUtterance(it.t); } catch (e) { tapeStop(true); return; }
+    const v = ttsPickVoice();
+    if (v) { try { u.voice = v; } catch (e) {} u.lang = v.lang || "ko-KR"; } else u.lang = "ko-KR";
+    u.rate = Number(ttsCfg.rate) || 1;
+    u.pitch = 1; u.volume = 1;
+    u.onend = function () {
+      if (!tapePlay || tapePlay.token !== token || !tapePlay.active) return;
+      tapePlay.utter = null;
+      tapePlay.idx += 1;
+      if (tapePlay.idx >= tapePlay.flat.length) { tapeFinish(); return; }
+      tapePaint();
+      tapePlayNext();
+    };
+    u.onerror = function () {
+      if (!tapePlay || tapePlay.token !== token || !tapePlay.active) return;
+      tapePlay.utter = null;
+      tapePlay.idx += 1;
+      if (tapePlay.idx >= tapePlay.flat.length) { tapeFinish(); return; }
+      tapePaint();
+      tapePlayNext();
+    };
+    tapePlay.utter = u;
+    tapePaint();
+    try { window.speechSynthesis.speak(u); }
+    catch (e) { tapeStop(true); }
+  }
+  function tapeFinish() {
+    if (!tapePlay) return;
+    tapePlay = null;
+    tapeToken += 1;
+    toast("테이프 대본을 끝까지 읽었습니다 — 다 들었으면 ✓ 완료를 체크하세요");
+    if (view === "kit" && kitTab === "tape") renderKitBody();
+  }
+  function tapeStop(quiet, noRender) {
+    const was = !!(tapePlay && tapePlay.active);
+    if (tapePlay) { tapePlay.active = false; tapePlay = null; }
+    tapeToken += 1;
+    ttsCancelSound();
+    if (!quiet && was) toast("읽어주기를 멈췄습니다");
+    if (!noRender && view === "kit" && kitTab === "tape") renderKitBody();
+  }
+  function tapePauseToggle() {
+    if (!tapePlay || !tapePlay.active) return;
+    tapePlay.paused = !tapePlay.paused;
+    try {
+      if (tapePlay.paused) { if (typeof window.speechSynthesis.pause === "function") window.speechSynthesis.pause(); }
+      else { if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume(); }
+    } catch (e) {}
+    tapePaint();
+  }
+  function tapeSkipNext() {
+    if (!tapePlay || !tapePlay.active) return;
+    tapePlay.token = (tapeToken += 1);
+    tapePlay.idx += 1;
+    ttsCancelSound();
+    if (tapePlay.idx >= tapePlay.flat.length) { tapeFinish(); return; }
+    tapePlayNext();
+  }
+  function tapePaint() {
+    if (!tapePlay) return;
+    const it = tapePlay.flat[tapePlay.idx];
+    const player = $("#tapePlayer");
+    const data = tapeScripts && tapeScripts[tapePlay.tid];
+    if (!player || !data || !it) return;
+    const tr = data.tracks[it.ti];
+    if (!tr) return;
+    const prog = $("#tapeProg");
+    if (prog) prog.textContent = (tr.n ? "트랙 " + tr.n : "인사말") + " · " + tr.t + " · " + (it.pi + 1) + "/" + tr.p.length;
+    const now = $("#tapeNow");
+    if (now) now.textContent = it.t;
+    $$("#tapePlayer .tpp").forEach(function (el) {
+      const on = +el.getAttribute("data-ti") === it.ti && +el.getAttribute("data-pi") === it.pi;
+      el.classList.toggle("on", on);
+      if (on && el.scrollIntoView) { try { el.scrollIntoView({ block: "nearest" }); } catch (e) {} }
+    });
+    $$("#tapePlayer .tptrk").forEach(function (el) {
+      el.classList.toggle("on", +el.getAttribute("data-ti") === it.ti);
+    });
+    const pb = $("#tapePlayer [data-act='tape-pause']");
+    if (pb) pb.textContent = tapePlay.paused ? "▶ 계속" : "⏸ 일시정지";
+  }
+  function tapePlayerHtml(t) {
+    const data = tapeScripts && tapeScripts[t.id];
+    if (!data) return '<div class="tplayer loading">대본을 불러오는 중…</div>';
+    const p = tapePlay && tapePlay.tid === t.id ? tapePlay : null;
+    const cur = p && p.flat[p.idx] ? p.flat[p.idx] : null;
+    const curTi = cur ? cur.ti : 0, curPi = cur ? cur.pi : 0;
+    const tr0 = data.tracks[curTi] || data.tracks[0];
+    let h = '<div class="tplayer" id="tapePlayer" data-tape="' + esc(t.id) + '">';
+    h += '<div class="tp-head">' +
+      '<button class="btn primary tp-btn" type="button" data-act="tape-pause">' + (p && p.paused ? "▶ 계속" : "⏸ 일시정지") + '</button>' +
+      '<button class="btn tp-btn" type="button" data-act="tape-stop">⏹ 정지</button>' +
+      '<button class="btn tp-btn" type="button" data-act="tape-next">⏭ 다음 문단</button>' +
+      '<span class="tp-prog" id="tapeProg">' + esc((tr0.n ? "트랙 " + tr0.n : "인사말") + " · " + tr0.t + " · " + (curPi + 1) + "/" + (tr0.p ? tr0.p.length : 0)) + '</span>' +
+      '<span class="spacer"></span>' +
+      '<span class="xs muted">배속 ' + ttsRateLabel(ttsCfg.rate) + ' · 문단 단위로 읽습니다</span>' +
+      '</div>';
+    h += '<div class="tp-now" id="tapeNow" aria-live="polite">' + esc(cur ? cur.t : ((data.tracks[0].p || [])[0] || "")) + '</div>';
+    h += '<div class="tp-tracks" id="tapeTracks">';
+    data.tracks.forEach(function (trk, ti) {
+      const on = p && ti === curTi;
+      h += '<div class="tptrk' + (on ? " on" : "") + '" data-ti="' + ti + '">' +
+        '<div class="tptrk-h"><span class="tptrk-n">' + (trk.n ? "트랙 " + trk.n : "인사말") + '</span><b>' + esc(trk.t) + '</b>' +
+        '<button class="tptrk-play" type="button" data-act="tape-play-track" data-tape="' + esc(t.id) + '" data-ti="' + ti + '">▶ 이 트랙부터</button></div>';
+      (trk.p || []).forEach(function (para, pi) {
+        const pon = p && ti === curTi && pi === curPi;
+        h += '<p class="tpp' + (pon ? " on" : "") + '" data-ti="' + ti + '" data-pi="' + pi + '">' + esc(para) + '</p>';
+      });
+      h += '</div>';
+    });
+    h += '</div></div>';
+    return h;
+  }
+
   /* ================= 5.55 두문자 퍼즐 (🎮 게임) =================
      · 문제 풀은 cards.js 의 hint 를 그때그때 읽어 만든다 — 새 단원·카드를 추가하면 게임에도 자동으로 들어온다.
      · 점수·콤보·최단 시간은 fx27_game_stats 한 키에만 쌓는다.
@@ -5532,6 +6149,63 @@
   /* 단원 코드 → 표시 이름 */
   function gameCodeLabel(code) {
     return "NFTC " + code;
+  }
+  /* ---------- 2026-12-17 게임 스마트 필터 (🔥 흔들린 조문 · 🔢 숫자·수치 약점) ----------
+     새 저장 키를 만들지 않고 fx27_cards(암기카드 상태)만 읽어 출제 범위를 좁힌다.
+     · 흔들린 조문 = lapses > 0(오답 누적) 또는 최근 난이도 다시(0)·어려움(1), 재학습 대기, 오늘 흔들림
+     · 숫자·수치 약점 = '걸린 포인트' 태그(missTags)에 num 이 찍힌 카드 */
+  const GAME_SMART_UNITS = [
+    { code: "wobble", label: "🔥 흔들린 조문", empty: "아직 흔들린 조문이 없습니다 — 전체 문제로 플레이할 수 있어요" },
+    { code: "numweak", label: "🔢 숫자·수치 약점", empty: "아직 숫자·수치 약점으로 표시한 조문이 없습니다 — 전체 문제로 플레이할 수 있어요" }
+  ];
+  function gameSmartDef(code) {
+    for (let i = 0; i < GAME_SMART_UNITS.length; i++) if (GAME_SMART_UNITS[i].code === code) return GAME_SMART_UNITS[i];
+    return null;
+  }
+  function gameWobbleSet() {
+    const d = today();
+    const set = {};
+    CARDS.forEach(function (c) {
+      const st = S.cards[c.id];
+      if (!st) return;
+      if ((Number(st.lapses) || 0) > 0 || st.grade === 0 || st.grade === 1 || st.relearn ||
+          st.todayMiss === d || (st.last === d && (st.grade === 0 || st.grade === 1))) set[c.id] = true;
+    });
+    return set;
+  }
+  function gameNumWeakSet() {
+    const set = {};
+    CARDS.forEach(function (c) {
+      const st = S.cards[c.id];
+      if (st && Array.isArray(st.missTags) && st.missTags.indexOf("num") >= 0) set[c.id] = true;
+    });
+    return set;
+  }
+  function gameSmartSetFor(code) {
+    if (code === "wobble") return gameWobbleSet();
+    if (code === "numweak") return gameNumWeakSet();
+    return null;
+  }
+  function gameSmartMatch() { return gameSmartSetFor(gameUnit); }
+  function gameUnitName(code) {
+    if (code === "all") return "전체 단원";
+    const sd = gameSmartDef(code);
+    if (sd) return sd.label;
+    return gameCodeLabel(code) + " 단원";
+  }
+  function gameSmartCount(code) {
+    const sm = gameSmartSetFor(code);
+    if (!sm) return 0;
+    const gcards = gameAllCards();
+    let n = 0;
+    CARDS.forEach(function (c) {
+      if (!sm[c.id]) return;
+      const ab = gcards.some(function (x) { return x.id === c.id; }) && gamePlayable(c);
+      const cl = TIME_BANK.some(function (q) { return q.cardId === c.id; });
+      const ins = INSPECT_BANK.some(function (q) { return q.cardId === c.id; });
+      if (ab || cl || ins) n++;
+    });
+    return n;
   }
   /* 한 판은 '선택한 단원 전체'를 카드 순서대로 끝까지 도는 것이 기본이다(랜덤 5문제로 끊지 않는다). */
   const GAME_PAIR_N = 4;       // 모드 B 한 라운드 짝 수 — 단원 전체를 4쌍씩 이어서 완주
@@ -5725,18 +6399,26 @@
   }
   function gamePool() {
     const all = gameAllCards();
+    const sm = gameSmartMatch();
+    if (sm) return all.filter(c => sm[c.id]);
     return gameUnit === "all" ? all : all.filter(c => c.code === gameUnit);
   }
   function gameProblems() { return gamePool().filter(gamePlayable); }
   function gameUnitCount(code) {
+    const sm = gameSmartSetFor(code);
+    if (sm) return gameAllCards().filter(c => sm[c.id] && gamePlayable(c)).length;
     return gameAllCards().filter(c => (code === "all" || c.code === code) && gamePlayable(c)).length;
   }
 
   // 모드 C 문항 — cards.js 의 FX_TIMEATTACK 에서 단원별로 고른다.
   function gameCProblems() {
+    const sm = gameSmartMatch();
+    if (sm) return TIME_BANK.filter(q => sm[q.cardId]);
     return TIME_BANK.filter(q => gameUnit === "all" || q.code === gameUnit);
   }
   function gameCUnitCount(code) {
+    const sm = gameSmartSetFor(code);
+    if (sm) return TIME_BANK.filter(q => sm[q.cardId]).length;
     return TIME_BANK.filter(q => code === "all" || q.code === code).length;
   }
 
@@ -6227,9 +6909,13 @@
   const INSPECT_ACE = 0.95;      // 특급 점검관 — 판정 적중률 95% 이상
 
   function gameDProblems() {
+    const sm = gameSmartMatch();
+    if (sm) return INSPECT_BANK.filter(q => sm[q.cardId]);
     return INSPECT_BANK.filter(q => gameUnit === "all" || q.unit === gameUnit);
   }
   function gameDUnitCount(code) {
+    const sm = gameSmartSetFor(code);
+    if (sm) return INSPECT_BANK.filter(q => sm[q.cardId]).length;
     return INSPECT_BANK.filter(q => code === "all" || q.unit === code).length;
   }
   // 등급은 적합/부적합 판정을 몇 % 맞혔는지로 낸다(이유까지 맞힌 건수는 점수에 반영).
@@ -6494,6 +7180,11 @@
       h += '<button class="tab' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '" title="모드 A·B 두문자 카드 ' + gameUnitCount(u.code) + '장 · 모드 C 출제 문항 ' + gameCUnitCount(u.code) + '개 · 모드 D 현장 ' + gameDUnitCount(u.code) + '건">' +
         esc(u.label) + ' <b>' + gameUnitCount(u.code) + '</b></button>';
     });
+    GAME_SMART_UNITS.forEach(u => {
+      const n = gameSmartCount(u.code);
+      h += '<button class="tab smart' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '" title="' + esc(u.label) + ' — 이 조건에 맞는 조문만 모아 게임 출제 · ' + n + '개">' +
+        esc(u.label) + ' <b>' + n + '</b></button>';
+    });
     h += '</div><span class="xs muted">게임 기록은 암기카드 복습 일정(fx27_cards)과 분리된 <code>fx27_game_stats</code>에만 저장됩니다</span></div>';
     h += '<div id="gameStage"></div>';
     h += gameRecordsHtml();
@@ -6510,7 +7201,7 @@
   function gameRecordsHtml() {
     const a = gameRecA(), b = gameRecB(), c = gameRecC(), d = gameRecD();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
-    const unitLabel = gameUnit === "all" ? "전체 단원" : gameCodeLabel(gameUnit) + " 단원";
+    const unitLabel = gameUnitName(gameUnit);
     let h = '<div class="sec"><div class="sec-head"><h2>게임 기록</h2><span class="sub">' + esc(unitLabel) + ' · 이 브라우저에만</span></div><div class="stats grec">';
     h += '<div class="stat blue"><div class="k">모드 A 최고 점수</div><div class="v">' + a.bestScore + '<small>점</small></div><div class="s">최대 콤보 ' + a.bestCombo + ' · ' + a.plays + '판</div></div>';
     h += '<div class="stat green"><div class="k">모드 B 최단 시간</div><div class="v">' + esc(bt) + '<small>초</small></div><div class="s">' + b.plays + '판 · 실수 1회당 +2초</div></div>';
@@ -6529,16 +7220,37 @@
     else if (gameMode === "B" && gameB) box.innerHTML = gameB.done ? gameBResultHtml() : gameBBoardHtml();
     else if (gameMode === "C" && gameC) box.innerHTML = gameC.ended ? gameCResultHtml() : gameCProblemHtml();
     else if (gameMode === "D" && gameD) box.innerHTML = gameD.ended ? gameDResultHtml() : gameDProblemHtml();
-    else box.innerHTML = gameMenuHtml();
+    else {
+      // 스마트 필터(🔥 흔들린 조문·🔢 숫자·수치 약점)에 맞는 문제가 0개면 빈 화면 대신 안내와 전체 전환 버튼
+      const sm = gameSmartMatch();
+      const zero = sm && !gameProblems().length && !gameCProblems().length && !gameDProblems().length;
+      box.innerHTML = zero ? gameSmartEmptyHtml() : gameMenuHtml();
+    }
+  }
+
+  function gameSmartEmptyHtml() {
+    const sd = gameSmartDef(gameUnit) || { label: gameUnitName(gameUnit), empty: "조건에 맞는 문제가 없습니다 — 전체 문제로 플레이할 수 있어요" };
+    return '<div class="gpanel gempty" id="gameSmartEmpty">' +
+      '<div class="ge-h">' + esc(sd.label) + ' <b>0</b></div>' +
+      '<p>' + esc(sd.empty) + '</p>' +
+      '<div class="btns"><button class="btn primary" type="button" data-act="game-unit" data-unit="all">전체로 전환</button></div></div>';
   }
 
   function gameMenuHtml() {
     const a = gameRecA(), b = gameRecB(), c = gameRecC(), d = gameRecD();
     const bt = b.bestTime === null || b.bestTime === undefined ? "–" : b.bestTime.toFixed(1);
-    const unitName = gameUnit === "all" ? "전체 단원" : gameCodeLabel(gameUnit) + " 단원";
+    const unitName = gameUnitName(gameUnit);
     const aN = gameUnitCount(gameUnit), cN = gameCUnitCount(gameUnit), dN = gameDUnitCount(gameUnit);
     const bRounds = gameBRoundCount(aN);
-    let h = '<div class="gmenu">';
+    const sd = gameSmartDef(gameUnit);
+    let h = '';
+    if (sd) {
+      h += '<div class="note gsmart-note"><b>' + esc(sd.label) + '</b> — ' +
+        (gameUnit === "wobble" ? "암기카드에서 '다시·애매'로 채점했거나 오답 누적(lapses)이 있는 조문만 모았습니다."
+                               : "암기카드 ③단계 '걸린 포인트'에 🔢 숫자·수치를 태그한 조문만 모았습니다.") +
+        '</div>';
+    }
+    h += '<div class="gmenu">';
     h += '<div class="gmode"><div class="gm-h"><span class="badge info">모드 A</span><h3>두문자 순서 조립</h3></div>' +
       '<p>조문 제목과 필요한 토큰 수만 보고, 셔플된 글자와 함정 2개 중에서 순서대로 골라 조립합니다. ' +
       '틀리면 흔들리고 콤보가 끊깁니다. ' + esc(unitName) + ' 카드 <b>' + aN + '장</b>을 <b>처음부터 끝까지 순서대로</b> 풀고, ' +
@@ -6849,6 +7561,7 @@
 
   let drillUnit = "all";
   let drillRun = null;
+  let drillFromCard = null;   // { id, step } — 암기카드에서 '🦉 링고로 먼저 익히기'로 들어온 경우 복귀 지점(세션 메모리)
   let drillDone = loadDrillDone();
   let drillWeak = loadDrillWeak();
   let drillDaily = loadDrillDaily();
@@ -7511,6 +8224,57 @@
     window.scrollTo({ top: 0, behavior: "auto" });
   }
 
+  /* 2026-12-17 암기카드 ↔ 소방링고 원클릭 연결 —
+     카드 ①·②·③단계의 '🦉 이 조문 링고로 먼저 익히기'가 그 카드의 레슨을 곧장 ①단계부터 열고,
+     레슨 상단·완료 화면의 '📝 카드로 돌아가기'로 들어왔던 카드(단계까지)로 한 번에 돌아간다.
+     복귀 지점은 세션 메모리(drillFromCard)에만 두고 저장하지 않는다. */
+  function cardJumpToDrill(cardId) {
+    const card = drillCardOf(cardId);
+    if (!card) return;
+    const lesson = cardDrillLesson(card);
+    if (!lesson) { toast("이 카드에는 대응하는 소방링고 레슨이 없습니다."); return; }
+    if (recallMic.active) recallMicStop(true, "");
+    if (kwRecheck.active) kwRecheckStop("");
+    drillFromCard = { id: cardId, step: cardStep };
+    cardSkelOpen = false;
+    if (drillUnit !== "all" && drillUnit !== card.code) drillUnit = card.code;
+    drillStart(lesson.id);
+    show("drill");
+  }
+
+  function drillReturnToCard() {
+    if (!drillFromCard) return;
+    const frm = drillFromCard;
+    const c = drillCardOf(frm.id) || CARDS.filter(function (x) { return x.id === frm.id; })[0];
+    drillFromCard = null;
+    if (!c) { show("cards"); return; }
+    drillRun = null;
+    if (drillUnit !== "all" && drillUnit !== c.code) drillUnit = "all";
+    cardFilter = c.code;
+    missTagFilter = null;
+    showFutureCards = false;
+    cardStep = Math.max(0, Math.min(2, Number(frm.step) || 0));
+    show("cards");
+    let i = cardDeck().findIndex(function (x) { return x.id === c.id; });
+    if (i < 0) {
+      showFutureCards = true;
+      renderCards();
+      i = cardDeck().findIndex(function (x) { return x.id === c.id; });
+    }
+    if (i >= 0) {
+      cardPos = i;
+      paintStage();
+      const row = document.querySelector('#deckList .crow[data-pos="' + i + '"]');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: "center" });
+    }
+  }
+
+  function drillReturnBtnHtml() {
+    if (!drillFromCard) return "";
+    const c = drillCardOf(drillFromCard.id);
+    return '<button class="btn cd-return" type="button" data-act="drill-to-card" title="' + (c ? esc(c.title) + " 카드로 돌아갑니다" : "방금 보던 암기카드로 돌아갑니다") + '">📝 카드로 돌아가기</button>';
+  }
+
   /* 🔥 약점 문장만 모아 3단계 조립으로 다시 풀기 */
   function drillStartWeak() {
     const res = drillWeakResolve(true);
@@ -7751,6 +8515,7 @@
 
   function drillExit() {
     drillRun = null;
+    drillFromCard = null;
     renderDrill();
   }
 
@@ -7925,6 +8690,7 @@
     let h = '<div class="drun">';
     h += '<div class="drun-top">' +
       '<button class="linklike" type="button" data-act="drill-exit">← 레슨 목록</button>' +
+      drillReturnBtnHtml() +
       '<span class="dcode ' + drillCodeCls(d.code) + '">' + esc(drillCodeLabel(d.code)) + '</span>' +
       '<b class="drun-t">' + esc(d.t) + '</b>' +
       '<span class="drun-ref">' + esc(d.ref) + '</span>' +
@@ -8172,6 +8938,7 @@
     let h = '<div class="drun dres">';
     h += '<div class="drun-top"><span class="dcode ' + drillCodeCls(d.code) + '">' + esc(drillCodeLabel(d.code)) + '</span>' +
       '<b class="drun-t">' + esc(d.t) + '</b><span class="spacer"></span>' +
+      drillReturnBtnHtml() +
       '<button class="linklike" type="button" data-act="drill-exit">레슨 목록 →</button></div>';
 
     if (!rq && wrongs.length) {
@@ -8794,10 +9561,13 @@
       if (u !== drillUnit) { drillUnit = u; drillRun = null; renderDrill(); }
       return;
     }
-    if (act === "drill-start") { drillStart(btn.getAttribute("data-id")); return; }
-    if (act === "drill-weak-start") { drillStartWeak(); return; }
-    if (act === "drill-clue-start") { drillStartClue(); return; }
-    if (act === "drill-again") { if (drillRun && drillRun.clueMode) drillStartClue(); else if (drillRun && drillRun.weakMode) drillStartWeak(); else drillStart(drillRun ? drillRun.lid : (DRILLS[0] ? DRILLS[0].id : "")); return; }
+    if (act === "drill-start") { drillFromCard = null; drillStart(btn.getAttribute("data-id")); return; }
+    if (act === "drill-weak-start") { drillFromCard = null; drillStartWeak(); return; }
+    if (act === "drill-clue-start") { drillFromCard = null; drillStartClue(); return; }
+    if (act === "drill-to-card") { drillReturnToCard(); return; }
+    if (act === "card-to-drill") { cardJumpToDrill(btn.getAttribute("data-id")); return; }
+    if (act === "card-skel-toggle") { cardSkelOpen = !cardSkelOpen; paintStage(); return; }
+    if (act === "drill-again") { if (drillRun && drillRun.clueMode) { drillFromCard = null; drillStartClue(); } else if (drillRun && drillRun.weakMode) { drillFromCard = null; drillStartWeak(); } else drillStart(drillRun ? drillRun.lid : (DRILLS[0] ? DRILLS[0].id : "")); return; }
     if (act === "drill-exit") { drillExit(); return; }
     if (act === "drill-pick") { drillPick(+btn.getAttribute("data-i")); return; }
     if (act === "drill-chip") { drillChip(+btn.getAttribute("data-i")); return; }
@@ -8891,6 +9661,33 @@
     }
     if (act === "mic-toggle") { recallMicToggle(); return; }
     if (act === "recall-clear") { recallClearMemo(); return; }
+    if (act === "tts-card-q") { const c0 = cardCurrent(); if (c0) ttsReadQuestion(c0); return; }
+    if (act === "tts-handsfree") {
+      ttsCfg.handsFree = !ttsCfg.handsFree;
+      saveTtsCfg();
+      ttsLastAutoCard = null;
+      if (!ttsCfg.handsFree) { ttsCancelSound(); ttsCardOwner = null; }
+      toast(ttsCfg.handsFree ? "핸즈프리 켜짐 — 카드를 넘기면 문제를 자동으로 읽어 줍니다" : "핸즈프리 꺼짐");
+      ttsSyncBars();
+      const hfb = $("#cardHFBtn");
+      if (hfb) { hfb.classList.toggle("on", ttsCfg.handsFree); hfb.setAttribute("aria-pressed", ttsCfg.handsFree ? "true" : "false"); hfb.textContent = "🎧 핸즈프리" + (ttsCfg.handsFree ? " ON" : ""); }
+      // 켜는 순간 지금 보고 있는 카드 문제부터 읽어 준다.
+      if (ttsCfg.handsFree) { const cc = cardCurrent(); if (cc) { ttsLastAutoCard = cc.id; ttsReadQuestion(cc); } }
+      return;
+    }
+    if (act === "tts-miss-kw") { ttsSpeakMissKeywords(); return; }
+    if (act === "tts-read-body") { const c0 = cardCurrent(); if (c0) { ttsCardOwner = c0.id; ttsSpeakOnce(cardBodySpeechText(c0)); } return; }
+    if (act === "voice-grade-toggle") { voiceGradeToggle(); return; }
+    if (act === "tape-play") {
+      const tid = btn.getAttribute("data-tape");
+      if (tapePlay && tapePlay.tid === tid && tapePlay.active) tapeStop(false);
+      else tapePlayStart(tid, 0);
+      return;
+    }
+    if (act === "tape-play-track") { tapePlayStart(btn.getAttribute("data-tape"), +btn.getAttribute("data-ti")); return; }
+    if (act === "tape-pause") { tapePauseToggle(); return; }
+    if (act === "tape-stop") { tapeStop(false); return; }
+    if (act === "tape-next") { tapeSkipNext(); return; }
     if (act === "kw-recheck-toggle") { kwRecheckToggle(); return; }
     if (act === "kw-recheck-chip") { kwRecheckChip(btn.getAttribute("data-kw") || ""); return; }
     if (act === "card-flip") {
@@ -8986,6 +9783,7 @@
     }
 
     if (act === "kit-tab") {
+      if (kitTab === "tape" && tapePlay) tapeStop(true, true);
       kitTab = btn.getAttribute("data-tab");
       renderKit();
       return;
@@ -9063,6 +9861,16 @@
 
   document.addEventListener("change", function (e) {
     const t = e.target;
+    if (t.hasAttribute && t.hasAttribute("data-tts-rate")) {
+      const r = Number(t.value);
+      if (TTS_SPEEDS.indexOf(r) >= 0) { ttsCfg.rate = r; saveTtsCfg(); }
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute("data-tts-voice")) {
+      ttsCfg.voiceURI = t.value || "";
+      saveTtsCfg();
+      return;
+    }
     if (t.id === "nftcSort") { nftcSort = t.value; renderNftcList(); return; }
     if (t.id === "stDate") { updateStudyCur(); return; }
     if (t.id === "tlDate") { tlSet(t.value); return; }
@@ -9294,6 +10102,7 @@
 
   initTheme();
   syncMetaDescription();
+  ttsVoicesInit();
   loadAll();
   seed();
   loadAll();
@@ -9314,6 +10123,7 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) paintTimer(); });
   // 앱을 뒤로 보내거나 닫으면 마이크를 끈다(말한 확정분은 그대로 남는다).
   document.addEventListener("visibilitychange", function () { if (document.hidden && recallMic.active) recallMicStop(true, ""); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && voiceGrade.active) voiceGradeStop(""); });
   document.addEventListener("visibilitychange", function () { if (document.hidden && kwRecheck.active) kwRecheckStop(""); });
   window.addEventListener("pagehide", function () { if (recallMic.active) recallMicStop(true, ""); if (kwRecheck.active) kwRecheckStop(""); });
   window.addEventListener("storage", function (e) {
