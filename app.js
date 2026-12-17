@@ -5318,7 +5318,7 @@
             '</div>'
           : bodyHtml) +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
-        '<div class="tts-stage-row">' + cardDrillBtnInline(c) + ttsStageBtnsHtml(c) + '</div>' +
+        '<div class="tts-stage-row">' + ttsStageBtnsHtml(c) + '</div>' +
         ttsStageHintHtml(c) +
         missTagBar(c.id) +
         '<div class="grades">' +
