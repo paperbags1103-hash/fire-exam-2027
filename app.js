@@ -1302,7 +1302,7 @@
     study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 최근 14일·월별·전체·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 체크 + 암기카드 복습 연동"],
     cards: ["암기카드", CARDS.length + "장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
-    game: ["🎮 두문자 퍼즐 · 수치·OX 타임어택 · 🚨 현장 점검", "선택한 단원 전체를 순서대로 — 두문자 순서 조립 · 제목↔두문자 4쌍씩 연속 · ⚡정답마다 +4초 수치·OX · 🚨현장 점검"],
+    game: ["🎮 두문자 퍼즐 · 수치·OX 타임어택 · 🚨 현장 점검", "선택한 단원 전체를 한 번씩(📋 순서대로 · 🔀 랜덤) — 두문자 순서 조립 · 제목↔두문자 4쌍씩 연속 · ⚡정답마다 +4초 수치·OX · 🚨현장 점검"],
     drill: ["🦉 소방링고 · 조문 집중 훈련", "조문 1개를 ① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 3단계로 — 조문 전체를 문장별로, 틀린 단계는 레슨 끝에서 다시"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
@@ -5894,6 +5894,7 @@
 
   let gameMode = null;         // null(모드 선택) | "A" | "B" | "C" | "D"
   let gameUnit = "all";
+  let gameOrder = "seq";       // "seq"(📋 순서대로, 기본) | "random"(🔀 랜덤 출제) — 새 저장 키 없이 세션 메모리
   let gameA = null;
   let gameB = null;
   let gameC = null;
@@ -6116,6 +6117,40 @@
     return a;
   }
 
+  /* ---------- 🔀 출제 순서 (2026-12-18c) ----------
+     · 기본값은 📋 순서대로 — 카드 데이터 순서 그대로라 기존 동작과 100% 같다.
+     · 🔀 랜덤 출제를 켜면 **네 모드(A·B·C·D) 모두** 문제 배열을 gameShuffle 로 섞어 낸다.
+       문제 수는 그대로 — 선택한 단원의 문제를 빠짐없이 한 번씩 낸다(랜덤 5문제로 끊지 않는다).
+     · 저장 키를 새로 만들지 않는다(세션 메모리) — 새로고침하면 📋 순서대로 로 돌아간다. */
+  function gameOrderPool(arr) {
+    return gameOrder === "random" ? gameShuffle(arr) : arr.slice();
+  }
+  function gameOrderWord(seqWord, randomWord) {
+    return gameOrder === "random" ? randomWord : seqWord;
+  }
+  // 지금 판이 아직 도는 중인지(결과 화면·모드 선택 화면과 구분).
+  function gameIsPlaying() {
+    if (gameMode === "A") return !!(gameA && !gameA.ended);
+    if (gameMode === "B") return !!(gameB && !gameB.done);
+    if (gameMode === "C") return !!(gameC && !gameC.ended);
+    if (gameMode === "D") return !!(gameD && !gameD.ended);
+    return false;
+  }
+  function gameStartMode(m) {
+    if (m === "B") gameStartB(); else if (m === "C") gameStartC(); else if (m === "D") gameStartD(); else gameStartA();
+  }
+  /* 순서 토글 — 모드 선택 화면이나 결과 화면에서는 상태만 바꾸고,
+     플레이 도중이면 헷갈리지 않게 그 모드를 새 순서로 처음부터 다시 시작한다(다시 하기와 같은 규칙). */
+  function gameSetOrder(o) {
+    const next = o === "random" ? "random" : "seq";
+    if (next === gameOrder) return;
+    gameOrder = next;
+    const playing = gameIsPlaying() ? gameMode : null;
+    if (playing) gameStartMode(playing);
+    else renderGame();
+    toast(next === "random" ? "🔀 랜덤 출제 — 단원 전체를 무작위 순서로 한 번씩 냅니다" : "📋 순서대로 — 카드 순서대로 단원 전체를 한 번씩 냅니다");
+  }
+
   // 함정 토큰 — 같은 카드가 아닌 다른 카드의 토큰에서 고른다(정답에 없는 것만).
   //  2026-12-17l: 게임은 두문자를 한 글자씩 내므로 함정도 **한 글자**를 먼저 고르고,
   //  같은 단원(같은 NFTC) 카드의 글자를 먼저 쓴다 — 다른 단원 글자가 섞이면 티가 나서 연습이 안 된다.
@@ -6191,9 +6226,11 @@
     gameB = null; gameC = null; gameD = null;
     gameMode = "A";
     gameA = {
-      queue: pool.slice(),       // 선택한 단원의 카드를 처음부터 끝까지 순서대로
+      queue: gameOrderPool(pool),   // 선택한 단원의 카드를 순서대로(🔀 이면 섞어서) 한 번씩
       i: 0, score: 0, combo: 0, maxCombo: 0, mistakes: 0,
-      wrong: {}, startedAt: Date.now(), elapsed: 0, ended: false, cur: null, newBest: false
+      wrong: {}, shown: {}, passed: {},      // 실수한 조문 · 정답을 본 조문 · 건너뛴 조문
+      reveals: 0, passes: 0,
+      startedAt: Date.now(), elapsed: 0, ended: false, cur: null, newBest: false
     };
     gameANext();
     renderGame();
@@ -6262,7 +6299,7 @@
 
   function gameUndoSlot(idx) {
     const a = gameA;
-    if (!a || !a.cur || a.cur.done) return;
+    if (!a || !a.cur || a.cur.done || a.cur.revealed) return;
     if (!Number.isFinite(idx) || idx < 0 || idx >= a.cur.placed.length) return;
     while (a.cur.placed.length > idx) {
       const pl = a.cur.placed.pop();
@@ -6279,6 +6316,36 @@
     paintGameStage();
     clearTimeout(gameAuto);
     gameAuto = setTimeout(function () { gameAdvance(); }, GAME_AUTO_NEXT);
+  }
+
+  /* 💡 정답보기 · ⏭ 패스 (2026-12-18c)
+     두문자를 몰라 막혔을 때만 쓰는 도움 — 콤보만 끊고 점수는 주지 않는다(정답을 봤으니 기록도 남기지 않는다). */
+  function gameAReveal() {
+    const a = gameA;
+    if (!a || !a.cur || a.cur.done) return;
+    const cur = a.cur;
+    clearTimeout(gameAuto); gameAuto = null;
+    cur.placed = cur.answer.map(t => ({ t: t, i: -1 }));
+    cur.done = true;
+    cur.revealed = true;
+    a.combo = 0;
+    a.reveals = (Number(a.reveals) || 0) + 1;
+    a.shown[cur.card.id] = 1;
+    gameHud();
+    paintGameStage();
+  }
+
+  function gameASkip() {
+    const a = gameA;
+    if (!a || !a.cur || a.cur.done) return;
+    clearTimeout(gameAuto); gameAuto = null;
+    a.combo = 0;
+    a.passes = (Number(a.passes) || 0) + 1;
+    a.passed[a.cur.card.id] = 1;
+    a.i += 1;
+    if (a.i >= a.queue.length) { gameAFinish(); return; }
+    gameANext();
+    paintGameStage();
   }
 
   function gameAdvance() {
@@ -6324,7 +6391,7 @@
     b.matched = {};
     b.selL = null; b.selR = null;
     b.badL = null; b.badR = null;
-    b.locked = false; b.roundDone = false;
+    b.locked = false; b.roundDone = false; b.revealRound = false;
   }
 
   function gameStartB() {
@@ -6338,11 +6405,13 @@
     gameA = null; gameC = null; gameD = null;
     gameMode = "B";
     gameB = {
-      pool: pool.slice(),        // 카드 순서 그대로 4쌍씩 묶어 간다
+      pool: gameOrderPool(pool),  // 카드 순서대로(🔀 이면 섞어서) 4쌍씩 묶어 간다
       rounds: gameBRoundCount(pool.length),
       round: 0,
       cards: [], left: [], right: [],
       matched: {}, wrongIds: {},
+      shown: {}, skipped: {},     // 정답을 본 카드 · 건너뛴 카드
+      reveals: 0, passes: 0, skippedRounds: 0, assisted: false, revealRound: false,
       selL: null, selR: null,
       badL: null, badR: null, locked: false, roundDone: false,
       doneCards: 0,
@@ -6414,6 +6483,42 @@
       paintGameStage();
     }, 520);
   }
+  /* 💡 정답보기 · ⏭ 패스 (2026-12-18c, 모드 B는 라운드 단위)
+     · 정답보기: 이 라운드의 남은 짝을 정답으로 다 채우고 라운드 결과로 넘긴다.
+     · 패스: 남은 짝을 그대로 두고 바로 다음 라운드로 넘긴다(남은 라운드가 없으면 결과).
+     · 둘 다 `assisted` 로 표시해 **최단 시간 신기록에서는 제외**한다(시간 왜곡 방지). */
+  function gameBReveal() {
+    const b = gameB;
+    if (!b || b.done || b.roundDone) return;
+    const rest = b.cards.filter(c => !b.matched[c.id]);
+    rest.forEach(c => { b.matched[c.id] = true; b.shown[c.id] = 1; });
+    b.assisted = true;
+    b.reveals = (Number(b.reveals) || 0) + 1;
+    b.doneCards += b.cards.length;
+    b.selL = null; b.selR = null; b.badL = null; b.badR = null;
+    if (b.round + 1 >= b.rounds) { gameBFinish(); return; }
+    b.roundDone = true;
+    b.revealRound = true;
+    paintGameStage();
+  }
+
+  function gameBSkip() {
+    const b = gameB;
+    if (!b || b.done || b.roundDone) return;
+    const rest = b.cards.filter(c => !b.matched[c.id]);
+    rest.forEach(c => { b.matched[c.id] = true; b.skipped[c.id] = 1; });
+    b.assisted = true;
+    b.passes = (Number(b.passes) || 0) + 1;
+    b.skippedRounds = (Number(b.skippedRounds) || 0) + 1;
+    b.doneCards += b.cards.length;
+    b.selL = null; b.selR = null; b.badL = null; b.badR = null;
+    if (b.round + 1 >= b.rounds) { gameBFinish(); return; }
+    b.round += 1;
+    gameBDeal();
+    paintGameStage();
+    toast("⏭ 라운드를 건너뛰었습니다 — 최단 시간 기록에서는 제외됩니다");
+  }
+
   function gameBFinish() {
     clearGameTimers();
     const b = gameB;
@@ -6421,10 +6526,11 @@
     b.final = Math.round(((Date.now() - b.startedAt) / 1000 + b.mistakes * GAME_PENALTY) * 10) / 10;
     const rec = gameRecB();
     rec.plays += 1;
-    b.newBest = rec.bestTime === null || b.final < rec.bestTime;
+    // 💡 정답보기·⏭ 패스를 쓴 판은 시간이 짧게 나올 수 있으니 최단 시간 신기록에서 제외한다.
+    b.newBest = !b.assisted && (rec.bestTime === null || b.final < rec.bestTime);
     if (b.newBest) rec.bestTime = b.final;
     gameStats.B.plays = (Number(gameStats.B.plays) || 0) + 1;
-    if (gameStats.B.bestTime === null || gameStats.B.bestTime === undefined || b.final < Number(gameStats.B.bestTime)) {
+    if (!b.assisted && (gameStats.B.bestTime === null || gameStats.B.bestTime === undefined || b.final < Number(gameStats.B.bestTime))) {
       gameStats.B.bestTime = b.final;
     }
     gameStats.updated = new Date().toISOString();
@@ -6434,7 +6540,7 @@
 
   /* ---------- 모드 C · ⚡ 수치·OX 타임어택 ----------
      · 문항은 cards.js 의 FX_TIMEATTACK(102·103·203·501 카드의 수치·기준만 옮긴 것)에서 단원별로 뽑아
-       선택한 단원의 문항을 '처음부터 끝까지 순서대로' 낸다(랜덤으로 끊지 않는다).
+       선택한 단원의 문항을 '처음부터 끝까지 순서대로'(🔀 랜덤 출제면 섞어서) 전부 낸다(랜덤 5문제로 끊지 않는다).
      · 60초로 시작하고, 정답을 맞힐 때마다 남은 시간이 +4초 늘어난다(상한 없음) — 계속 풀 수 있다.
        오답에는 시간이 붙지 않는다. 남은 시간이 0이 되거나 그 단원 문항을 모두 풀면 끝난다.
      · 점수·최다 정답·최고 콤보는 fx27_game_stats 의 C 에만 쌓는다. 복습 일정은 건드리지 않는다. */
@@ -6459,9 +6565,10 @@
     gameB = null;
     gameD = null;
     gameMode = "C";
+    const ordered = gameOrderPool(pool);
     gameC = {
-      pool: pool,
-      queue: pool.slice(),          // 선택한 단원의 문항을 순서대로 전부
+      pool: ordered,
+      queue: ordered.slice(),       // 선택한 단원의 문항을 순서대로(🔀 이면 섞어서) 전부
       qi: 0,
       cur: null,
       answered: 0, right: 0, wrong: 0,
@@ -6472,6 +6579,7 @@
       locked: true, pick: null, result: null, gotPoints: 0, gotBonus: false, bonusAt: 0,
       feedPending: false,
       wrongList: [],
+      reveals: 0, passes: 0,
       ended: false, endReason: "",
       newBestScore: false, newBestRight: false, newBestCombo: false
     };
@@ -6533,6 +6641,30 @@
       if (c.paused) { c.feedPending = true; return; }
       gameCNext();
     }, ok ? TIME_FEED_RIGHT : TIME_FEED_WRONG);
+  }
+
+  /* 💡 정답보기 · ⏭ 패스 (2026-12-18c) — 시간·점수·콤보 어느 것도 주지 않는다.
+     정답보기는 근거까지 보여 주고 `다음 문제 →` 로 넘어간다(그동안 시계는 그대로 간다 — 시간제라 공평하다). */
+  function gameCReveal() {
+    const c = gameC;
+    if (!c || c.ended || c.paused || c.locked || !c.cur) return;
+    c.combo = 0;
+    c.reveals = (Number(c.reveals) || 0) + 1;
+    c.result = "reveal";
+    c.pick = null;
+    c.gotPoints = 0;
+    c.gotBonus = false;
+    c.locked = true;
+    paintGameStage();
+  }
+
+  function gameCSkip() {
+    const c = gameC;
+    if (!c || c.ended || c.paused || c.locked || !c.cur) return;
+    c.combo = 0;
+    c.passes = (Number(c.passes) || 0) + 1;
+    clearTimeout(gameCFeed); gameCFeed = null;
+    gameCNext();
   }
 
   function gameCTick() {
@@ -6660,7 +6792,7 @@
     gamePauseAt = 0;
     gameA = null; gameB = null; gameC = null;
     gameMode = "D";
-    const queue = pool.slice().map(gameDMake);   // 단원의 현장을 처음부터 끝까지 순서대로
+    const queue = gameOrderPool(pool).map(gameDMake);   // 단원의 현장을 순서대로(🔀 이면 섞어서) 끝까지
     gameD = {
       queue: queue,
       i: 0,
@@ -6730,6 +6862,31 @@
     paintGameStage();
   }
 
+  /* 💡 정답보기 · ⏭ 패스 (2026-12-18c) — 점수 없음. 정답보기는 판정·이유·해설을 보여 주고,
+     패스는 바로 다음 현장으로 넘어간다(결과 목록에 '정답 봄 / 건너뜀'으로 남는다). */
+  function gameDReveal() {
+    const d = gameD;
+    if (!d || d.ended || !d.cur || d.cur.stage === "done") return;
+    d.cur.stage = "done";
+    d.cur.gain = 0;
+    d.cur.revealed = true;
+    d.cur.reasonPick = null;
+    d.reveals = (Number(d.reveals) || 0) + 1;
+    d.log.push({ item: d.cur.item, kind: "reveal" });
+    paintGameStage();
+  }
+
+  function gameDSkip() {
+    const d = gameD;
+    if (!d || d.ended || !d.cur || d.cur.stage === "done") return;
+    d.passes = (Number(d.passes) || 0) + 1;
+    d.log.push({ item: d.cur.item, kind: "pass" });
+    if (d.i + 1 >= d.queue.length) { gameDFinish(); return; }
+    d.i += 1;
+    d.cur = Object.assign({}, d.queue[d.i], { stage: "verdict", pick: null, reasonPick: null, gain: 0 });
+    paintGameStage();
+  }
+
   function gameDFinish() {
     const d = gameD;
     if (!d || d.ended) return;
@@ -6764,6 +6921,8 @@
       '<span>판정 적중 <b>' + d.rightVerdict + '</b></span>' +
       '<span>완전 정답 <b>' + d.perfect + '</b></span>' +
       '<span>점수 <b>' + d.score + '</b></span>' +
+      '<span class="ghelp"><button class="ghint" type="button" data-act="game-reveal"' + (stage === "done" ? ' disabled' : '') + ' title="실제 판정·위반 이유·해설을 보여 줍니다 — 점수 없음">💡 정답보기</button>' +
+      '<button class="ghint pass" type="button" data-act="game-pass"' + (stage === "done" ? ' disabled' : '') + ' title="이 현장을 건너뜁니다 — 점수 없음">⏭ 패스</button></span>' +
       '<button class="linklike gquit" type="button" data-act="game-quit-d">그만두기</button></div>';
     h += '<div class="gdb">' +
       '<div class="gdb-k">' + gameCCodeBadge(it.unit) + '<span class="gctype">건물·조건</span></div>' +
@@ -6784,12 +6943,13 @@
       h += '</div>';
     } else {
       const gain = d.cur.gain;
-      const choices = d.cur.choices || it.reasonChoices || [];
-      const cls = gain >= INSPECT_FULL ? "ok" : gain > 0 ? "mid" : "bad";
-      const label = gain >= INSPECT_FULL ? "✓ 완전 정답" : gain > 0 ? "△ 부분 실수" : "✗ 오답";
+      const choices = d.cur.choices || [];
+      const rev = !!d.cur.revealed;
+      const cls = rev ? "mid" : gain >= INSPECT_FULL ? "ok" : gain > 0 ? "mid" : "bad";
+      const label = rev ? "💡 정답 확인" : gain >= INSPECT_FULL ? "✓ 완전 정답" : gain > 0 ? "△ 부분 실수" : "✗ 오답";
       h += '<div class="gdres ' + cls + '"><div class="gdr-t">' + label + '<span>+' + gain + '점</span></div>';
       h += '<div class="gdr-a">실제 판정 <b>' + (it.valid ? "적합" : "부적합") + '</b>';
-      if (!it.valid) h += ' · 위반 이유 <b>' + esc(choices[d.cur.answer] || it.reasonChoices[it.reasonAnswer]) + '</b>';
+      if (!it.valid) h += ' · 위반 이유 <b>' + esc(rev ? (it.reasonChoices || [])[Number(it.reasonAnswer)] : (choices[d.cur.answer] || (it.reasonChoices || [])[Number(it.reasonAnswer)])) + '</b>';
       if (d.cur.reasonPick !== null && d.cur.reasonPick !== d.cur.answer) {
         h += '<div class="gdr-my">내가 고른 이유 · ' + esc(choices[d.cur.reasonPick]) + '</div>';
       }
@@ -6797,7 +6957,7 @@
       h += '<div class="gdr-e">' + esc(it.explain) + '</div></div>';
       h += '<div class="gd-foot"><button class="btn primary" type="button" data-act="game-next-d">' +
         (d.i + 1 >= d.queue.length ? "결과 보기 →" : "다음 현장 →") + '</button>' +
-        '<span class="xs muted">' + (d.i + 1) + ' / ' + d.queue.length + ' 현장</span></div>';
+        '<span class="xs muted">' + (d.i + 1) + ' / ' + d.queue.length + ' 현장' + (rev ? ' · 정답보기는 점수를 주지 않습니다' : '') + '</span></div>';
     }
     h += '</div>';
     return h;
@@ -6807,7 +6967,7 @@
     const it = x.item;
     const card = CARDS.find(c => c.id === it.cardId);
     const marked = card ? gameIsWeak(card.id) : false;
-    const tail = x.kind === "wrong" ? "판정 오답" : "이유 오답";
+    const tail = x.kind === "wrong" ? "판정 오답" : x.kind === "reveal" ? "정답 봄" : x.kind === "pass" ? "건너뜀" : "이유 오답";
     let h = '<div class="gwrow gdw"><div class="gdw-main">' +
       '<div class="gdw-b">' + esc(it.building) + '</div>' +
       '<div class="gdw-f">' + esc(it.finding) + '</div>' +
@@ -6881,7 +7041,18 @@
     const box = $("#view-game");
     if (!box) return;
     let h = "";
-    h += '<div class="gintro"><b>두문자 퍼즐 · 수치·OX 타임어택 · 🚨 현장 점검</b><span>선택한 단원의 문제를 <b>처음부터 끝까지 순서대로</b> 풉니다 · 문제는 카드 데이터에서 자동으로 뽑습니다</span></div>';
+    h += '<div class="gintro"><b>두문자 퍼즐 · 수치·OX 타임어택 · 🚨 현장 점검</b><span>선택한 단원의 문제를 ' +
+      (gameOrder === "random" ? '<b>무작위 순서로</b>' : '<b>처음부터 끝까지 순서대로</b>') +
+      ' 빠짐없이 한 번씩 풉니다 · 문제는 카드 데이터에서 자동으로 뽑습니다</span></div>';
+    h += '<div class="gorder" role="group" aria-label="출제 순서">' +
+      '<span class="go-k">출제 순서</span>' +
+      '<button class="go-opt' + (gameOrder === "seq" ? " on" : "") + '" type="button" data-act="game-order" data-order="seq" aria-pressed="' + (gameOrder === "seq") + '">📋 순서대로</button>' +
+      '<button class="go-opt random' + (gameOrder === "random" ? " on" : "") + '" type="button" data-act="game-order" data-order="random" aria-pressed="' + (gameOrder === "random") + '">🔀 랜덤 출제</button>' +
+      '<span class="go-h">' +
+        (gameOrder === "random"
+          ? "문제 수는 그대로 두고 순서만 매번 새로 섞습니다"
+          : "카드 데이터 순서대로 내려갑니다 — 예전과 같은 방식") +
+      '</span></div>';
     h += '<div class="toolbar"><div class="tabs gfilter">';
     GAME_UNITS.forEach(u => {
       h += '<button class="tab' + (gameUnit === u.code ? " on" : "") + '" type="button" data-act="game-unit" data-unit="' + u.code + '" title="모드 A·B 두문자 카드 ' + gameUnitCount(u.code) + '장 · 모드 C 출제 문항 ' + gameCUnitCount(u.code) + '개 · 모드 D 현장 ' + gameDUnitCount(u.code) + '건">' +
@@ -6899,7 +7070,7 @@
     paintGameStage();
     if (gameMode === "B" && gameB && !gameB.done && !gameTick) gameTick = setInterval(gameBTick, 100);
     if (gameMode === "C" && gameC && !gameC.ended && !gameC.paused) gameCStartClock();
-    if (gameMode === "A" && gameA && gameA.cur && gameA.cur.done && !gameA.ended && !gameAuto) {
+    if (gameMode === "A" && gameA && gameA.cur && gameA.cur.done && !gameA.cur.revealed && !gameA.ended && !gameAuto) {
       gameAuto = setTimeout(function () { gameAdvance(); }, GAME_AUTO_NEXT);
     }
     renderChrome();   // 판 수 배지 등 사이드바 숫자도 함께 맞춘다
@@ -6915,7 +7086,7 @@
     h += '<div class="stat amber"><div class="k">모드 C 최고 점수</div><div class="v">' + c.bestScore + '<small>점</small></div><div class="s">최다 정답 ' + c.bestRight + ' · 콤보 ' + c.bestCombo + ' · ' + c.plays + '판 · 이 단원 ' + gameCUnitCount(gameUnit) + '문항</div></div>';
     h += '<div class="stat hot"><div class="k">모드 D 최고 점수</div><div class="v">' + d.bestScore + '<small>점</small></div><div class="s">' + esc(d.bestGrade || "기록 없음") + ' · ' + d.plays + '판 · 이 단원 현장 ' + gameDUnitCount(gameUnit) + '건</div></div>';
     h += '</div>';
-    h += '<div class="note">네 모드 모두 <b>선택한 단원의 문제를 카드 순서대로 처음부터 끝까지</b> 냅니다(랜덤 5문제로 끊지 않습니다). 모드 A는 조문 제목만 보고 셔플된 글자＋함정 2개 중에서 순서대로 골라 조립합니다(정답 칸을 누르면 되돌리기). 모드 B는 제목과 두문자를 짝지어 없애는 4쌍×2줄 판을, 단원 전체를 4쌍씩 라운드로 이어서 끝까지 갑니다. 모드 C는 60초로 시작해 수치 OX·3지선다를 순서대로 풀고, <b>정답마다 +' + TIME_GAIN_SEC + '초</b>가 붙어(상한 없음) 단원 끝까지 갈 수 있습니다 — 남은 시간이 0이 되거나 다 풀면 끝납니다. 모드 D는 현장 전체의 <b>적합/부적합</b>을 순서대로 판정하고, 부적합이면 위반 이유 3지선다까지 골라 <b>점검관 등급</b>을 받습니다. 점수·콤보·등급은 <code>fx27_game_stats</code>에만 쌓이고, 1·3·7·14일 복습 일정은 바뀌지 않습니다.</div>';
+    h += '<div class="note">네 모드 모두 <b>선택한 단원의 문제를 빠짐없이 한 번씩</b> 냅니다(랜덤 5문제로 끊지 않습니다). 출제 순서는 위의 <b>📋 순서대로</b> · <b>🔀 랜덤 출제</b> 로 고릅니다 — 랜덤이어도 단원 전체를 한 번씩 다 냅니다. 모드 A는 조문 제목만 보고 셔플된 글자＋함정 2개 중에서 순서대로 골라 조립합니다(정답 칸을 누르면 되돌리기). 모드 B는 제목과 두문자를 짝지어 없애는 4쌍×2줄 판을, 단원 전체를 4쌍씩 라운드로 이어서 끝까지 갑니다. 모드 C는 60초로 시작해 수치 OX·3지선다를 차례로 풀고, <b>정답마다 +' + TIME_GAIN_SEC + '초</b>가 붙어(상한 없음) 단원 끝까지 갈 수 있습니다 — 남은 시간이 0이 되거나 다 풀면 끝납니다. 모드 D는 현장 전체의 <b>적합/부적합</b>을 하나씩 판정하고, 부적합이면 위반 이유 3지선다까지 골라 <b>점검관 등급</b>을 받습니다. 막히는 문제는 어느 모드나 <b>💡 정답보기</b>(정답·해설만 보여 주고 점수·보너스 시간 없음)와 <b>⏭ 패스</b>(건너뛰기)로 넘길 수 있고, 모드 B는 라운드 단위로 동작하며 둘 다 최단 시간 기록에서 제외됩니다. 점수·콤보·등급은 <code>fx27_game_stats</code>에만 쌓이고, 1·3·7·14일 복습 일정은 바뀌지 않습니다.</div>';
     h += '</div>';
     return h;
   }
@@ -6960,18 +7131,18 @@
     h += '<div class="gmenu">';
     h += '<div class="gmode"><div class="gm-h"><span class="badge info">모드 A</span><h3>두문자 순서 조립</h3></div>' +
       '<p>조문 제목과 필요한 토큰 수만 보고, 셔플된 글자와 함정 2개 중에서 순서대로 골라 조립합니다. ' +
-      '틀리면 흔들리고 콤보가 끊깁니다. ' + esc(unitName) + ' 카드 <b>' + aN + '장</b>을 <b>처음부터 끝까지 순서대로</b> 풀고, ' +
+      '틀리면 흔들리고 콤보가 끊깁니다. ' + esc(unitName) + ' 카드 <b>' + aN + '장</b>을 <b>' + gameOrderWord("처음부터 끝까지 순서대로", "무작위 순서로") + '</b> 풀고, ' +
       '다 풀면 점수·콤보·실수한 조문을 보여 줍니다.</p>' +
       '<div class="gm-best">최고 ' + a.bestScore + '점 · 최대 콤보 ' + a.bestCombo + ' · ' + a.plays + '판</div>' +
       '<button class="btn primary" type="button" data-act="game-start" data-mode="A">모드 A 시작 · ' + aN + '문제</button></div>';
     h += '<div class="gmode"><div class="gm-h"><span class="badge top7">모드 B</span><h3>제목 ↔ 두문자 짝맞추기</h3></div>' +
       '<p>왼쪽 조문 제목과 오른쪽 두문자를 번갈아 눌러 짝을 맞춥니다. 맞히면 사라지고, 틀리면 흔들리며 실수 1회당 +2초가 붙습니다. ' +
-      '이 단원 카드 <b>' + aN + '장</b>을 카드 순서대로 4쌍씩 <b>' + bRounds + '라운드</b>로 나눠 끝까지 가고, ' +
+      '이 단원 카드 <b>' + aN + '장</b>을 ' + gameOrderWord("카드 순서대로", "무작위 순서로") + ' 4쌍씩 <b>' + bRounds + '라운드</b>로 나눠 끝까지 가고, ' +
       '마지막 라운드가 4쌍보다 적어도 남은 쌍까지 다 맞힙니다.</p>' +
       '<div class="gm-best">전체 최단 ' + esc(bt) + '초 · ' + b.plays + '판</div>' +
       '<button class="btn blue" type="button" data-act="game-start" data-mode="B">모드 B 시작 · ' + aN + '장</button></div>';
     h += '<div class="gmode gmode-c"><div class="gm-h"><span class="badge warn">모드 C</span><h3>⚡ 60초 수치·OX 타임어택</h3></div>' +
-      '<p>60초로 시작해 수치 OX·3지선다를 ' + cN + '문항 <b>순서대로</b> 풉니다. 맞히면 초록으로 넘어가고, 틀리면 콤보가 끊기면서 ' +
+      '<p>60초로 시작해 수치 OX·3지선다를 ' + cN + '문항 <b>' + gameOrderWord("순서대로", "무작위 순서로") + '</b> 풉니다. 맞히면 초록으로 넘어가고, 틀리면 콤보가 끊기면서 ' +
       '정답 근거를 1초 보여 줍니다. <b>정답마다 남은 시간이 +' + TIME_GAIN_SEC + '초</b> 늘어나(상한 없음) 계속 풀 수 있고, ' +
       '남은 시간이 0이 되거나 ' + cN + '문항을 다 풀면 끝납니다.</p>' +
       '<div class="gm-best">최고 ' + c.bestScore + '점 · 최다 ' + c.bestRight + '문제 · 콤보 ' + c.bestCombo + ' · ' + c.plays + '판 · 이 단원 ' + cN + '문항</div>' +
@@ -6979,7 +7150,7 @@
     h += '<div class="gmode gmode-d"><div class="gm-h"><span class="badge ok">모드 D</span><h3>🚨 현장 점검 시뮬레이션</h3></div>' +
       '<p>건물·조건과 현장 상태를 읽고 <b>적합 / 부적합</b>을 판정합니다. 부적합으로 맞히면 위반 이유 3지선다가 펼쳐지고, ' +
       '이유까지 맞히면 완전 정답(100점), 이유를 틀리면 부분 실수(40점), 판정을 틀리면 오답(0점)입니다. ' +
-      '이 단원 현장 <b>' + dN + '건</b>을 순서대로 전부 돌면 <b>점검관 등급</b>이 나오고, 헷갈린 현장은 조문 카드로 약점 마킹할 수 있습니다.</p>' +
+      '이 단원 현장 <b>' + dN + '건</b>을 ' + gameOrderWord("순서대로", "무작위 순서로") + ' 전부 돌면 <b>점검관 등급</b>이 나오고, 헷갈린 현장은 조문 카드로 약점 마킹할 수 있습니다.</p>' +
       '<div class="gm-best">최고 ' + d.bestScore + '점 · ' + esc(d.bestGrade || "기록 없음") + ' · ' + d.plays + '판 · 이 단원 ' + dN + '현장</div>' +
       '<button class="btn gdt" type="button" data-act="game-start" data-mode="D">모드 D 시작 · ' + dN + '현장</button></div>';
     h += '</div>';
@@ -7013,6 +7184,8 @@
       '<span>점수 <b>' + c.score + '</b></span>' +
       '<span>콤보 <b class="' + (c.combo >= 2 ? "gccombo on" : "gccombo") + '">' + c.combo + '</b></span>' +
       '<span>정답 <b>' + c.right + '</b> / ' + c.answered + '</span>' +
+      '<span class="ghelp"><button class="ghint" type="button" data-act="game-reveal"' + (c.result || c.locked ? ' disabled' : '') + ' title="정답과 근거를 보여 줍니다 — 점수·+초 없음">💡 정답보기</button>' +
+      '<button class="ghint pass" type="button" data-act="game-pass"' + (c.result || c.locked ? ' disabled' : '') + ' title="이 문제를 건너뜁니다 — 점수·+초 없음">⏭ 패스</button></span>' +
       '<button class="linklike gquit" type="button" data-act="game-quit">그만하기</button></div>';
     h += '<div class="gcbar"><i id="gcBar" style="width:' + Math.min(100, gameCLeft() / (TIME_SECONDS * 1000) * 100) + '%"></i></div>';
     h += '<div class="gcq"><div class="gq-k">' + gameCCodeBadge(item.code) + '<span class="gctype">' + (isOx ? "OX" : "3지선다") + '</span>' +
@@ -7037,6 +7210,12 @@
     if (c.result === "wrong") {
       h += '<div class="gcfeed bad"><b>✗ 오답</b> <span>내 답 <b>' + esc(gameCAnswerText(item, c.pick)) + '</b> · 기준 <b>' + esc(gameCAnswerText(item, correctIdx)) + '</b></span>' +
         '<div class="gcwhy">' + esc(item.why) + '</div></div>';
+    } else if (c.result === "reveal") {
+      h += '<div class="gcfeed mid"><b>💡 정답</b> <span><b>' + esc(gameCAnswerText(item, correctIdx)) + '</b> · 점수·+' + TIME_GAIN_SEC + '초 없음</span>' +
+        '<div class="gcwhy">' + esc(item.why) + '</div>' +
+        '<div class="gcnext"><button class="btn primary" type="button" data-act="game-cnext">' +
+        (c.qi >= c.queue.length ? "결과 보기 →" : "다음 문제 →") + '</button>' +
+        '<span class="xs muted">확인하는 동안에도 시계는 갑니다</span></div></div>';
     } else if (c.result === "right") {
       h += '<div class="gcfeed ok"><b>✓ 정답 +' + c.gotPoints + '</b>' +
         (c.gotBonus ? '<span class="gcbonust">+' + TIME_GAIN_SEC + '초 늘어남</span>' : '') + '</div>';
@@ -7082,6 +7261,9 @@
     if (!done && total > 0 && c.qi < total) {
       h += '<div class="note">이번에는 ' + c.answered + ' / ' + total + '문항을 풀었습니다. 정답마다 +' + TIME_GAIN_SEC + '초가 붙으니, 맞히는 속도를 올리면 단원 끝까지 갈 수 있습니다.</div>';
     }
+    if (c.reveals || c.passes) {
+      h += '<div class="note">💡 정답보기 ' + (c.reveals || 0) + '문제 · ⏭ 패스 ' + (c.passes || 0) + '문제 — 점수와 +' + TIME_GAIN_SEC + '초는 받지 않았습니다.</div>';
+    }
     if (c.wrongList.length) {
       h += '<div class="gwrong"><b>틀린 문제 ' + c.wrongList.length + '개</b> <span class="xs muted">내 답과 실제 기준을 나란히 놓았습니다 · 필요한 카드만 약점으로 남기세요</span>' +
         c.wrongList.map(gameCWrongRow).join("") + '</div>';
@@ -7105,6 +7287,8 @@
       '<span>점수 <b id="gScore">' + a.score + '</b></span>' +
       '<span>콤보 <b id="gCombo">' + a.combo + '</b></span>' +
       '<span>실수 <b id="gMistakes">' + a.mistakes + '</b></span>' +
+      '<span class="ghelp"><button class="ghint" type="button" data-act="game-reveal"' + (cur.done ? ' disabled' : '') + ' title="정답 두문자를 슬롯에 보여 줍니다 — 점수·콤보 없음">💡 정답보기</button>' +
+      '<button class="ghint pass" type="button" data-act="game-pass"' + (cur.done ? ' disabled' : '') + ' title="이 문제를 건너뛰고 다음 문제로 — 점수 없음">⏭ 패스</button></span>' +
       '<button class="linklike gquit" type="button" data-act="game-exit">그만두기</button></div>';
     h += '<div class="gq"><div class="gq-k"><span class="badge ' + (c.code === "102" || c.code === "103" ? "top7" : "info") + '">' + esc(gameCodeLabel(c.code)) + '</span><span>' + esc(c.unit || "") + '</span></div>' +
       '<div class="gq-title">' + esc(c.title) + '</div>' +
@@ -7122,12 +7306,12 @@
       });
       h += '</div>';
     } else {
-      h += '<div class="gdone"><div class="gd-h">✓ 정답' + (cur.wrong === 0 ? ' <span class="gd-perfect">PERFECT +20</span>' : '') + '</div>' +
+      h += '<div class="gdone"><div class="gd-h">' + (cur.revealed ? '💡 정답을 봤습니다' : '✓ 정답' + (cur.wrong === 0 ? ' <span class="gd-perfect">PERFECT +20</span>' : '')) + '</div>' +
         '<div class="gd-hint">두문자 <b>' + esc(cur.answer.join(" · ")) + '</b>' + (hintParts(c.hint).note ? ' <span class="muted">(' + esc(hintParts(c.hint).note) + ')</span>' : '') + '</div>' +
         '<div class="gd-body">' + gameSummary(c) + '</div>' +
         '<div class="gd-foot"><button class="btn primary" type="button" data-act="game-next">' +
         (a.i + 1 >= a.queue.length ? "결과 보기 →" : "다음 문제 →") + '</button>' +
-        '<span class="xs muted">' + Math.round(GAME_AUTO_NEXT / 1000) + '초 뒤 자동으로 넘어갑니다</span></div></div>';
+        '<span class="xs muted">' + (cur.revealed ? '정답보기는 점수·콤보를 주지 않습니다' : Math.round(GAME_AUTO_NEXT / 1000) + '초 뒤 자동으로 넘어갑니다') + '</span></div></div>';
     }
     h += '</div>';
     return h;
@@ -7170,6 +7354,12 @@
     } else {
       h += '<div class="gwrong allok">실수 없이 끝냈습니다. 두문자가 손에 붙었습니다.</div>';
     }
+    const helped = Object.keys(Object.assign({}, a.shown || {}, a.passed || {})).map(id => CARDS.find(c => c.id === id)).filter(Boolean);
+    if (helped.length) {
+      h += '<div class="gwrong"><b>💡 정답보기 ' + (a.reveals || 0) + '회 · ⏭ 패스 ' + (a.passes || 0) + '회 — ' + helped.length + '개 조문</b>' +
+        ' <span class="xs muted">점수·콤보에 들어가지 않았습니다 · 필요한 조문은 약점으로 남기세요</span>' +
+        helped.map(gameWeakRow).join("") + '</div>';
+    }
     h += '<div class="btns"><button class="btn primary" type="button" data-act="game-again">한 판 더</button>' +
       '<button class="btn" type="button" data-act="game-exit">모드 선택</button></div></div>';
     return h;
@@ -7184,10 +7374,12 @@
       '<span>전체 <b>' + matchedAll + '</b> / ' + b.pool.length + '쌍</span>' +
       '<span class="gclock" id="gbClock">' + gameBElapsed().toFixed(1) + '초</span>' +
       '<span>실수 <b id="gbMistakes">' + b.mistakes + '</b> (+' + GAME_PENALTY + '초)</span>' +
+      '<span class="ghelp"><button class="ghint" type="button" data-act="game-reveal"' + (b.roundDone ? ' disabled' : '') + ' title="이 라운드의 남은 짝을 정답으로 채우고 넘어갑니다 — 최단 시간 기록 제외">💡 정답보기</button>' +
+      '<button class="ghint pass" type="button" data-act="game-pass"' + (b.roundDone ? ' disabled' : '') + ' title="이 라운드를 건너뛰고 다음 라운드로 — 최단 시간 기록 제외">⏭ 패스</button></span>' +
       '<button class="linklike gquit" type="button" data-act="game-exit">그만두기</button></div>';
     if (b.roundDone) {
-      h += '<div class="gdone"><div class="gd-h">✓ 라운드 ' + (b.round + 1) + ' / ' + b.rounds + ' 클리어</div>' +
-        '<div class="gd-hint">' + b.doneCards + ' / ' + b.pool.length + '쌍 완료 · 실수 ' + b.mistakes + '회 (+' + (b.mistakes * GAME_PENALTY) + '초)</div>' +
+      h += '<div class="gdone"><div class="gd-h">' + (b.revealRound ? '💡 라운드 ' + (b.round + 1) + ' 정답 확인' : '✓ 라운드 ' + (b.round + 1) + ' / ' + b.rounds + ' 클리어') + '</div>' +
+        '<div class="gd-hint">' + b.doneCards + ' / ' + b.pool.length + '쌍 완료 · 실수 ' + b.mistakes + '회 (+' + (b.mistakes * GAME_PENALTY) + '초)' + (b.revealRound ? ' · 정답보기를 써서 최단 시간 기록에서 제외됩니다' : '') + '</div>' +
         '<div class="gd-foot"><button class="btn primary" type="button" data-act="game-next-round">' +
         '다음 라운드 → (' + (b.rounds - b.round - 1) + '라운드 남음)</button>' +
         '<span class="xs muted">시계는 멈추지 않습니다</span></div></div>';
@@ -7228,6 +7420,12 @@
     if (wrongCards.length) {
       h += '<div class="gwrong"><b>짝을 헷갈린 카드 ' + wrongCards.length + '개</b> <span class="xs muted">확실한 조문만 골라 약점으로 남기세요</span>' +
         wrongCards.map(gameWeakRow).join("") + '</div>';
+    }
+    const helped = Object.keys(Object.assign({}, b.shown || {}, b.skipped || {})).map(id => CARDS.find(c => c.id === id)).filter(Boolean);
+    if (helped.length) {
+      h += '<div class="gwrong"><b>💡 정답보기 ' + (b.reveals || 0) + '회 · ⏭ 패스 ' + (b.passes || 0) + '회 — ' + helped.length + '장</b>' +
+        ' <span class="xs muted">최단 시간 기록에서 제외됩니다 · 필요한 카드는 약점으로 남기세요</span>' +
+        helped.map(gameWeakRow).join("") + '</div>';
     }
     h += '<div class="btns"><button class="btn primary" type="button" data-act="game-again">한 판 더</button>' +
       '<button class="btn" type="button" data-act="game-exit">모드 선택</button></div></div>';
@@ -9242,6 +9440,16 @@
       if (m === "B") gameStartB(); else if (m === "C") gameStartC(); else if (m === "D") gameStartD(); else gameStartA();
       return;
     }
+    if (act === "game-order") { gameSetOrder(btn.getAttribute("data-order")); return; }
+    if (act === "game-reveal") {
+      if (gameMode === "B") gameBReveal(); else if (gameMode === "C") gameCReveal(); else if (gameMode === "D") gameDReveal(); else gameAReveal();
+      return;
+    }
+    if (act === "game-pass") {
+      if (gameMode === "B") gameBSkip(); else if (gameMode === "C") gameCSkip(); else if (gameMode === "D") gameDSkip(); else gameASkip();
+      return;
+    }
+    if (act === "game-cnext") { if (gameC && !gameC.ended && !gameC.paused) gameCNext(); return; }
     if (act === "game-again") {
       if (gameMode === "B") gameStartB(); else if (gameMode === "C") gameStartC(); else if (gameMode === "D") gameStartD(); else gameStartA();
       return;

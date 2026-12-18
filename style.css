@@ -1587,6 +1587,20 @@ html[data-theme="dark"] .scard.back.has-draft .recall-compare{border-color:color
 .gintro b{font-size:15.5px;font-weight:800;letter-spacing:-.03em}
 .gintro span{font-size:11.5px;color:var(--muted);font-weight:600}
 .gfilter{flex:0 1 auto}
+/* 🔀 출제 순서 토글 (2026-12-18c) — 📋 순서대로 / 🔀 랜덤 출제 */
+.gorder{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.gorder .go-k{font-size:11.5px;font-weight:800;color:var(--muted);letter-spacing:-.01em;margin-right:1px}
+.go-opt{
+  border:1px solid var(--line);background:var(--card);color:var(--muted);
+  border-radius:99px;padding:6px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;
+  display:inline-flex;align-items:center;gap:5px;transition:.15s;
+}
+.go-opt:hover{border-color:var(--line2);color:var(--ink)}
+.go-opt.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+html[data-theme="dark"] .go-opt.on{color:#0c0f14}
+.go-opt.random.on{background:var(--blue);border-color:var(--blue);color:#fff}
+html[data-theme="dark"] .go-opt.random.on{color:#fff}
+.gorder .go-h{font-size:11px;font-weight:600;color:var(--muted)}
 .gmenu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .gmode{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:9px}
 .gm-h{display:flex;align-items:center;gap:8px}
@@ -1599,6 +1613,19 @@ html[data-theme="dark"] .scard.back.has-draft .recall-compare{border-color:color
 .gbar b{color:var(--ink);font-variant-numeric:tabular-nums;font-size:13px}
 .gquit{margin-left:auto;font-size:11.5px;font-weight:800;color:var(--muted);background:transparent;border:0;cursor:pointer;padding:2px 0}
 .gquit:hover{color:var(--red)}
+/* 💡 정답보기 · ⏭ 패스 (2026-12-18c) — 점수·시간 없이 막힌 문제만 넘기는 도움 버튼 */
+.ghelp{display:inline-flex;gap:6px;flex-wrap:wrap}
+.ghint{
+  border:1px solid color-mix(in srgb,var(--blue) 24%,var(--line));background:var(--blue-soft);color:var(--blue);
+  border-radius:99px;padding:4px 10px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;
+}
+.ghint:hover{border-color:var(--blue)}
+.ghint.pass{background:var(--card2);border-color:var(--line);color:var(--muted)}
+.ghint.pass:hover{border-color:var(--line2);color:var(--ink)}
+.ghint:disabled{opacity:.42;cursor:default}
+.gcfeed.mid{background:var(--blue-soft);color:var(--blue);display:block}
+.gcfeed.mid>span{color:var(--ink2);font-weight:700}
+.gcnext{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px}
 .gq{margin-bottom:14px}
 .gq-k{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--muted)}
 .gq-title{font-size:20px;font-weight:800;letter-spacing:-.035em;margin-top:4px;line-height:1.35}
