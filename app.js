@@ -4839,6 +4839,57 @@
     return base.filter(c => !cardDue(c)).length;
   }
 
+  /* ---------- 2026-12-18 향후 5일 복습 예정 한 줄 ----------
+     '내일 몇 장인가'를 묻던 자리를 화면에 그대로 얹는다 — 차트·카드 박스 없이 한 줄만.
+     일반 암기카드(CARDS · S.cards)만 센다(빈칸 퀴즈 덱은 섞지 않는다).
+     그 날짜의 nextReview가 정확히 그 날인 카드만 세고, 오늘 도래·밀린 카드는 넣지 않는다.
+     저장 키를 만들지 않고, 채점·초기화로 nextReview가 바뀌면 syncCardTabs()가 이 줄을 다시 칠한다. */
+  function upcomingCardDays(n) {
+    const dates = [];
+    for (let i = 1; i <= n; i++) dates.push(addDays(today(), i));
+    const cnt = {};
+    dates.forEach(d => { cnt[d] = 0; });
+    CARDS.forEach(c => {
+      const st = S.cards[c.id];
+      if (!st || !st.nextReview) return;
+      if (Object.prototype.hasOwnProperty.call(cnt, st.nextReview)) cnt[st.nextReview]++;
+    });
+    return dates.map((d, i) => {
+      const p = d.split("-").map(Number);
+      const wd = WD[new Date(p[0], p[1] - 1, p[2]).getDay()];
+      return {
+        iso: d,
+        day: i === 0 ? "내일" : i === 1 ? "모레" : null,
+        md: md(d),
+        wd: wd,
+        n: cnt[d]
+      };
+    });
+  }
+
+  function upcomingCardsHtml() {
+    const rows = upcomingCardDays(5);
+    const total = rows.reduce((a, r) => a + r.n, 0);
+    const items = rows.map(r => {
+      const head = r.day
+        ? r.day + '<span class="up-d">(' + r.md + ')</span>'
+        : r.md + '(' + r.wd + ')';
+      return '<span class="up-i">' + head + ' <b>' + r.n + '</b>장</span>';
+    });
+    return '<span class="up-k">복습 예정</span>' +
+      '<span class="up-list">' + items.join('<span class="up-sep">·</span>') + '</span>' +
+      (total ? '' : '<span class="up-none">향후 5일은 비어 있습니다</span>');
+  }
+
+  function upcomingCardsLine() {
+    return '<div class="upcoming" id="upcomingLine" aria-label="향후 5일 암기카드 복습 예정">' + upcomingCardsHtml() + '</div>';
+  }
+
+  function paintUpcomingLine() {
+    const el = $("#upcomingLine");
+    if (el) el.innerHTML = upcomingCardsHtml();
+  }
+
   /* ---------- 대시보드 배너 ---------- */
   function reviewBanner() {
     const rv = reviewCodes();
@@ -4892,6 +4943,7 @@
       clozeBtn.setAttribute("aria-pressed", clozeMode ? "true" : "false");
       clozeBtn.textContent = clozeMode ? "✏️ 빈칸 퀴즈 ON" : "✏️ 빈칸 퀴즈";
     }
+    paintUpcomingLine();   // 채점·초기화로 nextReview가 바뀌면 향후 5일 숫자도 바로 갱신
   }
 
   function renderCards() {
@@ -4929,6 +4981,8 @@
     h += '<div class="deckbar"><div class="db-l"><b id="deckCount">–</b><span id="deckSub">–</span></div>' +
       '<div class="db-track"><i id="deckBar"></i></div>' +
       '<div class="db-r" id="deckToday">–</div></div>';
+
+    h += upcomingCardsLine();
 
     h += '<div id="missFilterSlot">' + missTagFilterBar() + '</div>';
 
