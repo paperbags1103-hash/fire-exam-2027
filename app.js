@@ -7410,9 +7410,11 @@
   function gameBResultHtml() {
     const b = gameB;
     const wrongCards = Object.keys(b.wrongIds).map(id => CARDS.find(c => c.id === id)).filter(Boolean);
-    let h = '<div class="gpanel"><div class="gres-h">' + b.pool.length + '쌍 클리어!' + (b.newBest ? ' <span class="badge ok">최단 시간 갱신</span>' : '') + '</div>';
+    let h = '<div class="gpanel"><div class="gres-h">' + b.pool.length + '쌍 ' + (b.assisted ? '완주' : '클리어!') +
+      (b.assisted ? ' <span class="badge info">도움 사용 · 최단 시간 기록 제외</span>' : '') +
+      (b.newBest ? ' <span class="badge ok">최단 시간 갱신</span>' : '') + '</div>';
     h += '<div class="stats gres">' +
-      '<div class="stat amber"><div class="k">기록 시간</div><div class="v">' + b.final.toFixed(1) + '<small>초</small></div><div class="s">' + b.rounds + '라운드 전체 · 실수 패널티 포함</div></div>' +
+      '<div class="stat amber"><div class="k">기록 시간</div><div class="v">' + b.final.toFixed(1) + '<small>초</small></div><div class="s">' + b.rounds + '라운드 전체 · 실수 패널티 포함' + (b.assisted ? ' · 도움 사용' : '') + '</div></div>' +
       '<div class="stat hot"><div class="k">실수</div><div class="v">' + b.mistakes + '<small>회</small></div><div class="s">+' + (b.mistakes * GAME_PENALTY) + '초</div></div>' +
       '<div class="stat blue"><div class="k">짝</div><div class="v">' + b.pool.length + '<small>쌍</small></div><div class="s">라운드 ' + b.rounds + '개 · 카드 ' + b.pool.length + '장</div></div>' +
       '<div class="stat"><div class="k">헷갈린 카드</div><div class="v">' + wrongCards.length + '<small>장</small></div><div class="s">아래에서 약점으로 남길 수 있습니다</div></div>' +
