@@ -1593,7 +1593,10 @@
   const RECALL_MIDDOT = "\u00b7";
   const RECALL_SQM = "\u33a1", RECALL_CUM = "\u33a5", RECALL_DEG_C = "\u2103";
   const RECALL_AUTO_PAIRS = { "..": RECALL_MIDDOT, "m2": RECALL_SQM, "m3": RECALL_CUM, "\u31612": RECALL_SQM, "\u31613": RECALL_CUM };
-  let recallImeEl = null;   // 지금 한글 IME 조합 중인 메모칸(조합 중에는 변환을 미룬다)
+  let recallImeEl = null;        // 지금 한글 IME 조합 중인 메모칸(조합 중에는 변환을 미룬다)
+  let recallImeSettling = null;  // compositionend 직후 같은 사이클에 오는 input — 아직 IME 커밋이 끝나지 않은 것으로 본다
+  let recallImePending = null;   // 조합 중이라 바로 못 바꾼 자리 { el, s, e, old, rep } — 조합이 끝나면 바꾼다
+  let recallImeTimer = 0;
   function recallAutoSym(el, start) {
     const pair = el.value.slice(start - 2, start);
     // '도씨' 는 커서 바로 앞 3글자가 [0-9]도씨 일 때만 — 바로 앞 글자가 숫자가 아니면 건드리지 않는다.
@@ -1604,27 +1607,76 @@
     if ((pair === "m2" || pair === "m3") && /[a-zA-Z]/.test(el.value.charAt(start - 3))) return "";
     return sym;
   }
-  function recallMidDotApply(el, afterIme) {
-    if (!el || el.tagName !== "TEXTAREA") return false;
+  function recallAutoCand(el, afterIme) {
+    // 커서 기준으로 지금 바꿀 자리 { s, e, old, rep } 를 찾는다. 없으면 null.
     const start = el.selectionStart, end = el.selectionEnd;
-    if (typeof start !== "number" || start !== end) return false;
+    if (typeof start !== "number" || start !== end) return null;
+    const v = el.value;
     if (start >= 2) {
+      const pair = v.slice(start - 2, start);
+      // 방어: macOS 한글 IME 가 마지막 글자를 한 번 더 커밋해 '79℃씨' 가 된 경우 — '℃씨' 만 '℃' 로 되돌린다('℃' 뒤의 다른 글자는 건드리지 않는다).
+      if (pair === RECALL_DEG_C + "씨" && /[0-9]/.test(v.charAt(start - 3))) return { s: start - 2, e: start, old: pair, rep: RECALL_DEG_C };
       const sym = recallAutoSym(el, start);
-      if (sym) {
-        // 커서 앞 두 글자만 치환 — setRangeText 는 뒤 텍스트·스크롤 위치를 그대로 두고 커서를 기호 뒤(end)로 둔다.
-        el.setRangeText(sym, start - 2, start, "end");
-        if (el.selectionStart !== start - 1 || el.selectionEnd !== start - 1) el.setSelectionRange(start - 1, start - 1);
-        return true;
-      }
+      if (sym) return { s: start - 2, e: start, old: pair, rep: sym };
     }
     // IME 조합이 스페이스·다음 글자와 함께 한 번에 확정된 경우('25도씨 '·'25도씨.') —
-    // 방금 붙은 한 글자는 그대로 두고 바로 앞의 '도씨'만 '℃'로 바꾼다.
-    if (afterIme && start >= 4 && /[0-9]도씨$/.test(el.value.slice(start - 4, start - 1))) {
-      el.setRangeText(RECALL_DEG_C, start - 3, start - 1, "preserve");
-      if (el.selectionStart !== start - 1 || el.selectionEnd !== start - 1) el.setSelectionRange(start - 1, start - 1);
-      return true;
+    // 방금 붙은 한 글자는 그대로 두고 바로 앞의 '도씨'(또는 중복 커밋된 '℃씨')만 '℃'로 바꾼다.
+    if (afterIme && start >= 4) {
+      const tri = v.slice(start - 4, start - 1);
+      if (/[0-9]도씨$/.test(tri)) return { s: start - 3, e: start - 1, old: "도씨", rep: RECALL_DEG_C };
+      if (/[0-9]℃씨$/.test(tri)) return { s: start - 3, e: start - 1, old: RECALL_DEG_C + "씨", rep: RECALL_DEG_C };
     }
-    return false;
+    return null;
+  }
+  function recallTextReplace(el, cand) {
+    // 그 자리만 치환하고 커서는 원래 자리에서 바뀐 글자 수만큼만 옮긴다.
+    const s0 = el.selectionStart, e0 = el.selectionEnd;
+    el.setRangeText(cand.rep, cand.s, cand.e, "preserve");
+    if (typeof s0 === "number" && s0 === e0 && s0 >= cand.e) {
+      const c = s0 + cand.rep.length - (cand.e - cand.s);
+      if (el.selectionStart !== c || el.selectionEnd !== c) el.setSelectionRange(c, c);
+    }
+    return true;
+  }
+  function recallMidDotApply(el, afterIme) {
+    if (!el || el.tagName !== "TEXTAREA") return false;
+    const cand = recallAutoCand(el, afterIme);
+    if (!cand) return false;
+    return recallTextReplace(el, cand);
+  }
+  // IME 커밋이 완전히 끝난 다음 틱에만 변환한다 — macOS 한글 IME(Chrome·Safari)는 compositionend 핸들러 안에서
+  // 값(setRangeText)을 바꾸면 방금 커밋한 마지막 글자('씨')를 한 번 더 커밋해 '79℃씨' 가 된다.
+  // 아직 다음 글자를 조합 중이면 값을 바꾸면 조합이 깨지므로 바꿀 자리만 기억해 두고 조합이 끝나면 바꾼다.
+  function recallImeSchedule(el) {
+    if (recallImeTimer) clearTimeout(recallImeTimer);
+    recallImeTimer = setTimeout(function () {
+      recallImeTimer = 0;
+      if (recallImeSettling === el) recallImeSettling = null;
+      recallImeFlush(el);
+    }, 0);
+  }
+  function recallImeFlush(el) {
+    if (!el || !el.isConnected || el.id !== "recallMemo") return false;
+    if (recallImeEl === el) {
+      if ((!recallImePending || recallImePending.el !== el) && el.selectionStart === el.selectionEnd) {
+        const start = el.selectionStart;
+        // 커서 앞 최대 8글자 안에서 [0-9](도씨|℃씨) 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+        const m = el.value.slice(Math.max(0, start - 8), start).match(/[0-9](도씨|℃씨)\S{0,4}$/);
+        if (m) {
+          const trailing = m[0].length - 1 - m[1].length;
+          const e = start - trailing;
+          recallImePending = { el: el, s: e - 2, e: e, old: m[1], rep: RECALL_DEG_C };
+        }
+      }
+      return false;
+    }
+    let changed = false;
+    const p = recallImePending;
+    recallImePending = null;
+    if (p && p.el === el && el.value.slice(p.s, p.e) === p.old) changed = recallTextReplace(el, p);
+    if (recallMidDotApply(el, true)) changed = true;
+    if (changed) recallMemoChanged(el);
+    return changed;
   }
   function recallMemoChanged(t) {
     const id = t.getAttribute && t.getAttribute("data-id");
@@ -9801,16 +9853,19 @@
       // 한글 IME 조합 중에는 값을 건드리지 않는다 — 조합이 끝나면 compositionend 가 변환·저장을 한다.
       // 조합이 스페이스·다음 글자와 함께 input 한 번(isComposing:false)으로 확정되는 흐름도 여기서 받는다.
       if (!e.isComposing) {
-        const afterIme = recallImeEl === t;
-        if (afterIme) recallImeEl = null;
-        recallMidDotApply(t, afterIme);
+        const afterIme = recallImeEl === t || recallImeSettling === t;
+        if (recallImeEl === t) recallImeEl = null;
+        // IME 커밋 사이클 안(또는 막 끝난 직후)에 값을 바꾸면 macOS 한글 IME 가 방금 커밋한 마지막 글자를
+        // 한 번 더 커밋한다('79도씨' → '79℃씨'). 그래서 이때는 바로 바꾸지 않고 다음 틱으로 미룬다.
+        if (afterIme) recallImeSchedule(t);
+        else recallMidDotApply(t, false);
       }
       recallMemoChanged(t);
       return;
     }
   });
 
-  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3 · 도씨) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && t.id === "recallMemo") recallImeEl = t;
@@ -9819,12 +9874,12 @@
     const t = e.target;
     if (!t || t.id !== "recallMemo") return;
     if (recallImeEl === t) recallImeEl = null;
-    // 조합이 끝나며 확정된 마침표까지 보고 바로 바꾼다. 브라우저가 값·커서를 한 박자 늦게 확정하면
-    // (사파리 등) 다음 틱에 한 번 더 확인한다. 조합이 스페이스와 함께 확정됐으면 afterIme 로도 한 번 본다.
-    if (recallMidDotApply(t, true)) recallMemoChanged(t);
-    else setTimeout(function () {
-      if (t.isConnected && t.id === "recallMemo" && recallMidDotApply(t, true)) recallMemoChanged(t);
-    }, 0);
+    recallImeSettling = t;
+    // macOS 한글 IME(Chrome·Safari)는 compositionend 핸들러 안에서 값(setRangeText)을 바꾸면 방금 커밋한
+    // 마지막 글자를 한 번 더 커밋한다('79도씨' → '79℃씨'). 그래서 여기서는 바로 바꾸지 않고, IME 커밋
+    // 사이클과 뒤따르는 input·스페이스 입력이 모두 끝난 다음 틱에 한 번만 바꾼다.
+    // (사파리처럼 값·커서가 한 박자 늦게 확정되는 경우도 그 다음 틱 확인에서 잡힌다.)
+    recallImeSchedule(t);
   });
 
   document.addEventListener("change", function (e) {
