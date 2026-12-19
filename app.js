@@ -1581,20 +1581,34 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 '..' → '·' 자동 변환 ----------
-     커서 바로 앞 두 글자가 ".." 이 되는 순간 그 두 글자만 "·"(U+00B7) 한 글자로 바꾸고
-     커서를 "·" 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
-     소수점("1.5")·마침표 하나는 건드리지 않는다. 한글 IME 조합 중에는 값을 건드리지 않고
-     (조합이 깨진다) 조합이 끝난 뒤(compositionend)에 적용한다. 대상은 백지 인출 메모(#recallMemo)뿐이다. */
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' ----------
+     커서 바로 앞 두 글자가 변환 대상이 되는 순간 그 두 글자만 한 글자 기호로 바꾸고
+     커서를 바뀐 기호 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
+     소수점("1.5")·마침표 하나는 건드리지 않는다.
+     'm2'·'m3' 는 바로 앞 글자가 영문자면(mm2·cm2·km2) 바꾸지 않는다 — 숫자·공백·한글·줄 시작 뒤만 바꾼다.
+     'ㅡ2'·'ㅡ3' 은 한글 자판에서 한영 전환 없이 'ㅡ' + '2'/'3' 을 친 경우다(앞 글자와 무관하게 바꾼다).
+     한글 IME 조합 중에는 값을 건드리지 않고(조합이 깨진다) 조합이 끝난 뒤(compositionend)에 적용한다.
+     대상은 백지 인출 메모(#recallMemo)뿐이다. */
   const RECALL_MIDDOT = "\u00b7";
+  const RECALL_SQM = "\u33a1", RECALL_CUM = "\u33a5";
+  const RECALL_AUTO_PAIRS = { "..": RECALL_MIDDOT, "m2": RECALL_SQM, "m3": RECALL_CUM, "\u31612": RECALL_SQM, "\u31613": RECALL_CUM };
   let recallImeEl = null;   // 지금 한글 IME 조합 중인 메모칸(조합 중에는 변환을 미룬다)
+  function recallAutoSym(el, start) {
+    const pair = el.value.slice(start - 2, start);
+    const sym = RECALL_AUTO_PAIRS[pair];
+    if (!sym) return "";
+    // 'm2'·'m3' 바로 앞이 영문자면(mm2·cm2·km2 등) 단위가 아니라 이름의 일부로 보고 건드리지 않는다.
+    if ((pair === "m2" || pair === "m3") && /[a-zA-Z]/.test(el.value.charAt(start - 3))) return "";
+    return sym;
+  }
   function recallMidDotApply(el) {
     if (!el || el.tagName !== "TEXTAREA") return false;
     const start = el.selectionStart, end = el.selectionEnd;
     if (typeof start !== "number" || start !== end || start < 2) return false;
-    if (el.value.slice(start - 2, start) !== "..") return false;
-    // 커서 앞 두 글자만 치환 — setRangeText 는 뒤 텍스트·스크롤 위치를 그대로 두고 커서를 "·" 뒤(end)로 둔다.
-    el.setRangeText(RECALL_MIDDOT, start - 2, start, "end");
+    const sym = recallAutoSym(el, start);
+    if (!sym) return false;
+    // 커서 앞 두 글자만 치환 — setRangeText 는 뒤 텍스트·스크롤 위치를 그대로 두고 커서를 기호 뒤(end)로 둔다.
+    el.setRangeText(sym, start - 2, start, "end");
     if (el.selectionStart !== start - 1 || el.selectionEnd !== start - 1) el.setSelectionRange(start - 1, start - 1);
     return true;
   }
@@ -1872,8 +1886,8 @@
     x = x.replace(/(\d+)\s*천/g, function (m, d) { return String((+d) * 1000); });   // 3천 → 3000
     x = x.replace(/(\d+)\s*만/g, function (m, d) { return String((+d) * 10000); });  // 2만 → 20000
     x = x.replace(/(\d),(?=\d{3})/g, "$1");                       // 2,000 → 2000
+    x = x.replace(/세제곱미터|㎥|m3/gi, "㎥");   // '세제곱미터' 가 먼저다 — 뒤에 두면 '제곱미터' 로 조각나 '세㎡' 가 된다
     x = x.replace(/제곱미터|㎡|m²|m2/gi, "㎡");
-    x = x.replace(/세제곱미터|㎥|m3/gi, "㎥");
     x = x.replace(/밀리미터|mm/gi, "mm");
     x = x.replace(/센티미터|cm/gi, "cm");
     x = x.replace(/메가파스칼|MPa/gi, "mpa");
@@ -9774,7 +9788,7 @@
     }
   });
 
-  // 백지 인출 메모 '..' → '·' — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && t.id === "recallMemo") recallImeEl = t;
