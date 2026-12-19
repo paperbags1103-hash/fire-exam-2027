@@ -1581,6 +1581,30 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
+  /* ---------- ✏️ 백지 인출 메모 '..' → '·' 자동 변환 ----------
+     커서 바로 앞 두 글자가 ".." 이 되는 순간 그 두 글자만 "·"(U+00B7) 한 글자로 바꾸고
+     커서를 "·" 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
+     소수점("1.5")·마침표 하나는 건드리지 않는다. 한글 IME 조합 중에는 값을 건드리지 않고
+     (조합이 깨진다) 조합이 끝난 뒤(compositionend)에 적용한다. 대상은 백지 인출 메모(#recallMemo)뿐이다. */
+  const RECALL_MIDDOT = "\u00b7";
+  let recallImeEl = null;   // 지금 한글 IME 조합 중인 메모칸(조합 중에는 변환을 미룬다)
+  function recallMidDotApply(el) {
+    if (!el || el.tagName !== "TEXTAREA") return false;
+    const start = el.selectionStart, end = el.selectionEnd;
+    if (typeof start !== "number" || start !== end || start < 2) return false;
+    if (el.value.slice(start - 2, start) !== "..") return false;
+    // 커서 앞 두 글자만 치환 — setRangeText 는 뒤 텍스트·스크롤 위치를 그대로 두고 커서를 "·" 뒤(end)로 둔다.
+    el.setRangeText(RECALL_MIDDOT, start - 2, start, "end");
+    if (el.selectionStart !== start - 1 || el.selectionEnd !== start - 1) el.setSelectionRange(start - 1, start - 1);
+    return true;
+  }
+  function recallMemoChanged(t) {
+    const id = t.getAttribute && t.getAttribute("data-id");
+    if (id) recallDrafts[id] = t.value;
+    // 녹음 중에 직접 고치면 그 내용을 새 기준으로 삼는다(다음 말한 문장은 뒤에 붙는다).
+    if (recallMic.active && recallMic.cardId === id) { recallMic.base = t.value; recallMic.interim = ""; }
+    recallClearBtnPaint();
+  }
   function recallErase(kind, quiet) {
     // 음성 지우기 — kind: "undo"(직전 덩어리) · "clear"(전체)
     const id = recallMic.cardId || paintedCardId;
@@ -9743,13 +9767,28 @@
     if (t.id === "tlAddS") { tlAddS = t.value; return; }
     if (t.id === "tlAddE") { tlAddE = t.value; return; }
     if (t.id === "recallMemo") {
-      const id = t.getAttribute("data-id");
-      if (id) recallDrafts[id] = t.value;
-      // 녹음 중에 직접 고치면 그 내용을 새 기준으로 삼는다(다음 말한 문장은 뒤에 붙는다).
-      if (recallMic.active && recallMic.cardId === id) { recallMic.base = t.value; recallMic.interim = ""; }
-      recallClearBtnPaint();
+      // 한글 IME 조합 중에는 값을 건드리지 않는다 — 조합이 끝나면 compositionend 가 변환·저장을 한다.
+      if (!e.isComposing && recallImeEl !== t) recallMidDotApply(t);
+      recallMemoChanged(t);
       return;
     }
+  });
+
+  // 백지 인출 메모 '..' → '·' — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  document.addEventListener("compositionstart", function (e) {
+    const t = e.target;
+    if (t && t.id === "recallMemo") recallImeEl = t;
+  });
+  document.addEventListener("compositionend", function (e) {
+    const t = e.target;
+    if (!t || t.id !== "recallMemo") return;
+    if (recallImeEl === t) recallImeEl = null;
+    // 조합이 끝나며 확정된 마침표까지 보고 바로 바꾼다. 브라우저가 값·커서를 한 박자 늦게 확정하면
+    // (사파리 등) 다음 틱에 한 번 더 확인한다.
+    if (recallMidDotApply(t)) recallMemoChanged(t);
+    else setTimeout(function () {
+      if (t.isConnected && t.id === "recallMemo" && recallMidDotApply(t)) recallMemoChanged(t);
+    }, 0);
   });
 
   document.addEventListener("change", function (e) {
