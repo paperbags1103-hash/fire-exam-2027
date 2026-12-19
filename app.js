@@ -1581,36 +1581,50 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' ----------
      커서 바로 앞 두 글자가 변환 대상이 되는 순간 그 두 글자만 한 글자 기호로 바꾸고
      커서를 바뀐 기호 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
      소수점("1.5")·마침표 하나는 건드리지 않는다.
      'm2'·'m3' 는 바로 앞 글자가 영문자면(mm2·cm2·km2) 바꾸지 않는다 — 숫자·공백·한글·줄 시작 뒤만 바꾼다.
      'ㅡ2'·'ㅡ3' 은 한글 자판에서 한영 전환 없이 'ㅡ' + '2'/'3' 을 친 경우다(앞 글자와 무관하게 바꾼다).
+     '도씨' 는 바로 앞 글자가 숫자일 때만 '℃'(U+2103)로 바꾼다 — '김도씨'·'도씨' 같은 이름·단어는 그대로 둔다.
      한글 IME 조합 중에는 값을 건드리지 않고(조합이 깨진다) 조합이 끝난 뒤(compositionend)에 적용한다.
      대상은 백지 인출 메모(#recallMemo)뿐이다. */
   const RECALL_MIDDOT = "\u00b7";
-  const RECALL_SQM = "\u33a1", RECALL_CUM = "\u33a5";
+  const RECALL_SQM = "\u33a1", RECALL_CUM = "\u33a5", RECALL_DEG_C = "\u2103";
   const RECALL_AUTO_PAIRS = { "..": RECALL_MIDDOT, "m2": RECALL_SQM, "m3": RECALL_CUM, "\u31612": RECALL_SQM, "\u31613": RECALL_CUM };
   let recallImeEl = null;   // 지금 한글 IME 조합 중인 메모칸(조합 중에는 변환을 미룬다)
   function recallAutoSym(el, start) {
     const pair = el.value.slice(start - 2, start);
+    // '도씨' 는 커서 바로 앞 3글자가 [0-9]도씨 일 때만 — 바로 앞 글자가 숫자가 아니면 건드리지 않는다.
+    if (pair === "도씨") return /[0-9]/.test(el.value.charAt(start - 3)) ? RECALL_DEG_C : "";
     const sym = RECALL_AUTO_PAIRS[pair];
     if (!sym) return "";
     // 'm2'·'m3' 바로 앞이 영문자면(mm2·cm2·km2 등) 단위가 아니라 이름의 일부로 보고 건드리지 않는다.
     if ((pair === "m2" || pair === "m3") && /[a-zA-Z]/.test(el.value.charAt(start - 3))) return "";
     return sym;
   }
-  function recallMidDotApply(el) {
+  function recallMidDotApply(el, afterIme) {
     if (!el || el.tagName !== "TEXTAREA") return false;
     const start = el.selectionStart, end = el.selectionEnd;
-    if (typeof start !== "number" || start !== end || start < 2) return false;
-    const sym = recallAutoSym(el, start);
-    if (!sym) return false;
-    // 커서 앞 두 글자만 치환 — setRangeText 는 뒤 텍스트·스크롤 위치를 그대로 두고 커서를 기호 뒤(end)로 둔다.
-    el.setRangeText(sym, start - 2, start, "end");
-    if (el.selectionStart !== start - 1 || el.selectionEnd !== start - 1) el.setSelectionRange(start - 1, start - 1);
-    return true;
+    if (typeof start !== "number" || start !== end) return false;
+    if (start >= 2) {
+      const sym = recallAutoSym(el, start);
+      if (sym) {
+        // 커서 앞 두 글자만 치환 — setRangeText 는 뒤 텍스트·스크롤 위치를 그대로 두고 커서를 기호 뒤(end)로 둔다.
+        el.setRangeText(sym, start - 2, start, "end");
+        if (el.selectionStart !== start - 1 || el.selectionEnd !== start - 1) el.setSelectionRange(start - 1, start - 1);
+        return true;
+      }
+    }
+    // IME 조합이 스페이스·다음 글자와 함께 한 번에 확정된 경우('25도씨 '·'25도씨.') —
+    // 방금 붙은 한 글자는 그대로 두고 바로 앞의 '도씨'만 '℃'로 바꾼다.
+    if (afterIme && start >= 4 && /[0-9]도씨$/.test(el.value.slice(start - 4, start - 1))) {
+      el.setRangeText(RECALL_DEG_C, start - 3, start - 1, "preserve");
+      if (el.selectionStart !== start - 1 || el.selectionEnd !== start - 1) el.setSelectionRange(start - 1, start - 1);
+      return true;
+    }
+    return false;
   }
   function recallMemoChanged(t) {
     const id = t.getAttribute && t.getAttribute("data-id");
@@ -1886,6 +1900,9 @@
     x = x.replace(/(\d+)\s*천/g, function (m, d) { return String((+d) * 1000); });   // 3천 → 3000
     x = x.replace(/(\d+)\s*만/g, function (m, d) { return String((+d) * 10000); });  // 2만 → 20000
     x = x.replace(/(\d),(?=\d{3})/g, "$1");                       // 2,000 → 2000
+    // 온도 표기 통일 — '830℃'·'830°C'·'830도씨' → '830도' (정본의 '830도'·'40℃' 표기를 모두 같은 값으로 비교한다)
+    x = x.replace(/(\d)\s*(?:℃|°\s*[Cc]|도\s*씨|도\s*[Cc])/g, "$1도");
+    x = x.replace(/℃|°\s*[Cc]/g, "도");
     x = x.replace(/세제곱미터|㎥|m3/gi, "㎥");   // '세제곱미터' 가 먼저다 — 뒤에 두면 '제곱미터' 로 조각나 '세㎡' 가 된다
     x = x.replace(/제곱미터|㎡|m²|m2/gi, "㎡");
     x = x.replace(/밀리미터|mm/gi, "mm");
@@ -9782,7 +9799,12 @@
     if (t.id === "tlAddE") { tlAddE = t.value; return; }
     if (t.id === "recallMemo") {
       // 한글 IME 조합 중에는 값을 건드리지 않는다 — 조합이 끝나면 compositionend 가 변환·저장을 한다.
-      if (!e.isComposing && recallImeEl !== t) recallMidDotApply(t);
+      // 조합이 스페이스·다음 글자와 함께 input 한 번(isComposing:false)으로 확정되는 흐름도 여기서 받는다.
+      if (!e.isComposing) {
+        const afterIme = recallImeEl === t;
+        if (afterIme) recallImeEl = null;
+        recallMidDotApply(t, afterIme);
+      }
       recallMemoChanged(t);
       return;
     }
@@ -9798,10 +9820,10 @@
     if (!t || t.id !== "recallMemo") return;
     if (recallImeEl === t) recallImeEl = null;
     // 조합이 끝나며 확정된 마침표까지 보고 바로 바꾼다. 브라우저가 값·커서를 한 박자 늦게 확정하면
-    // (사파리 등) 다음 틱에 한 번 더 확인한다.
-    if (recallMidDotApply(t)) recallMemoChanged(t);
+    // (사파리 등) 다음 틱에 한 번 더 확인한다. 조합이 스페이스와 함께 확정됐으면 afterIme 로도 한 번 본다.
+    if (recallMidDotApply(t, true)) recallMemoChanged(t);
     else setTimeout(function () {
-      if (t.isConnected && t.id === "recallMemo" && recallMidDotApply(t)) recallMemoChanged(t);
+      if (t.isConnected && t.id === "recallMemo" && recallMidDotApply(t, true)) recallMemoChanged(t);
     }, 0);
   });
 
