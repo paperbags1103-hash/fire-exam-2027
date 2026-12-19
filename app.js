@@ -2316,6 +2316,8 @@
   let cardStep = 0;   // 0 = 문제 · 1 = 두문자 · 2 = 정본 조문
   let cardSkelOpen = false;   // 2026-12-17 ②단계 숫자·뼈대 힌트 펼침 — 카드가 바뀌면 자동으로 접힌다
   let cardSkelCard = null;    // 마지막으로 ②단계 힌트를 연 카드 id
+  let cardQHintOpen = false;  // 2026-12-20 ①·②단계 문제 힌트 접힘 — 카드·단계가 바뀌면 자동으로 접힌다
+  let cardQHintKey = null;    // 마지막으로 문제 힌트를 연 '카드id:단계' 키
   let nftcFilter = "all";
   let nftcQuery = "";
   let nftcSort = "order";
@@ -5309,6 +5311,20 @@
     if (!lesson) return "";
     return '<div class="card-drill-row"><button class="btn cd-drill" type="button" data-act="card-to-drill" data-id="' + esc(c.id) + '" title="이 조문을 소방링고 3단계(워밍업 → 핵심어 빈칸 → 어구 블록)로 먼저 익힙니다">🦉 이 조문 링고로 먼저 익히기</button></div>';
   }
+  /* 2026-12-20 문제(q) 끝에 붙던 항목·포함 내용 힌트는 cards.js 의 qHint 로 옮겼다.
+     두문자(c.hint)와 별개 필드다 — qHint 가 있는 카드에만 💡 힌트 보기 토글을 붙인다. */
+  function cardQHintHtml(c) {
+    if (!c || !c.qHint) return "";
+    return '<div class="qhint" id="cardQHint">' +
+      '<button class="qhint-toggle' + (cardQHintOpen ? ' on' : '') + '" id="cardQHintBtn" type="button" data-act="card-qhint-toggle" aria-expanded="' + (cardQHintOpen ? 'true' : 'false') + '" aria-controls="cardQHintPanel">' + (cardQHintOpen ? '💡 힌트 숨기기' : '💡 힌트 보기') + '</button>' +
+      '<div class="qhint-panel" id="cardQHintPanel" role="note"' + (cardQHintOpen ? '' : ' hidden') + '>💡 힌트: ' + esc(c.qHint) + '</div>' +
+      '</div>';
+  }
+  function toggleCardQHint() {
+    if (!$("#cardQHintBtn")) return;
+    cardQHintOpen = !cardQHintOpen;
+    paintStage();
+  }
 
   function paintStage() {
     const box = $("#cardStage");
@@ -5324,6 +5340,11 @@
     const skelSame = cardSkelOpen && cardStep === 1 && curCard && curCard.id === cardSkelCard;
     if (!skelSame) cardSkelOpen = false;
     if (cardStep === 1 && curCard) cardSkelCard = curCard.id;
+    // ①·②단계 문제 힌트 — 카드가 바뀌거나 단계를 넘기면 자동으로 다시 접는다.
+    const qHintKey = curCard ? curCard.id + ":" + cardStep : "";
+    const qHintSame = cardQHintOpen && curCard && qHintKey === cardQHintKey;
+    if (!qHintSame) cardQHintOpen = false;
+    if (curCard) cardQHintKey = qHintKey;
     if (recallMic.cardId) {
       if (!curCard || curCard.id !== recallMic.cardId || recallMic.step !== cardStep) recallMicStop(true, "");
     }
@@ -5420,6 +5441,7 @@
       });
       h += '<article class="scard back cloze-card">' + head +
         '<div class="sq small">' + esc(c.q) + '</div>' +
+        cardQHintHtml(c) +
         (c.hint ? '<details class="mnem" style="margin-bottom:8px"><summary style="cursor:pointer">💡 두문자 힌트 보기</summary><b style="margin-left:8px">' + esc(c.hint) + '</b></details>' : '') +
         '<div class="cbody cloze-body">' + bodyHtml + '</div>' +
         '<div class="cloze-bar">' +
@@ -5448,6 +5470,7 @@
         : '';
       h += '<article class="scard front" data-act="card-flip">' + head +
         '<div class="sq">' + esc(c.q) + '</div>' +
+        cardQHintHtml(c) +
         missHint +
         '<div class="recall-wrap">' + recallToolsHtml(c) + '<textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 답 보기 전에 떠올린 두문자·키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
         '<div class="stepnote"><b>① 문제</b> — 먼저 답의 항목' + (targetN >= 2 ? '(' + targetN + '개)' : '') + '을 떠올려 보세요. 두문자는 다음 단계에서 나옵니다.</div>' +
@@ -5458,6 +5481,7 @@
       const memoStyle = recallMemoHeight ? ' style="height:' + recallMemoHeight + 'px"' : '';
       h += '<article class="scard mid" data-act="card-flip">' + head +
         '<div class="sq small">' + esc(c.q) + '</div>' +
+        cardQHintHtml(c) +
         (c.hint
           ? '<div class="mnembig"><span>② 두문자</span><b>' + esc(c.hint) + '</b></div>' +
             '<div class="stepnote">이 두문자로 항목을 떠올린 뒤 정본 조문으로 확인하세요.</div>'
@@ -8288,6 +8312,7 @@
     if (kwRecheck.active) kwRecheckStop("");
     drillFromCard = { id: cardId, step: cardStep };
     cardSkelOpen = false;
+    cardQHintOpen = false;
     if (drillUnit !== "all" && drillUnit !== card.code) drillUnit = card.code;
     drillStart(lesson.id);
     show("drill");
@@ -9628,6 +9653,7 @@
     if (act === "drill-to-card") { drillReturnToCard(); return; }
     if (act === "card-to-drill") { cardJumpToDrill(btn.getAttribute("data-id")); return; }
     if (act === "card-skel-toggle") { cardSkelOpen = !cardSkelOpen; paintStage(); return; }
+    if (act === "card-qhint-toggle") { toggleCardQHint(); return; }
     if (act === "drill-again") { if (drillRun && drillRun.clueMode) { drillFromCard = null; drillStartClue(); } else if (drillRun && drillRun.weakMode) { drillFromCard = null; drillStartWeak(); } else drillStart(drillRun ? drillRun.lid : (DRILLS[0] ? DRILLS[0].id : "")); return; }
     if (act === "drill-exit") { drillExit(); return; }
     if (act === "drill-pick") { drillPick(+btn.getAttribute("data-i")); return; }
@@ -10128,6 +10154,7 @@
     if (e.key === " " || e.key === "Enter") { e.preventDefault(); advanceCard(); return; }
     if (e.key === "ArrowRight") { e.preventDefault(); moveCard(1); return; }
     if (e.key === "ArrowLeft") { e.preventDefault(); stepBack(); return; }
+    if (e.key === "h" || e.key === "H") { if ($("#cardQHintBtn")) { e.preventDefault(); toggleCardQHint(); } return; }
     if (/^[1-4]$/.test(e.key)) { e.preventDefault(); gradeByKey(+e.key); }
   });
 
