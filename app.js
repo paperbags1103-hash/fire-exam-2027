@@ -1588,11 +1588,25 @@
      'm2'·'m3' 는 바로 앞 글자가 영문자면(mm2·cm2·km2) 바꾸지 않는다 — 숫자·공백·한글·줄 시작 뒤만 바꾼다.
      'ㅡ2'·'ㅡ3' 은 한글 자판에서 한영 전환 없이 'ㅡ' + '2'/'3' 을 친 경우다(앞 글자와 무관하게 바꾼다).
      '도씨' 는 바로 앞 글자가 숫자일 때만 '℃'(U+2103)로 바꾼다 — '김도씨'·'도씨' 같은 이름·단어는 그대로 둔다.
+     IME 무관 보조 단축키로 숫자 뒤 'c..'·'C..' 도 '℃' 로 바꾼다('79c..' → '79℃', 한영 전환 없이 치는 경우).
      한글 IME 조합 중에는 값을 건드리지 않고(조합이 깨진다) 조합이 끝난 뒤(compositionend)에 적용한다.
      대상은 백지 인출 메모(#recallMemo)뿐이다. */
   const RECALL_MIDDOT = "\u00b7";
   const RECALL_SQM = "\u33a1", RECALL_CUM = "\u33a5", RECALL_DEG_C = "\u2103";
   const RECALL_AUTO_PAIRS = { "..": RECALL_MIDDOT, "m2": RECALL_SQM, "m3": RECALL_CUM, "\u31612": RECALL_SQM, "\u31613": RECALL_CUM };
+  const RECALL_IME_SETTLE_MS = 30;  // compositionend 뒤 OS IME 후속 키 처리 사이클과 겹치지 않게 두는 여유
+  // macOS 데스크톱(Chrome·Safari)만 — 한글 IME(NSTextInputClient) 조합 상태를 blur 로 끊는다.
+  // 아이폰·아이패드(터치)에서는 blur 가 소프트 키보드를 내리므로 적용하지 않는다.
+  const RECALL_MAC_IME = (function () {
+    try {
+      const ua = navigator.userAgent || "";
+      if (/iPhone|iPad|iPod/i.test(ua)) return false;
+      if ((navigator.maxTouchPoints || 0) > 0) return false;
+      const p = navigator.platform || (navigator.userAgentData && navigator.userAgentData.platform) || "";
+      return /Mac/i.test(p);
+    } catch (e) { return false; }
+  })();
+  const RECALL_HANGUL_RE = /[\uac00-\ud7a3\u3131-\u318e]/;
   let recallImeEl = null;        // 지금 한글 IME 조합 중인 메모칸(조합 중에는 변환을 미룬다)
   let recallImeSettling = null;  // compositionend 직후 같은 사이클에 오는 input — 아직 IME 커밋이 끝나지 않은 것으로 본다
   let recallImePending = null;   // 조합 중이라 바로 못 바꾼 자리 { el, s, e, old, rep } — 조합이 끝나면 바꾼다
@@ -1612,6 +1626,11 @@
     const start = el.selectionStart, end = el.selectionEnd;
     if (typeof start !== "number" || start !== end) return null;
     const v = el.value;
+    // IME 무관 보조 단축키: 숫자 뒤 'c..'·'C..' → '℃' ('79c..' → '79℃').
+    // 같은 '..' 두 글자가 '..' → '·' 규칙에도 걸리므로 반드시 그 검사보다 먼저 본다.
+    if (start >= 4 && /[0-9][cC]\.\.$/.test(v.slice(start - 4, start))) {
+      return { s: start - 3, e: start, old: v.slice(start - 3, start), rep: RECALL_DEG_C };
+    }
     if (start >= 2) {
       const pair = v.slice(start - 2, start);
       // 방어: macOS 한글 IME 가 마지막 글자를 한 번 더 커밋해 '79℃씨' 가 된 경우 — '℃씨' 만 '℃' 로 되돌린다('℃' 뒤의 다른 글자는 건드리지 않는다).
@@ -1630,11 +1649,25 @@
   }
   function recallTextReplace(el, cand) {
     // 그 자리만 치환하고 커서는 원래 자리에서 바뀐 글자 수만큼만 옮긴다.
+    // macOS 한글 IME(Chrome·Safari)는 setRangeText 로 값을 바꿔도 OS 레벨 조합 버퍼(마지막 '씨')를 비우지 못해
+    // 다음 입력('ㅇ'+'ㅡ'+'ㄹ')과 합쳐 '79℃씽ㄹ' 처럼 튀어나온다. 치환 대상에 한글이 있는 경우(도씨·℃씨·ㅡ2·ㅡ3)
+    // blur → 치환 → focus 로 NSTextInputClient 조합 상태를 완전히 끊는다(포커스가 떠난 상태면 건드리지 않는다).
+    const breakIme = RECALL_MAC_IME && RECALL_HANGUL_RE.test(String(cand.old || "")) && document.activeElement === el;
     const s0 = el.selectionStart, e0 = el.selectionEnd;
+    const st = el.scrollTop;
+    if (breakIme) el.blur();
     el.setRangeText(cand.rep, cand.s, cand.e, "preserve");
-    if (typeof s0 === "number" && s0 === e0 && s0 >= cand.e) {
-      const c = s0 + cand.rep.length - (cand.e - cand.s);
-      if (el.selectionStart !== c || el.selectionEnd !== c) el.setSelectionRange(c, c);
+    const putCaret = function () {
+      if (typeof s0 === "number" && s0 === e0 && s0 >= cand.e) {
+        const c = s0 + cand.rep.length - (cand.e - cand.s);
+        if (el.selectionStart !== c || el.selectionEnd !== c) el.setSelectionRange(c, c);
+      }
+    };
+    putCaret();
+    if (breakIme) {
+      el.focus({ preventScroll: true });
+      putCaret();
+      el.scrollTop = st;
     }
     return true;
   }
@@ -1646,6 +1679,7 @@
   }
   // IME 커밋이 완전히 끝난 다음 틱에만 변환한다 — macOS 한글 IME(Chrome·Safari)는 compositionend 핸들러 안에서
   // 값(setRangeText)을 바꾸면 방금 커밋한 마지막 글자('씨')를 한 번 더 커밋해 '79℃씨' 가 된다.
+  // 0ms 대신 30ms 여유를 두어 OS IME 의 compositionend + 후속 키 처리 사이클과 겹치지 않게 한다.
   // 아직 다음 글자를 조합 중이면 값을 바꾸면 조합이 깨지므로 바꿀 자리만 기억해 두고 조합이 끝나면 바꾼다.
   function recallImeSchedule(el) {
     if (recallImeTimer) clearTimeout(recallImeTimer);
@@ -1653,7 +1687,7 @@
       recallImeTimer = 0;
       if (recallImeSettling === el) recallImeSettling = null;
       recallImeFlush(el);
-    }, 0);
+    }, RECALL_IME_SETTLE_MS);
   }
   function recallImeFlush(el) {
     if (!el || !el.isConnected || el.id !== "recallMemo") return false;
@@ -9877,9 +9911,17 @@
     recallImeSettling = t;
     // macOS 한글 IME(Chrome·Safari)는 compositionend 핸들러 안에서 값(setRangeText)을 바꾸면 방금 커밋한
     // 마지막 글자를 한 번 더 커밋한다('79도씨' → '79℃씨'). 그래서 여기서는 바로 바꾸지 않고, IME 커밋
-    // 사이클과 뒤따르는 input·스페이스 입력이 모두 끝난 다음 틱에 한 번만 바꾼다.
+    // 사이클과 뒤따르는 input·스페이스 입력이 모두 끝난 다음 틱(30ms)에 한 번만 바꾼다.
     // (사파리처럼 값·커서가 한 박자 늦게 확정되는 경우도 그 다음 틱 확인에서 잡힌다.)
     recallImeSchedule(t);
+  });
+  // 메모칸에서 포커스가 빠지면(blur 포함) IME 조합 상태 기억을 비운다 — 조합 중에 다른 곳을 눌러도
+  // 다음 입력이 '조합 중'으로 오인되지 않게. (recallTextReplace 의 blur→focus 도 여기를 거친다.)
+  document.addEventListener("focusout", function (e) {
+    const t = e.target;
+    if (!t || t.id !== "recallMemo") return;
+    if (recallImeEl === t) recallImeEl = null;
+    if (recallImeSettling === t) recallImeSettling = null;
   });
 
   document.addEventListener("change", function (e) {
