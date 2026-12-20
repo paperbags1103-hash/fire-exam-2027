@@ -2315,6 +2315,7 @@
   let subOpen = {};
   let clauseOpen = {};   // 세부 주제별 조문 펼침 상태 (기억만, 저장 안 함)
   let peOpen = {};       // #nftc 최근 기출(24~26회) 접기 펼침 상태 (기억만, 저장 안 함)
+  let btOpen = {};       // #exam 밴드스터디 주간테스트 주차 접기 펼침 상태 (기억만, 저장 안 함)
   let peWrite = {};      // 기출 문항 '백지 써보기' 입력칸 펼침 상태 (기억만)
   let peAns = {};        // 기출 문항 '모범답안 보기' 펼침 상태 (기억만)
   let peDrafts = {};     // 기출 문항 백지 인출 입력값 (세션 내 기억만 — 저장·동기화 안 함)
@@ -4570,8 +4571,78 @@
     return h;
   }
 
+  /* ---------- 밴드스터디 주간테스트 사례 문제 — band_tests.js ---------- */
+  const BAND_TESTS = (window.FX_BAND_TESTS && Array.isArray(window.FX_BAND_TESTS)) ? window.FX_BAND_TESTS : [];
+
+  function bandTestQ(q) {
+    const openW = !!peWrite[q.id], openA = !!peAns[q.id];
+    return '<article class="peitem btqitem" data-btq="' + esc(q.id) + '">' +
+      '<div class="pehead">' +
+        '<span class="peb r">' + esc(q.no || "") + '</span>' +
+        '<span class="peb sc">' + esc(String(q.score)) + '점</span>' +
+      '</div>' +
+      '<div class="peq">' + esc(q.q) + '</div>' +
+      '<div class="peacts">' +
+        '<button class="pebtn' + (openW ? ' on' : '') + '" type="button" data-act="pe-write" data-id="' + esc(q.id) + '" aria-expanded="' + (openW ? 'true' : 'false') + '" aria-controls="pew-' + esc(q.id) + '">' + (openW ? '✏️ 백지 닫기' : '✏️ 백지 써보기') + '</button>' +
+        '<button class="pebtn ans' + (openA ? ' on' : '') + '" type="button" data-act="pe-ans" data-id="' + esc(q.id) + '" aria-expanded="' + (openA ? 'true' : 'false') + '" aria-controls="pea-' + esc(q.id) + '">' + (openA ? '🙈 모범답안 숨기기' : '👀 모범답안 보기') + '</button>' +
+      '</div>' +
+      '<div class="pewrite" id="pew-' + esc(q.id) + '"' + (openW ? '' : ' hidden') + '>' +
+        '<textarea class="pebox" data-peid="' + esc(q.id) + '" rows="3" placeholder="✏️ 떠올린 답을 여기에 적어 보세요 (저장·채점 없음 — 이 화면에서만 남습니다)" aria-label="' + esc(q.id) + ' 백지 써보기">' + esc(peDrafts[q.id] || '') + '</textarea>' +
+      '</div>' +
+      '<div class="peans" id="pea-' + esc(q.id) + '"' + (openA ? '' : ' hidden') + '>' +
+        '<div class="peans-h">👀 모범답안 <span>현행 기준</span></div>' +
+        '<div class="peans-b">' + q.a + '</div>' +
+      '</div>' +
+      '</article>';
+  }
+
+  function bandTestsSection() {
+    if (!BAND_TESTS.length) return "";
+    let h = '<div class="sec" id="bandTestSec"><div class="sec-head"><h2>📝 밴드스터디 주간테스트 사례 문제</h2>' +
+      '<span class="sub">' + BAND_TESTS.length + '건 · ' + BAND_TESTS.map(t => t.week).join(' · ') + '</span>' +
+      '<span class="spacer" style="flex:1"></span>' +
+      '<span class="xs muted">현행 소방시설법·시행규칙·고시 기준 모범답안</span></div><div class="band bttests">';
+    BAND_TESTS.forEach(t => {
+      const open = !!btOpen[t.key];
+      h += '<button class="petoggle bttoggle' + (open ? ' open' : '') + '" type="button" data-act="bt-toggle" data-key="' + esc(t.key) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="btl-' + esc(t.key) + '">' +
+        '<span class="chev" aria-hidden="true">▸</span>' +
+        '<span class="ptl">' + esc(t.week) + ' (' + esc(t.dateLabel) + ') — ' + esc(t.title) + '</span>' +
+        '<span class="ptp">' + esc(String(t.points)) + '점 · ' + esc(String((t.questions || []).length)) + '문항</span></button>';
+      h += '<div class="pelist" id="btl-' + esc(t.key) + '"' + (open ? '' : ' hidden') + '>';
+      h += '<article class="peitem btcase">' +
+        '<div class="pehead">' +
+          '<span class="peb r">' + esc(t.week) + '</span>' +
+          '<span class="peb sc">' + esc(String(t.points)) + '점</span>' +
+          '<span class="peb ty t-insp">' + esc(t.kind || "점검실무 사례") + '</span>' +
+          '<span class="pelabel">' + esc(t.dateLabel) + ' · 박호순 점검실무 9주 밴드스터디 주간테스트</span>' +
+        '</div>' +
+        '<div class="btstem">' + (t.stem || []).map(p => '<p>' + esc(p) + '</p>').join('') + '</div>' +
+        '</article>';
+      h += (t.questions || []).map(bandTestQ).join('');
+      h += '</div>';
+    });
+    h += '<p class="band-note">2주차(12/20)·1주차(12/13) 주간테스트 사례 문제입니다. 펼친 뒤 소문항마다 <b>✏️ 백지 써보기</b>로 먼저 답을 적고 <b>👀 모범답안 보기</b>로 대조하세요. 적은 글은 저장·채점되지 않고 이 화면에서만 남습니다.</p>';
+    h += '</div></div>';
+    return h;
+  }
+
+  // 주차 접기/펼치기 — 다시 그리지 않고 그 자리에서 펼침만 바꾼다(적은 글 유지).
+  function toggleBtOpen(key) {
+    const box = document.getElementById('btl-' + key);
+    if (!box) return;
+    const open = box.hidden;
+    box.hidden = !open;
+    btOpen[key] = open;
+    const b = document.querySelector('[data-act="bt-toggle"][data-key="' + key + '"]');
+    if (b) {
+      b.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+  }
+
   function renderExam() {
     let h = bandSection();
+    h += bandTestsSection();
     h += scheduleSection();
     ["1차", "2차"].forEach(kind => {
       const p = examPct(kind);
@@ -9909,6 +9980,7 @@
     if (act === "sub-stage") { toggleSubStage(btn.getAttribute("data-id"), btn.getAttribute("data-stage")); return; }
     if (act === "sub-clause") { toggleClause(btn.getAttribute("data-id")); return; }
 
+    if (act === "bt-toggle") { toggleBtOpen(btn.getAttribute("data-key")); return; }
     if (act === "pe-toggle") {
       const code = btn.getAttribute("data-code");
       peOpen[code] = !peOpen[code];

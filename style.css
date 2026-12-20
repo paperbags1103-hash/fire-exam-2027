@@ -2070,8 +2070,17 @@ html[data-theme="dark"] .skel-toggle.on{color:var(--brand2)}
 .recall-tools .qhint-toggle.on{border-style:solid;border-color:color-mix(in srgb,var(--amber) 46%,var(--line));background:var(--amber-soft);color:var(--amber)}
 .recall-wrap > .qhint-panel{margin:0 0 6px}
 
+/* 2026-12-20d 📝 밴드스터디 주간테스트 사례 문제 (#exam) */
+.bttests{padding-bottom:8px}
+.bttoggle{margin-top:8px}
+.bttests .pelist{margin-top:4px;margin-bottom:10px}
+.btstem{font-size:13px;line-height:1.7;font-weight:700;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+.btstem p{margin:0 0 6px}
+.btstem p:last-child{margin-bottom:0}
+
 @media (max-width:640px){
   .petoggle{flex-wrap:wrap;gap:5px}
+  .bttoggle .ptl{flex:1 1 100%;min-width:0;white-space:normal;line-height:1.5}
   .petoggle .ptp{margin-left:0;flex:1 1 100%;text-align:left}
   .pelabel{margin-left:0;flex:1 1 100%}
   .peitem{padding:9px 9px}
