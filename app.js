@@ -1583,10 +1583,13 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
+     'ㅕㅡ' 은 한글 자판에서 'um' 을 친 것이다 — 'ㅕㅡ'·영문 소문자 'um' 은 '㎛'(U+339B) 로 바꾼다.
+     같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 'sum'·'drum'·'가um'·'가ㅕㅡ' 는 그대로 둔다.
+     ('400ㅕㅡ'→'400㎛' · '400 ㅕㅡ'→'400 ㎛' · '400um'→'400㎛' · '400 um'→'400 ㎛')
      커서 바로 앞 두 글자가 변환 대상이 되는 순간 그 두 글자만 한 글자 기호로 바꾸고
      커서를 바뀐 기호 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
      소수점("1.5")·마침표 하나는 건드리지 않는다.
@@ -1601,6 +1604,8 @@
   const RECALL_AUTO_PAIRS = { "..": RECALL_MIDDOT, "m2": RECALL_SQM, "m3": RECALL_CUM, "\u31612": RECALL_SQM, "\u31613": RECALL_CUM };
   const RECALL_MPA = "MPa";
   const RECALL_MPA_JAMO = "\u3161\u3154\u3141";  // 'ㅡㅔㅁ' = 한글 자판으로 'mpa' 를 친 것
+  const RECALL_MICRO = "\u339b";  // ㎛ (마이크로미터)
+  const RECALL_UM_JAMO = "\u3155\u3161";  // 'ㅕㅡ' = 한글 자판으로 'um' 을 친 것
   const RECALL_IME_SETTLE_MS = 30;  // compositionend 뒤 OS IME 후속 키 처리 사이클과 겹치지 않게 두는 여유
   // macOS 데스크톱(Chrome·Safari)만 — 한글 IME(NSTextInputClient) 조합 상태를 blur 로 끊는다.
   // 아이폰·아이패드(터치)에서는 blur 가 소프트 키보드를 내리므로 적용하지 않는다.
@@ -1652,6 +1657,10 @@
     }
     if (start >= 2) {
       const pair = v.slice(start - 2, start);
+      // 'ㅕㅡ'(한글 자판 um)·영문 소문자 'um' → '㎛' — 숫자·공백·문장 시작 뒤 단독일 때만.
+      if ((pair === RECALL_UM_JAMO || pair === "um") && recallMpaBoundary(v, start - 2)) {
+        return { s: start - 2, e: start, old: pair, rep: RECALL_MICRO };
+      }
       // 방어: macOS 한글 IME 가 마지막 글자를 한 번 더 커밋해 '79℃씨' 가 된 경우 — '℃씨' 만 '℃' 로 되돌린다('℃' 뒤의 다른 글자는 건드리지 않는다).
       if (pair === RECALL_DEG_C + "씨" && /[0-9]/.test(v.charAt(start - 3))) return { s: start - 2, e: start, old: pair, rep: RECALL_DEG_C };
       const sym = recallAutoSym(el, start);
@@ -1659,6 +1668,13 @@
     }
     // IME 조합이 스페이스·다음 글자와 함께 한 번에 확정된 경우('25도씨 '·'25도씨.') —
     // 방금 붙은 한 글자는 그대로 두고 바로 앞의 '도씨'(또는 중복 커밋된 '℃씨')만 '℃'로 바꾼다.
+    if (afterIme && start >= 3) {
+      // '400ㅕㅡ '·'400 um.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅕㅡ'·'um' 만 바꾼다.
+      const du = v.slice(start - 3, start - 1);
+      if ((du === RECALL_UM_JAMO || du === "um") && recallMpaBoundary(v, start - 3)) {
+        return { s: start - 3, e: start - 1, old: du, rep: RECALL_MICRO };
+      }
+    }
     if (afterIme && start >= 4) {
       const tri = v.slice(start - 4, start - 1);
       if (/[0-9]도씨$/.test(tri)) return { s: start - 3, e: start - 1, old: "도씨", rep: RECALL_DEG_C };
@@ -1674,13 +1690,20 @@
         const s = e - 3;
         if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: tm[0].slice(0, 3), rep: RECALL_MPA };
       }
+      // '400ㅕㅡ이하'·'400um이하' 처럼 IME 확정 뒤에 글자가 1~4자 이어 붙은 경우 — 앞의 'ㅕㅡ'·'um' 만 바꾼다.
+      const tu = v.slice(Math.max(0, start - 6), start).match(/(?:ㅕㅡ|um)(\S{0,4})$/);
+      if (tu) {
+        const e = start - tu[1].length;
+        const s = e - 2;
+        if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: tu[0].slice(0, 2), rep: RECALL_MICRO };
+      }
     }
     return null;
   }
   function recallTextReplace(el, cand) {
     // 그 자리만 치환하고 커서는 원래 자리에서 바뀐 글자 수만큼만 옮긴다.
     // macOS 한글 IME(Chrome·Safari)는 setRangeText 로 값을 바꿔도 OS 레벨 조합 버퍼(마지막 '씨')를 비우지 못해
-    // 다음 입력('ㅇ'+'ㅡ'+'ㄹ')과 합쳐 '79℃씽ㄹ' 처럼 튀어나온다. 치환 대상에 한글이 있는 경우(도씨·℃씨·ㅡ2·ㅡ3·ㅡㅔㅁ)
+    // 다음 입력('ㅇ'+'ㅡ'+'ㄹ')과 합쳐 '79℃씽ㄹ' 처럼 튀어나온다. 치환 대상에 한글이 있는 경우(도씨·℃씨·ㅡ2·ㅡ3·ㅡㅔㅁ·ㅕㅡ)
     // blur → 치환 → focus 로 NSTextInputClient 조합 상태를 완전히 끊는다(포커스가 떠난 상태면 건드리지 않는다).
     const breakIme = RECALL_MAC_IME && RECALL_HANGUL_RE.test(String(cand.old || "")) && document.activeElement === el;
     const s0 = el.selectionStart, e0 = el.selectionEnd;
@@ -1737,6 +1760,14 @@
             const e = start - jm[1].length;
             const s = e - 3;
             if (s >= 0 && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: jm[0].slice(0, 3), rep: RECALL_MPA };
+          } else {
+            // '400ㅕㅡ이하'·'400um이하' 처럼 'ㅕㅡ'·'um' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+            const ju = el.value.slice(Math.max(0, start - 6), start).match(/(?:ㅕㅡ|um)(\S{0,4})$/);
+            if (ju) {
+              const e = start - ju[1].length;
+              const s = e - 2;
+              if (s >= 0 && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: ju[0].slice(0, 2), rep: RECALL_MICRO };
+            }
           }
         }
       }
@@ -2032,6 +2063,9 @@
     x = x.replace(/제곱미터|㎡|m²|m2/gi, "㎡");
     x = x.replace(/밀리미터|mm/gi, "mm");
     x = x.replace(/센티미터|cm/gi, "cm");
+    // 마이크로미터 — '마이크로미터'·'㎛'(U+339B)·'μm'/'µm'·숫자 뒤 'um' 을 같은 토큰 '㎛' 로 통일한다.
+    x = x.replace(/마이크로\s*미터|㎛|[μµ]m/gi, "㎛");
+    x = x.replace(/(^|[\s0-9])um(?![A-Za-z])/gi, "$1㎛");
     x = x.replace(/메가파스칼|MPa|㎫/gi, "mpa");
     x = x.replace(/킬로파스칼|kPa/gi, "kpa");
     x = x.replace(/데시벨|dB/gi, "db");
@@ -10165,7 +10199,7 @@
     }
   });
 
-  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && t.id === "recallMemo") recallImeEl = t;
