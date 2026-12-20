@@ -2020,3 +2020,59 @@ html[data-theme="dark"] .skel-toggle.on{color:var(--brand2)}
 .mic-btn.grade-mic.on:hover{color:#fff;border-color:#2563eb}
 .mic-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 2px}
 
+
+/* ---------- 2026-12-20c 단원별 최근 기출 (24~26회) ---------- */
+.petoggle{display:flex;align-items:center;gap:8px;width:100%;margin-top:6px;text-align:left;border:1px dashed var(--line2);background:transparent;color:var(--ink2);border-radius:9px;padding:6px 10px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;letter-spacing:-.01em}
+.petoggle:hover{border-color:color-mix(in srgb,var(--amber) 48%,var(--line));color:var(--amber)}
+.petoggle .chev{font-size:10px;color:var(--muted);transition:transform .15s;flex:none}
+.petoggle.open .chev{transform:rotate(90deg)}
+.petoggle .ptl{flex:none}
+.petoggle .ptp{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--muted);text-align:right}
+.pelist{margin-top:6px;display:flex;flex-direction:column;gap:8px}
+.peitem{border:1px solid var(--line);border-radius:11px;background:var(--card2);padding:10px 11px}
+.pehead{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.peb{display:inline-flex;align-items:center;border-radius:99px;padding:2px 8px;font-size:10.5px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.peb.r{background:var(--blue-soft);color:var(--blue)}
+.peb.sc{background:var(--card);border:1px solid var(--line);color:var(--ink2);font-variant-numeric:tabular-nums}
+.peb.ty.t-orig{background:var(--green-soft);color:var(--green)}
+.peb.ty.t-blank{background:var(--blue-soft);color:var(--blue)}
+.peb.ty.t-insp{background:var(--amber-soft);color:var(--amber)}
+.peb.ty.t-calc{background:var(--red-soft);color:var(--red)}
+.pelabel{margin-left:auto;font-size:10.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+.pelead{background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:7px 9px;font-size:12px;line-height:1.65;color:var(--ink2);margin:0 0 6px;word-break:keep-all;overflow-wrap:anywhere}
+.peq{font-size:13px;line-height:1.7;font-weight:700;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+.peq b,.pelead b{font-weight:800;color:var(--ink)}
+.peacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pebtn{border:1px solid var(--line);background:var(--card);color:var(--ink2);border-radius:99px;padding:4px 11px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer;letter-spacing:-.01em}
+.pebtn:hover{border-color:color-mix(in srgb,var(--brand) 45%,var(--line));color:var(--brand)}
+.pebtn.on{border-style:solid;border-color:color-mix(in srgb,var(--brand) 46%,var(--line));background:var(--brand-soft);color:var(--brand)}
+.pebtn.ans.on{border-color:color-mix(in srgb,var(--blue) 46%,var(--line));background:var(--blue-soft);color:var(--blue)}
+.pewrite{margin-top:7px}
+.pewrite[hidden]{display:none}
+.pebox{width:100%;box-sizing:border-box;border:1.5px dashed var(--line-strong,#94a3b8);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px;line-height:1.55;padding:8px 10px;resize:vertical}
+.pebox:focus{outline:none;border-style:solid;border-color:var(--blue);box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.peans{margin-top:8px;border:1px solid color-mix(in srgb,var(--blue) 24%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--blue-soft) 34%,var(--card));padding:9px 11px}
+.peans[hidden]{display:none}
+.peans-h{font-size:11px;font-weight:800;color:var(--blue);margin-bottom:5px;display:flex;align-items:center;gap:6px}
+.peans-h span{font-weight:700;color:var(--muted);font-size:10px}
+.peans-b{font-size:12.5px;line-height:1.78;color:var(--ink2);word-break:keep-all;overflow-wrap:anywhere}
+.peans-b p{margin:0 0 5px}
+.peans-b p:last-child{margin-bottom:0}
+.peans-b .pn{color:var(--muted);font-size:11.5px}
+.peans-b ul.pa,.peans-b ol.pa{margin:0 0 5px;padding-left:17px}
+.peans-b ul.pa:last-child,.peans-b ol.pa:last-child{margin-bottom:0}
+.peans-b li{margin:0 0 3px}
+.peans-b b{font-weight:800;color:var(--ink)}
+
+/* 2026-12-20c 💡 힌트 보기 — 백지 인출 툴바(🎤 말로 입력 · 🧹 지우기)와 같은 한 줄 */
+.recall-tools .qhint-toggle{display:inline-flex;align-items:center;gap:5px;border:1px dashed var(--line2);background:var(--card2);color:var(--ink2);border-radius:99px;padding:4px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;letter-spacing:-.01em;white-space:nowrap}
+.recall-tools .qhint-toggle:hover{border-color:var(--amber);color:var(--amber)}
+.recall-tools .qhint-toggle.on{border-style:solid;border-color:color-mix(in srgb,var(--amber) 46%,var(--line));background:var(--amber-soft);color:var(--amber)}
+.recall-wrap > .qhint-panel{margin:0 0 6px}
+
+@media (max-width:640px){
+  .petoggle{flex-wrap:wrap;gap:5px}
+  .petoggle .ptp{margin-left:0;flex:1 1 100%;text-align:left}
+  .pelabel{margin-left:0;flex:1 1 100%}
+  .peitem{padding:9px 9px}
+}

@@ -1927,6 +1927,7 @@
       '<span class="mic-ico" aria-hidden="true">' + (on ? "■" : "🎤") + '</span><span class="mic-label">' + (on ? "녹음 중지" : "말로 입력") + '</span></button>' +
       '<button class="mic-btn clear' + (has ? "" : " off") + '" id="recallClearBtn" type="button" data-act="recall-clear"' + (has ? "" : " disabled") + ' title="메모를 비웁니다">' +
       '<span class="mic-ico" aria-hidden="true">🧹</span><span class="mic-label">지우기</span></button>' +
+      cardQHintBtnHtml(c) +
       '<span class="mic-state' + (on ? " on" : "") + '" id="micState" role="status" aria-live="polite">' + esc(on ? (recallMic.msg || "듣는 중…") : (recallMic.msg || "")) + '</span>' +
       '<span class="mic-hint" id="micHint"' + (on ? "" : " hidden") + '>' + esc(RECALL_MIC_HINT) + '</span>' +
       '</div>';
@@ -2313,6 +2314,10 @@
   let paintedCardId = null;      // paintStage 가 마지막으로 그린 카드 id(마이크 상태 판정용)
   let subOpen = {};
   let clauseOpen = {};   // 세부 주제별 조문 펼침 상태 (기억만, 저장 안 함)
+  let peOpen = {};       // #nftc 최근 기출(24~26회) 접기 펼침 상태 (기억만, 저장 안 함)
+  let peWrite = {};      // 기출 문항 '백지 써보기' 입력칸 펼침 상태 (기억만)
+  let peAns = {};        // 기출 문항 '모범답안 보기' 펼침 상태 (기억만)
+  let peDrafts = {};     // 기출 문항 백지 인출 입력값 (세션 내 기억만 — 저장·동기화 안 함)
   let cardStep = 0;   // 0 = 문제 · 1 = 두문자 · 2 = 정본 조문
   let cardSkelOpen = false;   // 2026-12-17 ②단계 숫자·뼈대 힌트 펼침 — 카드가 바뀌면 자동으로 접힌다
   let cardSkelCard = null;    // 마지막으로 ②단계 힌트를 연 카드 id
@@ -4344,6 +4349,84 @@
     return h;
   }
 
+  /* ---------- 단원별 최근 기출 (24~26회) — past_exams.js ---------- */
+  const PAST_EXAMS = (window.FX_PAST_EXAMS && typeof window.FX_PAST_EXAMS === "object") ? window.FX_PAST_EXAMS : {};
+  const PE_TYPES = ["원문형", "빈칸형", "점검실무", "계산형"];
+  function pastListOf(code) { return Array.isArray(PAST_EXAMS[code]) ? PAST_EXAMS[code] : []; }
+  function peTypeCls(t) { return t === "원문형" ? "t-orig" : t === "빈칸형" ? "t-blank" : t === "점검실무" ? "t-insp" : "t-calc"; }
+
+  function pastItemHtml(x) {
+    const openW = !!peWrite[x.id], openA = !!peAns[x.id];
+    return '<article class="peitem" data-pe="' + esc(x.id) + '">' +
+      '<div class="pehead">' +
+        '<span class="peb r" data-round="' + esc(String(x.round)) + '">' + esc(String(x.round)) + '회 ' + esc(String(x.period)) + '교시</span>' +
+        '<span class="peb sc">' + esc(String(x.score)) + '점</span>' +
+        '<span class="peb ty ' + peTypeCls(x.type) + '">' + esc(x.type) + '</span>' +
+        '<span class="pelabel">' + esc(x.label || "") + '</span>' +
+      '</div>' +
+      (x.lead ? '<div class="pelead">' + x.lead + '</div>' : '') +
+      '<div class="peq">' + x.q + '</div>' +
+      '<div class="peacts">' +
+        '<button class="pebtn' + (openW ? ' on' : '') + '" type="button" data-act="pe-write" data-id="' + esc(x.id) + '" aria-expanded="' + (openW ? 'true' : 'false') + '" aria-controls="pew-' + esc(x.id) + '">' + (openW ? '✏️ 백지 닫기' : '✏️ 백지 써보기') + '</button>' +
+        '<button class="pebtn ans' + (openA ? ' on' : '') + '" type="button" data-act="pe-ans" data-id="' + esc(x.id) + '" aria-expanded="' + (openA ? 'true' : 'false') + '" aria-controls="pea-' + esc(x.id) + '">' + (openA ? '🙈 모범답안 숨기기' : '👀 모범답안 보기') + '</button>' +
+      '</div>' +
+      '<div class="pewrite" id="pew-' + esc(x.id) + '"' + (openW ? '' : ' hidden') + '>' +
+        '<textarea class="pebox" data-peid="' + esc(x.id) + '" rows="3" placeholder="✏️ 떠올린 답을 여기에 적어 보세요 (저장·채점 없음 — 이 화면에서만 남습니다)" aria-label="' + esc(x.id) + ' 백지 써보기">' + esc(peDrafts[x.id] || '') + '</textarea>' +
+      '</div>' +
+      '<div class="peans" id="pea-' + esc(x.id) + '"' + (openA ? '' : ' hidden') + '>' +
+        '<div class="peans-h">👀 모범답안 <span>현행 기준</span></div>' +
+        '<div class="peans-b">' + x.a + '</div>' +
+      '</div>' +
+      '</article>';
+  }
+
+  function pastPanel(it) {
+    const list = pastListOf(it.code);
+    if (!list.length) return "";
+    const open = !!peOpen[it.code];
+    const cnt = {};
+    list.forEach(x => { cnt[x.type] = (cnt[x.type] || 0) + 1; });
+    const sum = PE_TYPES.filter(t => cnt[t]).map(t => t + ' ' + cnt[t]).join(' · ');
+    let h = '<button class="petoggle' + (open ? ' open' : '') + '" type="button" data-act="pe-toggle" data-code="' + esc(it.code) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="pel-' + esc(it.code) + '">' +
+      '<span class="chev" aria-hidden="true">▸</span>' +
+      '<span class="ptl">최근 기출 (24~26회 · ' + list.length + '건)</span>' +
+      '<span class="ptp">' + esc(sum) + '</span></button>';
+    if (!open) return h;
+    h += '<div class="pelist" id="pel-' + esc(it.code) + '">' + list.map(pastItemHtml).join('') + '</div>';
+    return h;
+  }
+
+  // '백지 써보기' — 다시 그리지 않고 그 자리에서 입력칸만 열고 닫는다(적은 글 유지).
+  function togglePeWrite(id) {
+    const box = document.getElementById('pew-' + id);
+    if (!box) return;
+    const open = box.hidden;
+    box.hidden = !open;
+    peWrite[id] = open;
+    const b = document.querySelector('[data-act="pe-write"][data-id="' + id + '"]');
+    if (b) {
+      b.classList.toggle('on', open);
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      b.textContent = open ? '✏️ 백지 닫기' : '✏️ 백지 써보기';
+    }
+    if (open) { const ta = box.querySelector('textarea'); if (ta) ta.focus(); }
+  }
+
+  // '모범답안 보기' — 그 자리에서 답안 패널만 열고 닫는다.
+  function togglePeAns(id) {
+    const box = document.getElementById('pea-' + id);
+    if (!box) return;
+    const open = box.hidden;
+    box.hidden = !open;
+    peAns[id] = open;
+    const b = document.querySelector('[data-act="pe-ans"][data-id="' + id + '"]');
+    if (b) {
+      b.classList.toggle('on', open);
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      b.textContent = open ? '🙈 모범답안 숨기기' : '👀 모범답안 보기';
+    }
+  }
+
   function nftcCard(it) {
     const s = S.nftc[it.code];
     const isDone = !!s.first;
@@ -4370,6 +4453,7 @@
     h += cardSummary(it);
     h += '</div>';
     h += subPanel(it);
+    h += pastPanel(it);
     h += '<input class="nmemo" type="text" maxlength="80" data-memo="' + esc(it.code) + '" placeholder="약점 · 메모" value="' + esc(s.memo) + '" aria-label="' + esc(it.name) + ' 메모">';
     h += '</article>';
     return h;
@@ -5312,13 +5396,21 @@
     return '<div class="card-drill-row"><button class="btn cd-drill" type="button" data-act="card-to-drill" data-id="' + esc(c.id) + '" title="이 조문을 소방링고 3단계(워밍업 → 핵심어 빈칸 → 어구 블록)로 먼저 익힙니다">🦉 이 조문 링고로 먼저 익히기</button></div>';
   }
   /* 2026-12-20 문제(q) 끝에 붙던 항목·포함 내용 힌트는 cards.js 의 qHint 로 옮겼다.
-     두문자(c.hint)와 별개 필드다 — qHint 가 있는 카드에만 💡 힌트 보기 토글을 붙인다. */
-  function cardQHintHtml(c) {
+     두문자(c.hint)와 별개 필드다 — qHint 가 있는 카드에만 💡 힌트 보기 토글을 붙인다.
+     2026-12-20c: 힌트 보기 버튼은 백지 인출 툴바(🎤 말로 입력 · 🧹 지우기)와 같은 한 줄에 두고,
+     펼친 패널만 툴바 바로 아래(메모칸 위)에 연다 — 접혀 있을 때 세로 높이를 늘리지 않는다. */
+  function cardQHintBtnHtml(c) {
     if (!c || !c.qHint) return "";
-    return '<div class="qhint" id="cardQHint">' +
-      '<button class="qhint-toggle' + (cardQHintOpen ? ' on' : '') + '" id="cardQHintBtn" type="button" data-act="card-qhint-toggle" aria-expanded="' + (cardQHintOpen ? 'true' : 'false') + '" aria-controls="cardQHintPanel">' + (cardQHintOpen ? '💡 힌트 숨기기' : '💡 힌트 보기') + '</button>' +
-      '<div class="qhint-panel" id="cardQHintPanel" role="note"' + (cardQHintOpen ? '' : ' hidden') + '>💡 힌트: ' + esc(c.qHint) + '</div>' +
-      '</div>';
+    return '<button class="qhint-toggle' + (cardQHintOpen ? ' on' : '') + '" id="cardQHintBtn" type="button" data-act="card-qhint-toggle" aria-expanded="' + (cardQHintOpen ? 'true' : 'false') + '" aria-controls="cardQHintPanel">' + (cardQHintOpen ? '💡 힌트 숨기기' : '💡 힌트 보기') + '</button>';
+  }
+  function cardQHintPanelHtml(c) {
+    if (!c || !c.qHint) return "";
+    return '<div class="qhint-panel" id="cardQHintPanel" role="note"' + (cardQHintOpen ? '' : ' hidden') + '>💡 힌트: ' + esc(c.qHint) + '</div>';
+  }
+  function cardQHintHtml(c) {
+    // 툴바 한 줄이 없는 빈칸(cloze) 모드 카드용 — 버튼과 패널을 한 묶음으로.
+    if (!c || !c.qHint) return "";
+    return '<div class="qhint" id="cardQHint">' + cardQHintBtnHtml(c) + cardQHintPanelHtml(c) + '</div>';
   }
   function toggleCardQHint() {
     if (!$("#cardQHintBtn")) return;
@@ -5470,9 +5562,8 @@
         : '';
       h += '<article class="scard front" data-act="card-flip">' + head +
         '<div class="sq">' + esc(c.q) + '</div>' +
-        cardQHintHtml(c) +
         missHint +
-        '<div class="recall-wrap">' + recallToolsHtml(c) + '<textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 답 보기 전에 떠올린 두문자·키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
+        '<div class="recall-wrap">' + recallToolsHtml(c) + cardQHintPanelHtml(c) + '<textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 답 보기 전에 떠올린 두문자·키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
         '<div class="stepnote"><b>① 문제</b> — 먼저 답의 항목' + (targetN >= 2 ? '(' + targetN + '개)' : '') + '을 떠올려 보세요. 두문자는 다음 단계에서 나옵니다.</div>' +
         '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>② 두문자</b> 보기</div>' +
         '</article>';
@@ -5481,7 +5572,6 @@
       const memoStyle = recallMemoHeight ? ' style="height:' + recallMemoHeight + 'px"' : '';
       h += '<article class="scard mid" data-act="card-flip">' + head +
         '<div class="sq small">' + esc(c.q) + '</div>' +
-        cardQHintHtml(c) +
         (c.hint
           ? '<div class="mnembig"><span>② 두문자</span><b>' + esc(c.hint) + '</b></div>' +
             '<div class="stepnote">이 두문자로 항목을 떠올린 뒤 정본 조문으로 확인하세요.</div>'
@@ -5490,7 +5580,7 @@
           '<button class="skel-toggle' + (cardSkelOpen ? ' on' : '') + '" id="cardSkelBtn" type="button" data-act="card-skel-toggle" aria-expanded="' + (cardSkelOpen ? 'true' : 'false') + '" aria-controls="cardSkelPanel">🔢 숫자·뼈대 힌트 보기</button>' +
           '<div class="skel-panel" id="cardSkelPanel"' + (cardSkelOpen ? '' : ' hidden') + '>' + cardSkelHintHtml(c) + '</div>' +
         '</div>' +
-        '<div class="recall-wrap">' + recallToolsHtml(c) + '<textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 두문자를 보고 떠올린 키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
+        '<div class="recall-wrap">' + recallToolsHtml(c) + cardQHintPanelHtml(c) + '<textarea class="recall-box" id="recallMemo" data-id="' + esc(c.id) + '" rows="2" placeholder="✏️ 백지 인출 메모 (선택) — 두문자를 보고 떠올린 키워드를 적어 보세요"' + memoStyle + '>' + esc(draft) + '</textarea></div>' +
         '<div class="sflip">카드나 <kbd>Space</kbd>를 눌러 <b>③ 정본 조문</b> 보기</div>' +
         '</article>';
     } else {
@@ -9819,6 +9909,15 @@
     if (act === "sub-stage") { toggleSubStage(btn.getAttribute("data-id"), btn.getAttribute("data-stage")); return; }
     if (act === "sub-clause") { toggleClause(btn.getAttribute("data-id")); return; }
 
+    if (act === "pe-toggle") {
+      const code = btn.getAttribute("data-code");
+      peOpen[code] = !peOpen[code];
+      renderNftcList();
+      return;
+    }
+    if (act === "pe-write") { togglePeWrite(btn.getAttribute("data-id")); return; }
+    if (act === "pe-ans") { togglePeAns(btn.getAttribute("data-id")); return; }
+
     if (act === "copy-ep") {
       const ep = btn.getAttribute("data-ep");
       const nm = btn.getAttribute("data-name");
@@ -9886,6 +9985,10 @@
 
   document.addEventListener("input", function (e) {
     const t = e.target;
+    if (t.hasAttribute && t.hasAttribute("data-peid")) {
+      peDrafts[t.getAttribute("data-peid")] = t.value;
+      return;
+    }
     if (t.hasAttribute && t.hasAttribute("data-memo")) {
       const code = t.getAttribute("data-memo");
       if (S.nftc[code]) { S.nftc[code].memo = t.value; saveNftc(code); }
