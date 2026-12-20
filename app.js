@@ -1583,7 +1583,10 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' ----------
+     'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
+     바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
+     ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
      커서 바로 앞 두 글자가 변환 대상이 되는 순간 그 두 글자만 한 글자 기호로 바꾸고
      커서를 바뀐 기호 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
      소수점("1.5")·마침표 하나는 건드리지 않는다.
@@ -1596,6 +1599,8 @@
   const RECALL_MIDDOT = "\u00b7";
   const RECALL_SQM = "\u33a1", RECALL_CUM = "\u33a5", RECALL_DEG_C = "\u2103";
   const RECALL_AUTO_PAIRS = { "..": RECALL_MIDDOT, "m2": RECALL_SQM, "m3": RECALL_CUM, "\u31612": RECALL_SQM, "\u31613": RECALL_CUM };
+  const RECALL_MPA = "MPa";
+  const RECALL_MPA_JAMO = "\u3161\u3154\u3141";  // 'ㅡㅔㅁ' = 한글 자판으로 'mpa' 를 친 것
   const RECALL_IME_SETTLE_MS = 30;  // compositionend 뒤 OS IME 후속 키 처리 사이클과 겹치지 않게 두는 여유
   // macOS 데스크톱(Chrome·Safari)만 — 한글 IME(NSTextInputClient) 조합 상태를 blur 로 끊는다.
   // 아이폰·아이패드(터치)에서는 blur 가 소프트 키보드를 내리므로 적용하지 않는다.
@@ -1623,6 +1628,11 @@
     if ((pair === "m2" || pair === "m3") && /[a-zA-Z]/.test(el.value.charAt(start - 3))) return "";
     return sym;
   }
+  function recallMpaBoundary(v, s) {
+    // 'ㅡㅔㅁ'·'mpa' 바로 앞이 문장 시작·공백·숫자일 때만 MPa 로 바꾼다 — 'cmpa'·'kmpa' 같은 다른 영단어 일부는 제외.
+    if (s <= 0) return true;
+    return /[\s0-9]/.test(v.charAt(s - 1));
+  }
   function recallAutoCand(el, afterIme) {
     // 커서 기준으로 지금 바꿀 자리 { s, e, old, rep } 를 찾는다. 없으면 null.
     const start = el.selectionStart, end = el.selectionEnd;
@@ -1632,6 +1642,13 @@
     // 같은 '..' 두 글자가 '..' → '·' 규칙에도 걸리므로 반드시 그 검사보다 먼저 본다.
     if (start >= 4 && /[0-9][cC]\.\.$/.test(v.slice(start - 4, start))) {
       return { s: start - 3, e: start, old: v.slice(start - 3, start), rep: RECALL_DEG_C };
+    }
+    // 'ㅡㅔㅁ'(한글 자판 mpa)·영문 소문자 'mpa' → 'MPa' — 숫자·공백·문장 시작 뒤 단독일 때만.
+    if (start >= 3) {
+      const tri = v.slice(start - 3, start);
+      if ((tri === RECALL_MPA_JAMO || tri === "mpa") && recallMpaBoundary(v, start - 3)) {
+        return { s: start - 3, e: start, old: tri, rep: RECALL_MPA };
+      }
     }
     if (start >= 2) {
       const pair = v.slice(start - 2, start);
@@ -1646,13 +1663,24 @@
       const tri = v.slice(start - 4, start - 1);
       if (/[0-9]도씨$/.test(tri)) return { s: start - 3, e: start - 1, old: "도씨", rep: RECALL_DEG_C };
       if (/[0-9]℃씨$/.test(tri)) return { s: start - 3, e: start - 1, old: RECALL_DEG_C + "씨", rep: RECALL_DEG_C };
+      // '2.5ㅡㅔㅁ '·'2.5 mpa.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅡㅔㅁ'·'mpa' 만 바꾼다.
+      if ((tri === RECALL_MPA_JAMO || tri === "mpa") && recallMpaBoundary(v, start - 4)) {
+        return { s: start - 4, e: start - 1, old: tri, rep: RECALL_MPA };
+      }
+      // '2.5ㅡㅔㅁ미만' 처럼 IME 확정 뒤에 글자가 2~4자 이어 붙은 경우 — 앞의 'ㅡㅔㅁ'·'mpa' 만 바꾼다.
+      const tm = v.slice(Math.max(0, start - 7), start).match(/(?:ㅡㅔㅁ|mpa)(\S{0,4})$/);
+      if (tm) {
+        const e = start - tm[1].length;
+        const s = e - 3;
+        if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: tm[0].slice(0, 3), rep: RECALL_MPA };
+      }
     }
     return null;
   }
   function recallTextReplace(el, cand) {
     // 그 자리만 치환하고 커서는 원래 자리에서 바뀐 글자 수만큼만 옮긴다.
     // macOS 한글 IME(Chrome·Safari)는 setRangeText 로 값을 바꿔도 OS 레벨 조합 버퍼(마지막 '씨')를 비우지 못해
-    // 다음 입력('ㅇ'+'ㅡ'+'ㄹ')과 합쳐 '79℃씽ㄹ' 처럼 튀어나온다. 치환 대상에 한글이 있는 경우(도씨·℃씨·ㅡ2·ㅡ3)
+    // 다음 입력('ㅇ'+'ㅡ'+'ㄹ')과 합쳐 '79℃씽ㄹ' 처럼 튀어나온다. 치환 대상에 한글이 있는 경우(도씨·℃씨·ㅡ2·ㅡ3·ㅡㅔㅁ)
     // blur → 치환 → focus 로 NSTextInputClient 조합 상태를 완전히 끊는다(포커스가 떠난 상태면 건드리지 않는다).
     const breakIme = RECALL_MAC_IME && RECALL_HANGUL_RE.test(String(cand.old || "")) && document.activeElement === el;
     const s0 = el.selectionStart, e0 = el.selectionEnd;
@@ -1702,6 +1730,14 @@
           const trailing = m[0].length - 1 - m[1].length;
           const e = start - trailing;
           recallImePending = { el: el, s: e - 2, e: e, old: m[1], rep: RECALL_DEG_C };
+        } else {
+          // '2.5ㅡㅔㅁ미만' 처럼 'ㅡㅔㅁ'·'mpa' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+          const jm = el.value.slice(Math.max(0, start - 11), start).match(/(?:ㅡㅔㅁ|mpa)(\S{0,4})$/);
+          if (jm) {
+            const e = start - jm[1].length;
+            const s = e - 3;
+            if (s >= 0 && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: jm[0].slice(0, 3), rep: RECALL_MPA };
+          }
         }
       }
       return false;
@@ -1996,7 +2032,7 @@
     x = x.replace(/제곱미터|㎡|m²|m2/gi, "㎡");
     x = x.replace(/밀리미터|mm/gi, "mm");
     x = x.replace(/센티미터|cm/gi, "cm");
-    x = x.replace(/메가파스칼|MPa/gi, "mpa");
+    x = x.replace(/메가파스칼|MPa|㎫/gi, "mpa");
     x = x.replace(/킬로파스칼|kPa/gi, "kpa");
     x = x.replace(/데시벨|dB/gi, "db");
     x = x.replace(/퍼센트|%/g, "%");
@@ -10129,7 +10165,7 @@
     }
   });
 
-  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3 · 도씨) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && t.id === "recallMemo") recallImeEl = t;
