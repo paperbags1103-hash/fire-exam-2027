@@ -2315,6 +2315,7 @@
   let subOpen = {};
   let clauseOpen = {};   // 세부 주제별 조문 펼침 상태 (기억만, 저장 안 함)
   let peOpen = {};       // #nftc 최근 기출(24~26회) 접기 펼침 상태 (기억만, 저장 안 함)
+  let btListOpen = false; // #exam 밴드스터디 주간테스트 목록 전체 접기 펼침 상태 (기본 접힘, 기억만·저장 안 함)
   let btOpen = {};       // #exam 밴드스터디 주간테스트 주차 접기 펼침 상태 (기억만, 저장 안 함)
   let peWrite = {};      // 기출 문항 '백지 써보기' 입력칸 펼침 상태 (기억만)
   let peAns = {};        // 기출 문항 '모범답안 보기' 펼침 상태 (기억만)
@@ -4598,10 +4599,15 @@
 
   function bandTestsSection() {
     if (!BAND_TESTS.length) return "";
-    let h = '<div class="sec" id="bandTestSec"><div class="sec-head"><h2>📝 밴드스터디 주간테스트 사례 문제</h2>' +
-      '<span class="sub">' + BAND_TESTS.length + '건 · ' + BAND_TESTS.map(t => t.week).join(' · ') + '</span>' +
-      '<span class="spacer" style="flex:1"></span>' +
-      '<span class="xs muted">현행 소방시설법·시행규칙·고시 기준 모범답안</span></div><div class="band bttests">';
+    let h = '<div class="sec" id="bandTestSec">' +
+      '<button class="sec-head btlist-toggle' + (btListOpen ? ' open' : '') + '" type="button" data-act="bt-list-toggle" aria-expanded="' + (btListOpen ? 'true' : 'false') + '" aria-controls="btListBody">' +
+        '<span class="btlt-chev" aria-hidden="true">▸</span>' +
+        '<span class="btlt-title">📝 밴드스터디 주간테스트 사례 문제</span>' +
+        '<span class="sub">' + BAND_TESTS.length + '건 · ' + BAND_TESTS.map(t => t.week).join(' · ') + '</span>' +
+        '<span class="spacer" style="flex:1"></span>' +
+        '<span class="xs muted btlt-hint">현행 소방시설법·시행규칙·고시 기준 모범답안 · ' + (btListOpen ? '접기' : '펼치기') + '</span>' +
+      '</button>' +
+      '<div class="band bttests" id="btListBody"' + (btListOpen ? '' : ' hidden') + '>';
     BAND_TESTS.forEach(t => {
       const open = !!btOpen[t.key];
       h += '<button class="petoggle bttoggle' + (open ? ' open' : '') + '" type="button" data-act="bt-toggle" data-key="' + esc(t.key) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="btl-' + esc(t.key) + '">' +
@@ -4624,6 +4630,22 @@
     h += '<p class="band-note">2주차(12/20)·1주차(12/13) 주간테스트 사례 문제입니다. 펼친 뒤 소문항마다 <b>✏️ 백지 써보기</b>로 먼저 답을 적고 <b>👀 모범답안 보기</b>로 대조하세요. 적은 글은 저장·채점되지 않고 이 화면에서만 남습니다.</p>';
     h += '</div></div>';
     return h;
+  }
+
+  // 목록 전체 접기/펼치기 — 다시 그리지 않고 그 자리에서 펼침만 바꾼다(적은 글 유지).
+  function toggleBtList() {
+    const box = document.getElementById('btListBody');
+    if (!box) return;
+    const open = box.hidden;
+    box.hidden = !open;
+    btListOpen = open;
+    const b = document.querySelector('[data-act="bt-list-toggle"]');
+    if (b) {
+      b.classList.toggle('open', open);
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const hint = b.querySelector('.btlt-hint');
+      if (hint) hint.textContent = '현행 소방시설법·시행규칙·고시 기준 모범답안 · ' + (open ? '접기' : '펼치기');
+    }
   }
 
   // 주차 접기/펼치기 — 다시 그리지 않고 그 자리에서 펼침만 바꾼다(적은 글 유지).
@@ -9980,6 +10002,7 @@
     if (act === "sub-stage") { toggleSubStage(btn.getAttribute("data-id"), btn.getAttribute("data-stage")); return; }
     if (act === "sub-clause") { toggleClause(btn.getAttribute("data-id")); return; }
 
+    if (act === "bt-list-toggle") { toggleBtList(); return; }
     if (act === "bt-toggle") { toggleBtOpen(btn.getAttribute("data-key")); return; }
     if (act === "pe-toggle") {
       const code = btn.getAttribute("data-code");
