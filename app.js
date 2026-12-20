@@ -104,7 +104,8 @@
     { id: "custom104A", ep: "노트", code: "104A", name: "미분무소화설비 자필 노트 · 7트랙", alt: true },
     { id: "custom105", ep: "노트", code: "105", name: "포소화설비 자필 노트 · 4트랙", alt: true },
     { id: "custom108", ep: "노트", code: "108", name: "분말소화설비 자필 노트 · 2트랙", alt: true },
-    { id: "custom109", ep: "노트", code: "109", name: "옥외소화전설비 자필 노트 · 1트랙", alt: true }
+    { id: "custom109", ep: "노트", code: "109", name: "옥외소화전설비 자필 노트 · 1트랙", alt: true },
+    { id: "custom110", ep: "노트", code: "110", name: "고체에어로졸소화설비 자필 노트 · 10트랙", alt: true }
   ];
   const TAPE_SEED = {
     ep01: { done: "2026-11-25", memo: "트랙 2~20 청취" },
@@ -4862,7 +4863,7 @@
         '</div>';
     });
     h += '</div>';
-    h += '<div class="note">회차는 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>, 할로겐화합물 및 불활성기체소화설비(107A)는 <b>5트랙</b>, 간이스프링클러설비(103A)는 <b>1트랙</b>, 화재조기진압용 스프링클러설비(103B)는 <b>2트랙</b>, 소화기구 및 자동소화장치(101)는 <b>6트랙</b>, 물분무소화설비(104)는 <b>2트랙</b>, 미분무소화설비(104A)는 <b>7트랙</b>, 포소화설비(105)는 <b>4트랙</b>, 분말소화설비(108)는 <b>2트랙</b>, 옥외소화전설비(109)는 <b>1트랙</b>입니다.</div>';
+    h += '<div class="note">회차는 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>, 할로겐화합물 및 불활성기체소화설비(107A)는 <b>5트랙</b>, 간이스프링클러설비(103A)는 <b>1트랙</b>, 화재조기진압용 스프링클러설비(103B)는 <b>2트랙</b>, 소화기구 및 자동소화장치(101)는 <b>6트랙</b>, 물분무소화설비(104)는 <b>2트랙</b>, 미분무소화설비(104A)는 <b>7트랙</b>, 포소화설비(105)는 <b>4트랙</b>, 분말소화설비(108)는 <b>2트랙</b>, 옥외소화전설비(109)는 <b>1트랙</b>입니다, 고체에어로졸소화설비(110)는 <b>10트랙</b>입니다.</div>';
     return h;
   }
 
@@ -5366,6 +5367,7 @@
       tabBtn("105", "NFTC 105") +
       tabBtn("108", "NFTC 108") +
       tabBtn("109", "NFTC 109") +
+      tabBtn("110", "NFTC 110") +
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
@@ -5676,7 +5678,7 @@
       '<i class="' + (cardStep >= 1 ? "on" : "") + '"></i>' +
       '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
 
-    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "106" ? "c106" : c.code === "107" ? "c107" : c.code === "107A" ? "c107a" : c.code === "103A" ? "c103a" : c.code === "103B" ? "c103b" : c.code === "101" ? "c101" : c.code === "104" ? "c104" : c.code === "104A" ? "c104a" : c.code === "105" ? "c105" : c.code === "108" ? "c108" : c.code === "109" ? "c109" : "c103";
+    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "106" ? "c106" : c.code === "107" ? "c107" : c.code === "107A" ? "c107a" : c.code === "103A" ? "c103a" : c.code === "103B" ? "c103b" : c.code === "101" ? "c101" : c.code === "104" ? "c104" : c.code === "104A" ? "c104a" : c.code === "105" ? "c105" : c.code === "108" ? "c108" : c.code === "109" ? "c109" : c.code === "110" ? "c110" : "c103";
     const codeLabel = "NFTC " + esc(c.code);
     const head = '<div class="scard-top">' +
       '<span class="badge ' + codeCls + '">' + codeLabel + '</span>' +
@@ -6243,7 +6245,8 @@
     { code: "104A", label: "104A 미분무" },
     { code: "105", label: "105 포소화설비" },
     { code: "108", label: "108 분말소화설비" },
-    { code: "109", label: "109 옥외소화전설비" }
+    { code: "109", label: "109 옥외소화전설비" },
+    { code: "110", label: "110 고체에어로졸소화설비" }
   ];
   /* 단원 코드 → 표시 이름 */
   function gameCodeLabel(code) {
@@ -8976,7 +8979,7 @@
 
   function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === DRILL_CLUE_ID ? "단서" : "NFTC " + code; }
   function drillCodeCls(code) {
-    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "501A" ? "c501a" : code === "106" ? "c106" : code === "107" ? "c107" : code === "107A" ? "c107a" : code === "103A" ? "c103a" : code === "103B" ? "c103b" : code === "101" ? "c101" : code === "104" ? "c104" : code === "104A" ? "c104a" : code === "105" ? "c105" : code === "108" ? "c108" : code === "109" ? "c109" : "c103";
+    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "501A" ? "c501a" : code === "106" ? "c106" : code === "107" ? "c107" : code === "107A" ? "c107a" : code === "103A" ? "c103a" : code === "103B" ? "c103b" : code === "101" ? "c101" : code === "104" ? "c104" : code === "104A" ? "c104a" : code === "105" ? "c105" : code === "108" ? "c108" : code === "109" ? "c109" : code === "110" ? "c110" : "c103";
   }
 
   function paintDrillStage() {
