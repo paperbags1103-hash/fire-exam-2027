@@ -634,7 +634,7 @@ html[data-theme="dark"] .mtb.on{color:var(--brand2)}
 .mfc.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 html[data-theme="dark"] .mfc.on{color:#0c0f14}
 
-.sq{font-size:22px;font-weight:800;letter-spacing:-.035em;line-height:1.45;margin:4px 0 16px;min-height:62px;color:var(--ink)}
+.sq{font-size:22px;font-weight:800;letter-spacing:-.035em;line-height:1.45;margin:4px 0 16px;min-height:62px;color:var(--ink);white-space:pre-line}
 .shintwrap{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .hintbtn{border:1px dashed var(--line2);background:var(--card2);color:var(--ink2);border-radius:9px;padding:6px 11px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
 .hintbtn:hover{border-color:var(--brand);color:var(--brand)}
