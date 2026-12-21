@@ -177,6 +177,39 @@ html[data-theme="dark"] .badge.top7{color:var(--brand2)}
 .ms.tbd .ms-d{color:var(--muted);font-size:15px}
 .ms-t{font-size:13px;font-weight:700;letter-spacing:-.02em;margin-top:2px}
 .ms-s{font-size:11px;color:var(--muted);line-height:1.4}
+/* 2026-12-21d 마일스톤 완료 체크(넘기기) · 지난 일정 구분 · 완료된 마일스톤 접힌 목록 */
+.ms.past{border-style:dashed;background:var(--panel)}
+.ms.past::before{background:var(--line2)}
+.ms.past .ms-d{color:var(--muted);font-size:16px}
+.ms.past .ms-t{color:var(--ink2)}
+.ms-pasttag{font-style:normal;display:inline-block;font-size:9.8px;font-weight:800;color:var(--amber);background:var(--amber-soft);border-radius:99px;padding:1px 6px;margin-left:5px;vertical-align:1px;letter-spacing:0}
+.ms-chk{display:inline-flex;align-items:center;gap:4px;flex:none;border:1px solid var(--line);background:var(--card2);color:var(--muted);border-radius:99px;padding:3px 9px 3px 5px;font:inherit;font-size:10.8px;font-weight:800;line-height:1.3;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.ms-box{display:inline-flex;align-items:center;justify-content:center;flex:none;width:15px;height:15px;border:1.5px solid var(--line-strong,#94a3b8);border-radius:4px;background:var(--card);color:transparent;font-size:10px;line-height:1;font-weight:900}
+.ms-chk:hover{border-color:var(--green);color:var(--green)}
+.ms-chk:hover .ms-box{border-color:var(--green)}
+.ms-chk:focus-visible,.ms-done-row:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.ms-fold .ms-tgl .t-close{display:none}
+.ms-fold[open] > .ms-sum .ms-tgl .t-open{display:none}
+.ms-fold[open] > .ms-sum .ms-tgl .t-close{display:inline}
+.ms-empty{margin-top:10px}
+.ms-done-fold{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.ms-done-sum{cursor:pointer;list-style:none;display:flex;align-items:center;gap:7px;padding:9px 13px;font-size:12px;font-weight:800;color:var(--muted)}
+.ms-done-sum::-webkit-details-marker{display:none}
+.ms-done-sum b{color:var(--ink);font-variant-numeric:tabular-nums}
+.ms-done-c{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;background:var(--green);color:#fff;font-size:10px;font-weight:900;flex:none}
+.ms-done-hint{margin-left:auto;font-size:11px;font-weight:700;color:var(--muted)}
+.ms-done-fold .ms-done-hint .t-close{display:none}
+.ms-done-fold[open] .ms-done-hint .t-open{display:none}
+.ms-done-fold[open] .ms-done-hint .t-close{display:inline}
+.ms-done-fold[open] > .ms-done-sum{margin-bottom:2px}
+.ms-done-list{display:flex;flex-direction:column;gap:6px;padding:0 10px 10px}
+.ms-done-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;text-align:left;border:1px dashed var(--line2);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 10px;font:inherit;font-size:12px;cursor:pointer;transition:border-color .15s}
+.ms-done-row:hover{border-color:var(--green)}
+.ms-done-row .ms-box{border-color:var(--green);background:var(--green);color:#fff}
+.ms-done-row .ms-done-t{flex:1 1 auto;min-width:0;line-height:1.4;color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line2)}
+.ms-done-row .ms-done-t b{color:var(--ink2);font-weight:800}
+.ms-done-row .ms-done-d{flex:none;font-size:10.8px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ms-done-row .ms-done-restore{flex:none;font-size:10.5px;font-weight:800;color:var(--blue);background:var(--blue-soft);border-radius:99px;padding:2px 8px}
 
 /* 시험 일정 — 사전공고 */
 .sched{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

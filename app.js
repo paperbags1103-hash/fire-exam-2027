@@ -347,14 +347,16 @@
     }
   ];
 
+  /* id 는 완료 체크 저장 키(fx27_milestone_done)의 열쇠 — 한 번 정한 id 는 바꾸지 않는다. */
   const MILESTONES = [
-    { date: "2026-12-18", kind: "event", key: "발표",        title: "소방설비기사(전기) 실기 합격자 발표", sub: "09시 · 큐넷" },
-    { date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "별 3개 이상 1회독 마감", sub: "박호순 별 3~5개 · 카드 복습 연동" },
-    { date: "2027-03-29", kind: "wait",  key: "1차 접수",     title: "제27회 1차 원서접수", sub: "정기접수 시작 · 빈자리 4/22~4/23" },
-    { date: "2027-05-01", kind: "exam",  key: "1차 시험",     title: "제27회 1차 시험", sub: "합격발표 6/2(수)" },
-    { date: "2027-07-26", kind: "wait",  key: "2차 접수",     title: "제27회 2차 원서접수", sub: "정기접수 시작 · 빈자리 8/26~8/27" },
-    { date: "2027-09-04", kind: "exam",  key: "2차 시험",     title: "제27회 2차 시험", sub: "합격발표 12/8(수)" }
+    { id: "cert-result", date: "2026-12-18", kind: "event", key: "발표",        title: "소방설비기사(전기) 실기 합격자 발표", sub: "09시 · 큐넷" },
+    { id: "round1-goal", date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "별 3개 이상 1회독 마감", sub: "박호순 별 3~5개 · 카드 복습 연동" },
+    { id: "round1-reg",  date: "2027-03-29", kind: "wait",  key: "1차 접수",     title: "제27회 1차 원서접수", sub: "정기접수 시작 · 빈자리 4/22~4/23" },
+    { id: "round1-exam", date: "2027-05-01", kind: "exam",  key: "1차 시험",     title: "제27회 1차 시험", sub: "합격발표 6/2(수)" },
+    { id: "round2-reg",  date: "2027-07-26", kind: "wait",  key: "2차 접수",     title: "제27회 2차 원서접수", sub: "정기접수 시작 · 빈자리 8/26~8/27" },
+    { id: "round2-exam", date: "2027-09-04", kind: "exam",  key: "2차 시험",     title: "제27회 2차 시험", sub: "합격발표 12/8(수)" }
   ];
+  const MILESTONE_KEY = "fx27_milestone_done";   // { <id>: "YYYY-MM-DD" } — Gist 동기화·JSON 백업에 포함
 
   /* 제27회 시험 일정 — 큐넷 「2027년도 국가전문자격시험 시행일정 사전공고」
      제2026-192호(2026.11.27) 기준. 최종 시행계획 공고(통상 1월 말)가 우선한다. */
@@ -395,7 +397,7 @@
 
   /* ================= 2. 상태 · 저장 ================= */
 
-  const S = { nftc: {}, tape: {}, exam: {}, cards: {}, clozeCards: {}, sub: {}, band: blankBand() };
+  const S = { nftc: {}, tape: {}, exam: {}, cards: {}, clozeCards: {}, sub: {}, band: blankBand(), milestones: {} };
   let lastSaved = null;
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -555,6 +557,16 @@
     study = loadStudy();
     timer = loadTimer();
     S.band = loadBand();
+    // 마일스톤 완료 체크(fx27_milestone_done) — id → 완료 날짜"YYYY-MM-DD"
+    S.milestones = {};
+    const mo = readJSON(MILESTONE_KEY);
+    if (mo && typeof mo === "object") {
+      MILESTONES.forEach(m => {
+        const v = mo[m.id];
+        if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) S.milestones[m.id] = v;
+        else if (v === true) S.milestones[m.id] = "";
+      });
+    }
   }
 
   // 9주 밴드스터디 — 저장된 값만 덮어쓰고, 없거나 깨진 항목은 빈 칸으로 둔다.
@@ -2390,6 +2402,8 @@
   let peOpen = {};       // #nftc 최근 기출(24~26회) 접기 펼침 상태 (기억만, 저장 안 함)
   let btListOpen = false; // #exam 밴드스터디 주간테스트 목록 전체 접기 펼침 상태 (기본 접힘, 기억만·저장 안 함)
   let btOpen = {};       // #exam 밴드스터디 주간테스트 주차 접기 펼침 상태 (기억만, 저장 안 함)
+  let msOpen = false;    // 🏠 D-Day & 마일스톤 펼침 상태 (기억만, 저장 안 함)
+  let msDoneOpen = false; // 🏠 완료된 마일스톤 접힌 목록 펼침 상태 (기억만, 저장 안 함)
   let peWrite = {};      // 기출 문항 '백지 써보기' 입력칸 펼침 상태 (기억만)
   let peAns = {};        // 기출 문항 '모범답안 보기' 펼침 상태 (기억만)
   let peDrafts = {};     // 기출 문항 백지 인출 입력값 (세션 내 기억만 — 저장·동기화 안 함)
@@ -2502,6 +2516,75 @@
   }
 
   /* ---------- 5.1 overview ---------- */
+
+  /* 마일스톤 완료 체크(넘기기) — fx27_milestone_done[id] = 완료 날짜.
+     체크하면 활성 카드 그리드에서 빠져 아래 '완료된 마일스톤 (N)' 접힌 줄로 넘어가고,
+     상단 요약의 1차·2차는 체크되지 않은 주요 일정(원서접수 wait 제외) 앞의 2개를 보여 준다. */
+  function toggleMilestone(id) {
+    const m = MILESTONES.find(x => x.id === id);
+    if (!m) return;
+    if (S.milestones[id]) {
+      delete S.milestones[id];
+      save(MILESTONE_KEY, S.milestones);
+      if (view === "overview") renderOverview();
+      toast("'" + m.key + "' 마일스톤을 되돌렸습니다");
+    } else {
+      S.milestones[id] = today();
+      save(MILESTONE_KEY, S.milestones);
+      if (view === "overview") renderOverview();
+      toast("'" + m.key + "' 완료 체크 — 완료된 마일스톤으로 넘겼습니다");
+    }
+  }
+
+  function milestonesHtml() {
+    const t = today();
+    const done = MILESTONES.filter(m => S.milestones[m.id]);
+    const left = MILESTONES.filter(m => !S.milestones[m.id]);
+    const head = left.filter(m => m.kind !== "wait").slice(0, 2);   // 원서접수(wait)는 뺀 주요 일정 중 앞의 2개
+    let sub;
+    if (head.length === 0) sub = "남은 주요 일정 없음";
+    else sub = head.map((m, i) => (i === 0 ? "1차 " : "2차 ") + esc(m.date ? ddayText(m.date) : "미정")).join(" · ");
+
+    let h = '<details class="sec ms-fold"' + (msOpen ? ' open' : '') + '>' +
+      '<summary class="sec-head ms-sum"><h2>D-Day & 마일스톤</h2>' +
+      '<span class="sub">' + sub + ' · <span class="ms-tgl"><span class="t-open">펼치기 ▾</span><span class="t-close">접기 ▴</span></span></span></summary>';
+
+    if (left.length) {
+      h += '<div class="grid g3 ms-grid" style="margin-top:10px">';
+      left.forEach(m => {
+        const d = m.date ? ddayText(m.date) : "미정";
+        const past = !!m.date && diffDays(m.date, t) < 0;
+        h += '<div class="ms ' + m.kind + (past ? ' past' : '') + '" data-ms-card="' + esc(m.id) + '">' +
+          '<div class="ms-top"><span class="ms-k">' + esc(m.key) + (past ? '<em class="ms-pasttag">지남</em>' : '') + '</span>' +
+          '<button class="ms-chk" type="button" data-act="ms-toggle" data-ms="' + esc(m.id) + '" role="checkbox" aria-checked="false" aria-label="' + esc(m.title) + ' 완료 체크" title="완료 체크 — 완료된 마일스톤으로 넘깁니다"><span class="ms-box" aria-hidden="true">✓</span><span>완료</span></button></div>' +
+          '<div class="ms-d">' + esc(d) + '</div>' +
+          '<div class="ms-t">' + esc(m.title) + '</div>' +
+          '<div class="ms-s">' + (m.date ? esc(dateShort(m.date)) + ' · ' : '') + esc(m.sub) + '</div>' +
+          '</div>';
+      });
+      h += '</div>';
+    } else {
+      h += '<div class="note ms-empty" style="margin-top:10px">체크되지 않은 마일스톤이 없습니다 — 아래 <b>완료된 마일스톤</b>에서 체크를 풀면 이 자리로 돌아옵니다.</div>';
+    }
+
+    if (done.length) {
+      h += '<details class="ms-done-fold"' + (msDoneOpen ? ' open' : '') + '>' +
+        '<summary class="ms-done-sum"><span class="ms-done-c" aria-hidden="true">✓</span><span class="ms-done-lb">완료된 마일스톤 <b>' + done.length + '</b></span>' +
+        '<span class="ms-done-hint"><span class="t-open">펼쳐서 복원 ▾</span><span class="t-close">접기 ▴</span></span></summary>' +
+        '<div class="ms-done-list">';
+      done.forEach(m => {
+        const at = S.milestones[m.id];
+        h += '<button class="ms-done-row" type="button" data-act="ms-toggle" data-ms="' + esc(m.id) + '" role="checkbox" aria-checked="true" aria-label="' + esc(m.title) + ' 완료 해제" title="누르면 완료 체크를 풀어 활성 목록으로 되돌립니다">' +
+          '<span class="ms-box" aria-hidden="true">✓</span>' +
+          '<span class="ms-done-t"><b>' + esc(m.key) + '</b> ' + esc(m.title) + '</span>' +
+          '<span class="ms-done-d">' + (m.date ? esc(dateShort(m.date)) + ' · ' + esc(ddayText(m.date)) : '') + (at ? ' · 완료 ' + esc(md(at)) : '') + '</span>' +
+          '<span class="ms-done-restore">복원</span></button>';
+      });
+      h += '</div></details>';
+    }
+    h += '</details>';
+    return h;
+  }
   function renderOverview() {
     const t = today();
     const topics = nftcDoneTopics();
@@ -2521,18 +2604,8 @@
     h += reviewBanner();
     h += studyCardHtml();
 
-    /* 마일스톤 (접기/펼치기로 첫 화면 스크롤 축소) */
-    h += '<details class="sec ms-fold"><summary class="sec-head ms-sum"><h2>D-Day & 마일스톤</h2><span class="sub">1차 ' + esc(ddayText(MILESTONES[0].date)) + ' · 2차 ' + esc(ddayText(MILESTONES[1].date)) + ' · 펼치기 ▾</span></summary><div class="grid g3" style="margin-top:10px">';
-    MILESTONES.forEach(m => {
-      const d = m.date ? ddayText(m.date) : "미정";
-      h += '<div class="ms ' + m.kind + '">' +
-        '<div class="ms-top"><span class="ms-k">' + esc(m.key) + '</span></div>' +
-        '<div class="ms-d">' + esc(d) + '</div>' +
-        '<div class="ms-t">' + esc(m.title) + '</div>' +
-        '<div class="ms-s">' + (m.date ? esc(dateShort(m.date)) + ' · ' : '') + esc(m.sub) + '</div>' +
-        '</div>';
-    });
-    h += '</div></details>';
+    /* 마일스톤 (접기/펼치기로 첫 화면 스크롤 축소 · 완료 체크하면 완료 목록으로 넘김) */
+    h += milestonesHtml();
 
     /* 종합 진도 */
     h += '<div class="sec"><div class="sec-head"><h2>종합 진도</h2><span class="sub">체크한 만큼 즉시 반영됩니다</span></div><div class="ov-grid">';
@@ -9316,7 +9389,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done", "fx27_drill_weak_sentences", "fx27_drill_daily"];
+  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done", "fx27_drill_weak_sentences", "fx27_drill_daily", MILESTONE_KEY];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -9758,12 +9831,22 @@
 
   /* ================= 7. 이벤트 ================= */
 
+  /* <details> 펼침 상태는 toggle 이벤트(버블하지 않음 → 캐처)로 기억해 둔다 —
+     마일스톤 완료 체크로 화면을 다시 그려도 펼쳐 둔 상태가 유지된다. */
+  document.addEventListener("toggle", function (e) {
+    const d = e.target;
+    if (!d || d.tagName !== "DETAILS") return;
+    if (d.classList.contains("ms-fold")) msOpen = d.open;
+    else if (d.classList.contains("ms-done-fold")) msDoneOpen = d.open;
+  }, true);
+
   document.addEventListener("click", function (e) {
     const btn = e.target.closest("[data-act]");
     if (!btn) return;
     const act = btn.getAttribute("data-act");
 
     if (act === "view") { show(btn.getAttribute("data-view")); return; }
+    if (act === "ms-toggle") { toggleMilestone(btn.getAttribute("data-ms")); return; }
     if (act === "go-study") { show("study"); return; }
     if (act === "timer-toggle") { toggleTimer(); return; }
     if (act === "timer-save") { saveTimerToDay(); return; }
