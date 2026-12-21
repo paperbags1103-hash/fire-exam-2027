@@ -6566,6 +6566,17 @@
         for (let k = 0; k < t.length; k++) tokens.push(t.charAt(k));
         return;
       }
+      // 2026-12-21e — 공백 없이 한글 음절 덩어리 뒤에 숫자가 붙은 두문자(출제보조표전방50)는
+      // 한글은 한 글자씩, 숫자 덩어리(50)는 한 토큰으로 따로 낸다. '외5'·'7연2'·'20분'처럼
+      // 한 글자+숫자거나 숫자가 앞/안에 있는 값은 기존처럼 한 토큰 그대로 둔다.
+      if (splitHangul) {
+        const hm = t.match(/^([가-힣]{2,})([0-9]+)$/);
+        if (hm) {
+          for (let k = 0; k < hm[1].length; k++) tokens.push(hm[1].charAt(k));
+          tokens.push(hm[2]);
+          return;
+        }
+      }
       tokens.push(t);
     });
     return { tokens: tokens, note: notes.join(" · ") };
