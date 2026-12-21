@@ -5966,10 +5966,6 @@
     if (g <= 1) markTodayMiss(c.id);                       // 오늘 흔들린 카드로 기록(오늘 하루 유지)
     if (!clozeMode) delete recallDrafts[c.id];
     save(activeCardKey(), m);
-    if (!clozeMode && c.kind !== "num" && S.nftc[c.code] && !S.nftc[c.code].first) {
-      S.nftc[c.code].first = today();
-      save("fx27_nftc", S.nftc);
-    }
     logCardGrade(g);   // 시간대별 암기 효율용 — 시각과 점수만
 
     const deck = cardDeck();
