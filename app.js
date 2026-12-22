@@ -1599,13 +1599,17 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
      'ㅕㅡ' 은 한글 자판에서 'um' 을 친 것이다 — 'ㅕㅡ'·영문 소문자 'um' 은 '㎛'(U+339B) 로 바꾼다.
      같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 'sum'·'drum'·'가um'·'가ㅕㅡ' 는 그대로 둔다.
      ('400ㅕㅡ'→'400㎛' · '400 ㅕㅡ'→'400 ㎛' · '400um'→'400㎛' · '400 um'→'400 ㎛')
+     'ㅡㅐㅗㅡ'·'ㅐㅗㅡ' 는 한글 자판에서 'mohm'·'ohm' 을 친 것이다 — 'mohm'(대소문자 무관) 은 '㏁'(U+33C1),
+     'ohm'(대소문자 무관) 은 'Ω'(U+03A9) 로 바꾼다. 긴 패턴('mohm'·'ㅡㅐㅗㅡ')을 먼저 보고, 같은 경계 조건만
+     바꾼다 — 'cohm'·'kohm'·'가ohm'·'가ㅐㅗㅡ' 는 그대로 둔다.
+     ('0.1mohm'→'0.1㏁' · '0.1 ㅡㅐㅗㅡ'→'0.1 ㏁' · '10ohm'→'10Ω' · '10 ㅐㅗㅡ'→'10 Ω')
      커서 바로 앞 두 글자가 변환 대상이 되는 순간 그 두 글자만 한 글자 기호로 바꾸고
      커서를 바뀐 기호 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
      소수점("1.5")·마침표 하나는 건드리지 않는다.
@@ -1622,6 +1626,10 @@
   const RECALL_MPA_JAMO = "\u3161\u3154\u3141";  // 'ㅡㅔㅁ' = 한글 자판으로 'mpa' 를 친 것
   const RECALL_MICRO = "\u339b";  // ㎛ (마이크로미터)
   const RECALL_UM_JAMO = "\u3155\u3161";  // 'ㅕㅡ' = 한글 자판으로 'um' 을 친 것
+  const RECALL_MEGAOHM = "\u33c1";  // ㏁ (메가옴)
+  const RECALL_OHM = "\u03a9";      // Ω (옴)
+  const RECALL_MOHM_JAMO = "\u3161\u3150\u3157\u3161";  // 'ㅡㅐㅗㅡ' = 한글 자판으로 'mohm' 을 친 것
+  const RECALL_OHM_JAMO = "\u3150\u3157\u3161";         // 'ㅐㅗㅡ' = 한글 자판으로 'ohm' 을 친 것
   const RECALL_IME_SETTLE_MS = 30;  // compositionend 뒤 OS IME 후속 키 처리 사이클과 겹치지 않게 두는 여유
   // macOS 데스크톱(Chrome·Safari)만 — 한글 IME(NSTextInputClient) 조합 상태를 blur 로 끊는다.
   // 아이폰·아이패드(터치)에서는 blur 가 소프트 키보드를 내리므로 적용하지 않는다.
@@ -1650,9 +1658,18 @@
     return sym;
   }
   function recallMpaBoundary(v, s) {
-    // 'ㅡㅔㅁ'·'mpa' 바로 앞이 문장 시작·공백·숫자일 때만 MPa 로 바꾼다 — 'cmpa'·'kmpa' 같은 다른 영단어 일부는 제외.
+    // 'ㅡㅔㅁ'·'mpa'·'mohm'·'ohm' 바로 앞이 문장 시작·공백·숫자일 때만 단위로 바꾼다 — 'cmpa'·'kmpa'·'cohm'·'kohm' 같은 다른 영단어 일부는 제외.
     if (s <= 0) return true;
     return /[\s0-9]/.test(v.charAt(s - 1));
+  }
+  function recallOhmRep(seg) {
+    // 길이 4: 'ㅡㅐㅗㅡ'(한글 자판 mohm)·'mohm'(대소문자 무관) → ㏁ · 길이 3: 'ㅐㅗㅡ'(한글 자판 ohm)·'ohm'(대소문자 무관) → Ω.
+    if (seg.length === 4) {
+      if (seg === RECALL_MOHM_JAMO || seg.toLowerCase() === "mohm") return RECALL_MEGAOHM;
+    } else if (seg.length === 3) {
+      if (seg === RECALL_OHM_JAMO || seg.toLowerCase() === "ohm") return RECALL_OHM;
+    }
+    return "";
   }
   function recallAutoCand(el, afterIme) {
     // 커서 기준으로 지금 바꿀 자리 { s, e, old, rep } 를 찾는다. 없으면 null.
@@ -1670,6 +1687,18 @@
       if ((tri === RECALL_MPA_JAMO || tri === "mpa") && recallMpaBoundary(v, start - 3)) {
         return { s: start - 3, e: start, old: tri, rep: RECALL_MPA };
       }
+    }
+    // 'mohm'·'ㅡㅐㅗㅡ'(한글 자판 mohm)·'ohm'·'ㅐㅗㅡ'(한글 자판 ohm) → ㏁·Ω (영문 대소문자 무관).
+    // 긴 패턴('mohm'·'ㅡㅐㅗㅡ')을 짧은 패턴('ohm'·'ㅐㅗㅡ')보다 먼저 본다 — 숫자·공백·문장 시작 뒤 단독일 때만.
+    if (start >= 4) {
+      const quad = v.slice(start - 4, start);
+      const rep4 = recallOhmRep(quad);
+      if (rep4 && recallMpaBoundary(v, start - 4)) return { s: start - 4, e: start, old: quad, rep: rep4 };
+    }
+    if (start >= 3) {
+      const tri2 = v.slice(start - 3, start);
+      const rep3 = recallOhmRep(tri2);
+      if (rep3 && recallMpaBoundary(v, start - 3)) return { s: start - 3, e: start, old: tri2, rep: rep3 };
     }
     if (start >= 2) {
       const pair = v.slice(start - 2, start);
@@ -1695,6 +1724,9 @@
       const tri = v.slice(start - 4, start - 1);
       if (/[0-9]도씨$/.test(tri)) return { s: start - 3, e: start - 1, old: "도씨", rep: RECALL_DEG_C };
       if (/[0-9]℃씨$/.test(tri)) return { s: start - 3, e: start - 1, old: RECALL_DEG_C + "씨", rep: RECALL_DEG_C };
+      // '10ㅐㅗㅡ '·'10 ohm.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅐㅗㅡ'·'ohm' 만 바꾼다.
+      const ro3 = recallOhmRep(tri);
+      if (ro3 && recallMpaBoundary(v, start - 4)) return { s: start - 4, e: start - 1, old: tri, rep: ro3 };
       // '2.5ㅡㅔㅁ '·'2.5 mpa.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅡㅔㅁ'·'mpa' 만 바꾼다.
       if ((tri === RECALL_MPA_JAMO || tri === "mpa") && recallMpaBoundary(v, start - 4)) {
         return { s: start - 4, e: start - 1, old: tri, rep: RECALL_MPA };
@@ -1713,6 +1745,22 @@
         const s = e - 2;
         if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: tu[0].slice(0, 2), rep: RECALL_MICRO };
       }
+      // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 토큰만 바꾼다.
+      // 긴 패턴('mohm'·'ㅡㅐㅗㅡ')이 먼저 잡히도록 교대로 긴 쪽을 앞에 둔다.
+      const to = v.slice(Math.max(0, start - 8), start).match(/(?:mohm|ohm|ㅡㅐㅗㅡ|ㅐㅗㅡ)(\S{0,4})$/i);
+      if (to) {
+        const tok = to[0].slice(0, to[0].length - to[1].length);
+        const e = start - to[1].length;
+        const s = e - tok.length;
+        const ro = recallOhmRep(tok);
+        if (s >= 0 && ro && recallMpaBoundary(v, s)) return { s: s, e: e, old: tok, rep: ro };
+      }
+    }
+    if (afterIme && start >= 5) {
+      // '0.1ㅡㅐㅗㅡ '·'0.1 mohm.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅡㅐㅗㅡ'·'mohm' 만 바꾼다.
+      const quad = v.slice(start - 5, start - 1);
+      const ro4 = recallOhmRep(quad);
+      if (ro4 && recallMpaBoundary(v, start - 5)) return { s: start - 5, e: start - 1, old: quad, rep: ro4 };
     }
     return null;
   }
@@ -1783,6 +1831,16 @@
               const e = start - ju[1].length;
               const s = e - 2;
               if (s >= 0 && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: ju[0].slice(0, 2), rep: RECALL_MICRO };
+            } else {
+              // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 'ㅡㅐㅗㅡ'·'mohm'·'ㅐㅗㅡ'·'ohm' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+              const jo = el.value.slice(Math.max(0, start - 8), start).match(/(?:mohm|ohm|ㅡㅐㅗㅡ|ㅐㅗㅡ)(\S{0,4})$/i);
+              if (jo) {
+                const tok = jo[0].slice(0, jo[0].length - jo[1].length);
+                const e = start - jo[1].length;
+                const s = e - tok.length;
+                const ro = recallOhmRep(tok);
+                if (s >= 0 && ro && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: tok, rep: ro };
+              }
             }
           }
         }
@@ -2082,6 +2140,10 @@
     // 마이크로미터 — '마이크로미터'·'㎛'(U+339B)·'μm'/'µm'·숫자 뒤 'um' 을 같은 토큰 '㎛' 로 통일한다.
     x = x.replace(/마이크로\s*미터|㎛|[μµ]m/gi, "㎛");
     x = x.replace(/(^|[\s0-9])um(?![A-Za-z])/gi, "$1㎛");
+    // 옴 — '메가옴'·'㏁'(U+33C1)·'MΩ'/'MΩ'/'mΩ'·'mohm' 을 같은 토큰 '㏁' 으로, '옴'·'Ω'/'Ω'·'ohm' 을 'Ω' 으로 통일한다.
+    // 메가옴을 먼저 바꿔야 'mohm' 의 'ohm'·'MΩ' 의 'Ω' 이 일반 옴으로 잘리지 않는다.
+    x = x.replace(/메가\s*옴|메가\s*ohm|mega\s*ohm|mohm|[mM]\s*[ΩΩ]|㏁/gi, "㏁");
+    x = x.replace(/옴|[ΩΩ]|ohm/gi, "Ω");
     x = x.replace(/메가파스칼|MPa|㎫/gi, "mpa");
     x = x.replace(/킬로파스칼|kPa/gi, "kpa");
     x = x.replace(/데시벨|dB/gi, "db");
@@ -10301,7 +10363,7 @@
     }
   });
 
-  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && t.id === "recallMemo") recallImeEl = t;
