@@ -1599,7 +1599,7 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
@@ -1617,11 +1617,15 @@
      'ㅡ2'·'ㅡ3' 은 한글 자판에서 한영 전환 없이 'ㅡ' + '2'/'3' 을 친 경우다(앞 글자와 무관하게 바꾼다).
      '도씨' 는 바로 앞 글자가 숫자일 때만 '℃'(U+2103)로 바꾼다 — '김도씨'·'도씨' 같은 이름·단어는 그대로 둔다.
      IME 무관 보조 단축키로 숫자 뒤 'c..'·'C..' 도 '℃' 로 바꾼다('79c..' → '79℃', 한영 전환 없이 치는 경우).
+     법령명 낫표는 '..' → '·' 와 같이 경계 조건 없이 어디서든 두 글자 '[[' → '「'(U+300C), ']]' → '」'(U+300D) 로 바꾼다.
+     ('[[소방시설법]]' → '「소방시설법」' · '따른 [[전기설비기술기준]]에' → '따른 「전기설비기술기준」에')
      한글 IME 조합 중에는 값을 건드리지 않고(조합이 깨진다) 조합이 끝난 뒤(compositionend)에 적용한다.
      대상은 백지 인출 메모(#recallMemo)뿐이다. */
   const RECALL_MIDDOT = "\u00b7";
+  const RECALL_LBRACKET = "\u300c";  // 「 (홑낫표 여는)
+  const RECALL_RBRACKET = "\u300d";  // 」 (홑낫표 닫는)
   const RECALL_SQM = "\u33a1", RECALL_CUM = "\u33a5", RECALL_DEG_C = "\u2103";
-  const RECALL_AUTO_PAIRS = { "..": RECALL_MIDDOT, "m2": RECALL_SQM, "m3": RECALL_CUM, "\u31612": RECALL_SQM, "\u31613": RECALL_CUM };
+  const RECALL_AUTO_PAIRS = { "..": RECALL_MIDDOT, "[[": RECALL_LBRACKET, "]]": RECALL_RBRACKET, "m2": RECALL_SQM, "m3": RECALL_CUM, "\u31612": RECALL_SQM, "\u31613": RECALL_CUM };
   const RECALL_MPA = "MPa";
   const RECALL_MPA_JAMO = "\u3161\u3154\u3141";  // 'ㅡㅔㅁ' = 한글 자판으로 'mpa' 를 친 것
   const RECALL_MICRO = "\u339b";  // ㎛ (마이크로미터)
@@ -2151,7 +2155,8 @@
     x = x.replace(/미터/g, "m");
     x = x.replace(/리터/g, "l");
     x = x.replace(/(\d)\s*L(?![A-Za-z])/g, "$1l");
-    x = x.replace(/[\s,·・"'“”‘’]+/g, "");
+    // 낫표(「」)는 키워드 대조에서 무시한다 — 메모에 「소방시설법」처럼 적어도 낫표 없는 키워드와 같게 본다.
+    x = x.replace(/[\s,·・"'“”‘’「」]+/g, "");
     return x.toLowerCase();
   }
   function kwHit(memoNorm, kwNormText) {
@@ -10363,7 +10368,7 @@
     }
   });
 
-  // 백지 인출 메모 자동 변환('..' · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && t.id === "recallMemo") recallImeEl = t;
