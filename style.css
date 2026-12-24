@@ -620,6 +620,8 @@ html[data-theme="dark"] .badge.c204{color:#93c5fd}
 html[data-theme="dark"] .badge.c205{color:#fde047}
 .badge.c206{background:rgba(13,148,136,.14);color:#0f766e}
 html[data-theme="dark"] .badge.c206{color:#5eead4}
+.badge.c301{background:rgba(37,99,235,.14);color:#1d4ed8}
+html[data-theme="dark"] .badge.c301{color:#93c5fd}
 .deckbar{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow-sm);margin-bottom:12px;flex-wrap:wrap}
 .db-l{display:flex;flex-direction:column;min-width:132px}
 .db-l b{font-size:13px;font-weight:800;letter-spacing:-.02em}
@@ -1876,6 +1878,8 @@ html[data-theme="dark"] .dcode.c204{color:#93c5fd}
 html[data-theme="dark"] .dcode.c205{color:#fde047}
 .dcode.c206{background:rgba(13,148,136,.15);color:#0f766e}
 html[data-theme="dark"] .dcode.c206{color:#5eead4}
+.dcode.c301{background:rgba(37,99,235,.15);color:#1d4ed8}
+html[data-theme="dark"] .dcode.c301{color:#93c5fd}
 .dcode.cweak{background:var(--red-soft);color:var(--red)}
 .dcode.cclue{background:rgba(79,70,229,.13);color:#4338ca}
 
