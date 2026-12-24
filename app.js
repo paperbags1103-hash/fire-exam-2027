@@ -339,10 +339,10 @@
       fix: ["2.2.1.1", "5→1 역순", "1→5 정순"], foot: "상태: 시행 2026-03-01 정본 대조 완료"
     },
     {
-      tag: "정본 일치", kind: "ok", code: "605·607",
-      title: "지하구·전기저장시설 최근 대조 100% 일치",
-      body: "605 2.5.1.2 지하구 연소방지재(시행 2026-07-01), 607 2.2.1~2.2.1.7 전기저장시설 스프링클러(시행 2024-07-01·성능기준 2026-05-04) 모두 일치.",
-      fix: [], foot: "상태: 추가 수정 없음"
+      tag: "정본 일치", kind: "ok", code: "505·605·607",
+      title: "무선통신보조설비·지하구·전기저장시설 정본 대조 완료",
+      body: "605 2.5.1.2 지하구 연소방지재(시행 2026-07-01) 일치. 505·607은 2026-12-24 전자관보 제21390호 정오표 반영 완료 — 505 국립소방연구원공고 제2026-68호(2026-12-24 시행): 1.3.1 시행일·2.2.1.3 케이블 재질 '난연성 또는 이와 동등 이상'. 607 국립소방연구원공고 제2026-66호(2026-12-24 공고·시행일 미확인): 1.2.1 전기저장시설 범위(20kWh 초과 리튬·나트륨·레독스플로우 이차전지·UPS)·1.7.1.4·1.7.1.6 무정전전원공급장치 신설·2.2.1.2·2.2.1.6·2.2.1.7·2.4.2.2·2.8.1. 테이프 대본 ep33·ep39 반영 완료.",
+      fix: [], foot: "상태: ep33·ep39 반영 완료 · 2026-12-24 정오표"
     },
     {
       tag: "대기", kind: "warn", code: "법령",
@@ -1601,7 +1601,7 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
@@ -1612,6 +1612,9 @@
      'ohm'(대소문자 무관) 은 'Ω'(U+03A9) 로 바꾼다. 긴 패턴('mohm'·'ㅡㅐㅗㅡ')을 먼저 보고, 같은 경계 조건만
      바꾼다 — 'cohm'·'kohm'·'가ohm'·'가ㅐㅗㅡ' 는 그대로 둔다.
      ('0.1mohm'→'0.1㏁' · '0.1 ㅡㅐㅗㅡ'→'0.1 ㏁' · '10ohm'→'10Ω' · '10 ㅐㅗㅡ'→'10 Ω')
+     'ㅇㅠ' 는 한글 자판에서 'db' 를 친 것이다 — 'ㅇㅠ'·영문 'db'(대소문자 무관) 는 'dB' 로 바꾼다.
+     같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'dB' 면 건드리지 않는다 — 'adb'·'가db'·'가ㅇㅠ' 는 그대로 둔다.
+     ('70db'→'70dB' · '70 db'→'70 dB' · '70DB'→'70dB' · '70ㅇㅠ'→'70dB' · '70 ㅇㅠ'→'70 dB' · '70ㅇㅠ이상'→'70dB이상' · '70dB' 그대로)
      커서 바로 앞 두 글자가 변환 대상이 되는 순간 그 두 글자만 한 글자 기호로 바꾸고
      커서를 바뀐 기호 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
      소수점("1.5")·마침표 하나는 건드리지 않는다.
@@ -1636,6 +1639,8 @@
   const RECALL_OHM = "\u03a9";      // Ω (옴)
   const RECALL_MOHM_JAMO = "\u3161\u3150\u3157\u3161";  // 'ㅡㅐㅗㅡ' = 한글 자판으로 'mohm' 을 친 것
   const RECALL_OHM_JAMO = "\u3150\u3157\u3161";         // 'ㅐㅗㅡ' = 한글 자판으로 'ohm' 을 친 것
+  const RECALL_DB = "dB";           // 데시벨 — 대문자 B 로 적는다
+  const RECALL_DB_JAMO = "\u3147\u3160";  // 'ㅇㅠ' = 한글 자판으로 'db' 를 친 것
   const RECALL_IME_SETTLE_MS = 30;  // compositionend 뒤 OS IME 후속 키 처리 사이클과 겹치지 않게 두는 여유
   // macOS 데스크톱(Chrome·Safari)만 — 한글 IME(NSTextInputClient) 조합 상태를 blur 로 끊는다.
   // 아이폰·아이패드(터치)에서는 blur 가 소프트 키보드를 내리므로 적용하지 않는다.
@@ -1712,6 +1717,11 @@
       if ((pair === RECALL_UM_JAMO || pair === "um") && recallMpaBoundary(v, start - 2)) {
         return { s: start - 2, e: start, old: pair, rep: RECALL_MICRO };
       }
+      // 'ㅇㅠ'(한글 자판 db)·영문 'db'(대소문자 무관) → 'dB' — 숫자·공백·문장 시작 뒤 단독일 때만.
+      // 이미 정확한 'dB' 면 건드리지 않는다(불필요한 치환·커서 이동 방지).
+      if (pair !== RECALL_DB && (pair === RECALL_DB_JAMO || pair.toLowerCase() === "db") && recallMpaBoundary(v, start - 2)) {
+        return { s: start - 2, e: start, old: pair, rep: RECALL_DB };
+      }
       // 방어: macOS 한글 IME 가 마지막 글자를 한 번 더 커밋해 '79℃씨' 가 된 경우 — '℃씨' 만 '℃' 로 되돌린다('℃' 뒤의 다른 글자는 건드리지 않는다).
       if (pair === RECALL_DEG_C + "씨" && /[0-9]/.test(v.charAt(start - 3))) return { s: start - 2, e: start, old: pair, rep: RECALL_DEG_C };
       const sym = recallAutoSym(el, start);
@@ -1724,6 +1734,11 @@
       const du = v.slice(start - 3, start - 1);
       if ((du === RECALL_UM_JAMO || du === "um") && recallMpaBoundary(v, start - 3)) {
         return { s: start - 3, e: start - 1, old: du, rep: RECALL_MICRO };
+      }
+      // '70ㅇㅠ '·'70 db.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅇㅠ'·'db' 만 바꾼다.
+      const dd = v.slice(start - 3, start - 1);
+      if (dd !== RECALL_DB && (dd === RECALL_DB_JAMO || dd.toLowerCase() === "db") && recallMpaBoundary(v, start - 3)) {
+        return { s: start - 3, e: start - 1, old: dd, rep: RECALL_DB };
       }
     }
     if (afterIme && start >= 4) {
@@ -1750,6 +1765,17 @@
         const e = start - tu[1].length;
         const s = e - 2;
         if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: tu[0].slice(0, 2), rep: RECALL_MICRO };
+      }
+      // '70ㅇㅠ이상'·'70db이상' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 'ㅇㅠ'·'db' 만 바꾼다.
+      // 이미 정확한 'dB' 뒤에 글자가 이어 붙은 경우('70dB이상')는 건드리지 않는다.
+      const td = v.slice(Math.max(0, start - 6), start).match(/(?:ㅇㅠ|db)(\S{0,4})$/i);
+      if (td) {
+        const tok = td[0].slice(0, td[0].length - td[1].length);
+        const e = start - td[1].length;
+        const s = e - tok.length;
+        if (tok !== RECALL_DB && (tok === RECALL_DB_JAMO || tok.toLowerCase() === "db") && s >= 0 && recallMpaBoundary(v, s)) {
+          return { s: s, e: e, old: tok, rep: RECALL_DB };
+        }
       }
       // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 토큰만 바꾼다.
       // 긴 패턴('mohm'·'ㅡㅐㅗㅡ')이 먼저 잡히도록 교대로 긴 쪽을 앞에 둔다.
@@ -1846,6 +1872,17 @@
                 const s = e - tok.length;
                 const ro = recallOhmRep(tok);
                 if (s >= 0 && ro && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: tok, rep: ro };
+              } else {
+                // '70ㅇㅠ이상'·'70db이상' 처럼 'ㅇㅠ'·'db' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+                const jd = el.value.slice(Math.max(0, start - 6), start).match(/(?:ㅇㅠ|db)(\S{0,4})$/i);
+                if (jd) {
+                  const tok = jd[0].slice(0, jd[0].length - jd[1].length);
+                  const e = start - jd[1].length;
+                  const s = e - tok.length;
+                  if (tok !== RECALL_DB && (tok === RECALL_DB_JAMO || tok.toLowerCase() === "db") && s >= 0 && recallMpaBoundary(el.value, s)) {
+                    recallImePending = { el: el, s: s, e: e, old: tok, rep: RECALL_DB };
+                  }
+                }
               }
             }
           }
@@ -10374,7 +10411,7 @@
     }
   });
 
-  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && t.id === "recallMemo") recallImeEl = t;
