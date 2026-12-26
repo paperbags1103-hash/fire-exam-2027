@@ -116,7 +116,10 @@
     { id: "custom205", ep: "노트", code: "205", name: "누전경보기 자필 노트 · 4트랙", alt: true },
     { id: "custom206", ep: "노트", code: "206", name: "가스누설경보기 자필 노트 · 7트랙", alt: true },
     { id: "custom301", ep: "노트", code: "301", name: "피난기구 자필 노트 · 3트랙", alt: true },
-    { id: "custom303", ep: "노트", code: "303", name: "유도등 및 유도표지 자필 노트 · 6트랙", alt: true }
+    { id: "custom303", ep: "노트", code: "303", name: "유도등 및 유도표지 자필 노트 · 6트랙", alt: true },
+    { id: "custom401", ep: "노트", code: "401", name: "상수도소화용수설비 자필 노트 · 1트랙", alt: true },
+    { id: "custom502", ep: "노트", code: "502", name: "연결송수관설비 자필 노트 · 2트랙", alt: true },
+    { id: "custom503", ep: "노트", code: "503", name: "연결살수설비 자필 노트 · 2트랙", alt: true }
   ];
   const TAPE_SEED = {
     ep01: { done: "2026-11-25", memo: "트랙 2~20 청취" },
@@ -5066,7 +5069,7 @@
         '</div>';
     });
     h += '</div>';
-    h += '<div class="note">회차는 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>, 할로겐화합물 및 불활성기체소화설비(107A)는 <b>5트랙</b>, 간이스프링클러설비(103A)는 <b>1트랙</b>, 화재조기진압용 스프링클러설비(103B)는 <b>2트랙</b>, 소화기구 및 자동소화장치(101)는 <b>6트랙</b>, 물분무소화설비(104)는 <b>2트랙</b>, 미분무소화설비(104A)는 <b>7트랙</b>, 포소화설비(105)는 <b>4트랙</b>, 분말소화설비(108)는 <b>2트랙</b>, 옥외소화전설비(109)는 <b>1트랙</b>입니다, 고체에어로졸소화설비(110)는 <b>10트랙</b>입니다, 비상경보설비 및 단독경보형감지기(201)는 <b>2트랙</b>입니다, 비상방송설비(202)는 <b>1트랙</b>입니다, 자동화재속보설비(204)는 <b>2트랙</b>입니다, 누전경보기(205)는 <b>4트랙</b>입니다, 가스누설경보기(206)는 <b>7트랙</b>입니다, 피난기구(301)는 <b>3트랙</b>입니다, 유도등 및 유도표지(303)는 <b>6트랙</b>입니다.</div>';
+    h += '<div class="note">회차는 <b>ep01~ep41</b>이 교재 1권 41개 NFTC 순서입니다. 통화에서 “이어서 하자”가 나오면 마지막 트랙을 추정하지 말고 위 메모와 이 목록을 먼저 확인하세요. · 옥내소화전은 <b>자필 노트 18트랙</b>, 자동화재탐지설비는 <b>자필 노트 14트랙</b>, 제연설비는 <b>10트랙</b>, 특별피난계단 제연설비(501A)는 <b>12트랙</b>, 이산화탄소소화설비(106)는 <b>8트랙</b>, 할론소화설비(107)는 <b>5트랙</b>, 할로겐화합물 및 불활성기체소화설비(107A)는 <b>5트랙</b>, 간이스프링클러설비(103A)는 <b>1트랙</b>, 화재조기진압용 스프링클러설비(103B)는 <b>2트랙</b>, 소화기구 및 자동소화장치(101)는 <b>6트랙</b>, 물분무소화설비(104)는 <b>2트랙</b>, 미분무소화설비(104A)는 <b>7트랙</b>, 포소화설비(105)는 <b>4트랙</b>, 분말소화설비(108)는 <b>2트랙</b>, 옥외소화전설비(109)는 <b>1트랙</b>입니다, 고체에어로졸소화설비(110)는 <b>10트랙</b>입니다, 비상경보설비 및 단독경보형감지기(201)는 <b>2트랙</b>입니다, 비상방송설비(202)는 <b>1트랙</b>입니다, 자동화재속보설비(204)는 <b>2트랙</b>입니다, 누전경보기(205)는 <b>4트랙</b>입니다, 가스누설경보기(206)는 <b>7트랙</b>입니다, 피난기구(301)는 <b>3트랙</b>입니다, 유도등 및 유도표지(303)는 <b>6트랙</b>입니다, 상수도소화용수설비(401)는 <b>1트랙</b>입니다, 연결송수관설비(502)는 <b>2트랙</b>입니다, 연결살수설비(503)는 <b>2트랙</b>입니다.</div>';
     return h;
   }
 
@@ -5578,6 +5581,9 @@
       tabBtn("206", "NFTC 206") +
       tabBtn("301", "NFTC 301") +
       tabBtn("303", "NFTC 303") +
+      tabBtn("401", "NFTC 401") +
+      tabBtn("502", "NFTC 502") +
+      tabBtn("503", "NFTC 503") +
       tabBtn("num", "숫자·계산") +
       tabBtn("leech", "취약(거머리)") +
       '</div><span class="spacer" style="flex:1"></span>' +
@@ -5796,6 +5802,13 @@
     cardQHintOpen = !cardQHintOpen;
     paintStage();
   }
+  /* 2026-12-26 NFTC 401 — 카드 본문 뒤에 신설된 기준이 있는 카드의 주의 박스.
+     cards.js 의 note(요약) · src(정본 출처)를 ③ 정본 조문·빈칸 카드 아래에 보여 준다. */
+  function cardNoteHtml(c) {
+    if (!c || !c.note) return "";
+    return '<div class="cardnote" role="note"><div class="cardnote-t">' + esc(c.note) + '</div>' +
+      (c.src ? '<div class="cardnote-s">출처 · ' + esc(c.src) + '</div>' : '') + '</div>';
+  }
 
   function paintStage() {
     const box = $("#cardStage");
@@ -5888,7 +5901,7 @@
       '<i class="' + (cardStep >= 1 ? "on" : "") + '"></i>' +
       '<i class="' + (cardStep >= 2 ? "on" : "") + '"></i></span>';
 
-    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "106" ? "c106" : c.code === "107" ? "c107" : c.code === "107A" ? "c107a" : c.code === "103A" ? "c103a" : c.code === "103B" ? "c103b" : c.code === "101" ? "c101" : c.code === "104" ? "c104" : c.code === "104A" ? "c104a" : c.code === "105" ? "c105" : c.code === "108" ? "c108" : c.code === "109" ? "c109" : c.code === "110" ? "c110" : c.code === "201" ? "c201" : c.code === "202" ? "c202" : c.code === "204" ? "c204" : c.code === "205" ? "c205" : c.code === "206" ? "c206" : c.code === "301" ? "c301" : c.code === "303" ? "c303" : "c103";
+    const codeCls = c.code === "102" ? "c102" : c.code === "203" ? "c203" : c.code === "501" ? "c501" : c.code === "106" ? "c106" : c.code === "107" ? "c107" : c.code === "107A" ? "c107a" : c.code === "103A" ? "c103a" : c.code === "103B" ? "c103b" : c.code === "101" ? "c101" : c.code === "104" ? "c104" : c.code === "104A" ? "c104a" : c.code === "105" ? "c105" : c.code === "108" ? "c108" : c.code === "109" ? "c109" : c.code === "110" ? "c110" : c.code === "201" ? "c201" : c.code === "202" ? "c202" : c.code === "204" ? "c204" : c.code === "205" ? "c205" : c.code === "206" ? "c206" : c.code === "301" ? "c301" : c.code === "303" ? "c303" : c.code === "401" ? "c401" : c.code === "502" ? "c502" : c.code === "503" ? "c503" : "c103";
     const codeLabel = "NFTC " + esc(c.code);
     const head = '<div class="scard-top">' +
       '<span class="badge ' + codeCls + '">' + codeLabel + '</span>' +
@@ -5921,6 +5934,7 @@
           '<span class="cloze-res" id="clozeRes"></span>' +
         '</div>' +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
+        cardNoteHtml(c) +
         missTagBar(c.id) +
         '<div class="grades">' +
           GRADES.map(g => {
@@ -5991,6 +6005,7 @@
             '</div>'
           : bodyHtml) +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
+        cardNoteHtml(c) +
         '<div class="mic-row">' + micStageBtnsHtml(c) + '</div>' +
         micStageHintHtml(c) +
         missTagBar(c.id) +
@@ -6459,7 +6474,10 @@
     { code: "205", label: "205 누전경보기" },
     { code: "206", label: "206 가스누설경보기" },
     { code: "301", label: "301 피난기구" },
-    { code: "303", label: "303 유도등 및 유도표지" }
+    { code: "303", label: "303 유도등 및 유도표지" },
+    { code: "401", label: "401 상수도소화용수설비" },
+    { code: "502", label: "502 연결송수관설비" },
+    { code: "503", label: "503 연결살수설비" }
   ];
   /* 단원 코드 → 표시 이름 */
   function gameCodeLabel(code) {
@@ -6697,6 +6715,8 @@
     s = s.replace(/[·,、]/g, "|")
          .replace(/[—–]/g, "|")
          .replace(/[()（）\[\]{}]/g, "|");
+    // 2026-12-26 — 두문자 안의 하이픈("피길-호관표" 등)은 묶음 구분자로 본다(숫자 사이 하이픈 "60331-1"은 그대로).
+    s = s.replace(/([가-힣])[-‐‑](?=[가-힣])/g, "$1|");
     const skip = { "또는": 1, "또": 1, "및": 1, "그리고": 1 };
     const tokens = [];
     s.split(/[\s|]+/).forEach(raw => {
@@ -9203,7 +9223,7 @@
 
   function drillCodeLabel(code) { return code === DRILL_WEAK_ID ? "약점" : code === DRILL_CLUE_ID ? "단서" : "NFTC " + code; }
   function drillCodeCls(code) {
-    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "501A" ? "c501a" : code === "106" ? "c106" : code === "107" ? "c107" : code === "107A" ? "c107a" : code === "103A" ? "c103a" : code === "103B" ? "c103b" : code === "101" ? "c101" : code === "104" ? "c104" : code === "104A" ? "c104a" : code === "105" ? "c105" : code === "108" ? "c108" : code === "109" ? "c109" : code === "110" ? "c110" : code === "201" ? "c201" : code === "202" ? "c202" : code === "204" ? "c204" : code === "205" ? "c205" : code === "206" ? "c206" : code === "301" ? "c301" : code === "303" ? "c303" : "c103";
+    return code === DRILL_WEAK_ID ? "cweak" : code === DRILL_CLUE_ID ? "cclue" : code === "102" ? "c102" : code === "203" ? "c203" : code === "501" ? "c501" : code === "501A" ? "c501a" : code === "106" ? "c106" : code === "107" ? "c107" : code === "107A" ? "c107a" : code === "103A" ? "c103a" : code === "103B" ? "c103b" : code === "101" ? "c101" : code === "104" ? "c104" : code === "104A" ? "c104a" : code === "105" ? "c105" : code === "108" ? "c108" : code === "109" ? "c109" : code === "110" ? "c110" : code === "201" ? "c201" : code === "202" ? "c202" : code === "204" ? "c204" : code === "205" ? "c205" : code === "206" ? "c206" : code === "301" ? "c301" : code === "303" ? "c303" : code === "401" ? "c401" : code === "502" ? "c502" : code === "503" ? "c503" : "c103";
   }
 
   function paintDrillStage() {
