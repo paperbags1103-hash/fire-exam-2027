@@ -45,6 +45,10 @@
     { code: "607",  name: "전기저장시설",                          n: 2,  g: "6", tags: ["no1"] }
   ];
   const TOTAL_TOPICS = 179;
+  // NFTC 코드 → ITEMS 한 줄 (이름·그룹). 뼈대 인출(#outline)의 설비명·그룹 필터가 읽는다.
+  const ITEM_BY_CODE = {};
+  const ITEM_INDEX = {};
+  ITEMS.forEach(function (it, i) { ITEM_BY_CODE[it.code] = it; ITEM_INDEX[it.code] = i; });
 
   // 출퇴근 암기테이프 41편 + 옥내소화전·자탐·제연·특별피난계단 제연 자필노트 테이프
   const TAPES = [
@@ -574,6 +578,7 @@
         else if (v === true) S.milestones[m.id] = "";
       });
     }
+    outline = loadOutline();
   }
 
   // 9주 밴드스터디 — 저장된 값만 덮어쓰고, 없거나 깨진 항목은 빈 칸으로 둔다.
@@ -1325,6 +1330,7 @@
     study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 최근 14일·월별·전체·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 체크 + 암기카드 복습 연동"],
     cards: ["암기카드", CARDS.length + "장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
+    outline: ["🦴 설비 뼈대 인출", "설비명만 보고 설치기준 목차 전체를 백지로 떠올린 뒤 정본 목차와 자동 대조합니다"],
     game: ["🎮 두문자 퍼즐 · 수치·OX 타임어택 · 🚨 현장 점검", "선택한 단원 전체를 한 번씩(📋 순서대로 · 🔀 랜덤) — 두문자 순서 조립 · 제목↔두문자 4쌍씩 연속 · ⚡정답마다 +4초 수치·OX · 🚨현장 점검"],
     drill: ["🦉 소방링고 · 조문 집중 훈련", "조문 1개를 ① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 3단계로 — 조문 전체를 문장별로, 틀린 단계는 레슨 끝에서 다시"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
@@ -1841,7 +1847,7 @@
     }, RECALL_IME_SETTLE_MS);
   }
   function recallImeFlush(el) {
-    if (!el || !el.isConnected || el.id !== "recallMemo") return false;
+    if (!el || !el.isConnected || (el.id !== "recallMemo" && el.id !== "outlineMemo")) return false;
     if (recallImeEl === el) {
       if ((!recallImePending || recallImePending.el !== el) && el.selectionStart === el.selectionEnd) {
         const start = el.selectionStart;
@@ -1897,7 +1903,7 @@
     recallImePending = null;
     if (p && p.el === el && el.value.slice(p.s, p.e) === p.old) changed = recallTextReplace(el, p);
     if (recallMidDotApply(el, true)) changed = true;
-    if (changed) recallMemoChanged(el);
+    if (changed) { if (el.id === "outlineMemo") outlineMemoChanged(el); else recallMemoChanged(el); }
     return changed;
   }
   function recallMemoChanged(t) {
@@ -2572,6 +2578,7 @@
     $("#navOv").textContent = reviewCodes().length;
     $("#navNftc").textContent = nftcDoneItems() + "/34";
     if ($("#navCards")) $("#navCards").textContent = dueCards().length;
+    if ($("#navOutline")) $("#navOutline").textContent = outlineDoneCount() + "/" + outlineMainUnits().length;
     if ($("#navGame")) $("#navGame").textContent = (Number(gameStats.A.plays) || 0) + (Number(gameStats.B.plays) || 0) + (Number(gameStats.C.plays) || 0) + (Number(gameStats.D ? gameStats.D.plays : 0) || 0);
     if ($("#navDrill")) $("#navDrill").textContent = drillPoolDone(drillCardPool()) + "/" + drillCardPool().length;
     const e = examPct("1차");
@@ -2585,6 +2592,7 @@
 
   function show(next) {
     if (recallMic.active) recallMicStop(true, "");   // 탭을 옮기면 녹음을 멈춘다
+    if (outlineMic.active) outlineMicStop(true, ""); // 뼈대 인출 음성 입력도 함께 멈춘다
     if (kwRecheck.active) kwRecheckStop("");
     // 화면을 벗어나면 음성 채점을 안전하게 정리한다.
     if (next !== view && voiceGrade.active) voiceGradeStop("");
@@ -2619,6 +2627,7 @@
     else if (view === "study") renderStudy();
     else if (view === "nftc") renderNftc();
     else if (view === "cards") renderCards();
+    else if (view === "outline") renderOutline();
     else if (view === "game") renderGame();
     else if (view === "drill") renderDrill();
     else if (view === "exam") renderExam();
@@ -2744,6 +2753,16 @@
       (dueCards().length ? '오늘 복습할 카드 <b>' + dueCards().length + '장</b> — 두문자 힌트로 먼저 떠올리고 정본 조문으로 확인'
                           : '오늘 복습할 카드가 없습니다. 전체 카드를 훑어보세요.') +
       '</span><button class="ta" type="button" data-act="go-cards-today">복습</button></div>';
+
+    /* 🦴 설비 뼈대 인출 추천 1줄 — 미인출 · 70% 미만 · 가장 오래된 설비 하나 */
+    const olRec = outlineRecommend()[0];
+    h += '<div class="todo-i ol-todo"><span class="ti">🦴</span><span class="tk">뼈대 인출</span><span class="tv">' +
+      (olRec
+        ? '<b>NFTC ' + esc(olRec.code) + ' ' + esc(olRec.name) + '</b> — ' + esc(olRec.reason) + ' · 설비명만 보고 설치기준 목차를 백지로 대조'
+        : '아직 인출 기록이 없습니다 — 설비명만 보고 설치기준 목차를 백지로 떠올려 보세요') +
+      '</span>' +
+      (olRec ? '<button class="ta" type="button" data-act="ol-start" data-code="' + esc(olRec.code) + '">바로 시작</button>' : '') +
+      '<button class="ta" type="button" data-act="view" data-view="outline">뼈대 인출</button></div>';
 
     h += '<div class="todo-i"><span class="ti">🔁</span><span class="tk">복습</span><span class="tv">' +
       (rv.length ? '<b>' + rv.length + '개</b> 단원의 암기카드가 오늘 복습 도래입니다 — ' + esc(rv.slice(0, 3).map(x => x.code + ' ' + x.name).join(', ')) + (rv.length > 3 ? ' 외' : '')
@@ -9521,7 +9540,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done", "fx27_drill_weak_sentences", "fx27_drill_daily", MILESTONE_KEY];
+  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done", "fx27_drill_weak_sentences", "fx27_drill_daily", "fx27_outline", MILESTONE_KEY];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -9961,6 +9980,728 @@
     }
   }
 
+  /* ================= 5.7 🦴 설비 뼈대 인출 (#outline) =================
+     설비명(NFTC 코드 · 이름)만 보고 설치기준 목차 전체를 백지로 떠올린 뒤(큰 메모칸),
+     cards.js 정본 카드의 제목·두문자에서 뽑은 핵심 토큰으로 느슨하게 자동 대조한다.
+     · 기록은 새 독립 키 fx27_outline 하나에만 저장한다 — fx27_cards·fx27_sub·fx27_drill_done 등
+       기존 암기카드 일정·진도 키는 읽지도, 쓰지도 않는다.
+     · 대상 단원·항목은 cards.js(FX_CARDS)에서 매번 동적으로 만든다 — 새 카드·새 NFTC 코드가
+       추가되면 코드 수정 없이 자동 편입된다(1~2장 단원은 토글로 포함).
+     · Gist 동기화는 SYNC_EXACT 에 "fx27_outline" 을 추가해 PC↔폰이 함께 쓴다. */
+  const OUTLINE_KEY = "fx27_outline";
+  const OUTLINE_GROUP_LABEL = { "1": "소화", "2": "경보", "3": "피난", "4": "소화용수", "5": "제연·소화활동", "6": "기타" };
+  // 카드 제목에서 빼는 불용어 — 이 말만으로는 항목을 떠올렸다고 보지 않는다.
+  const OUTLINE_STOP = {
+    "설치기준": 1, "설치기준의": 1, "기준": 1, "기준의": 1, "가지": 1, "및": 1, "의": 1, "에": 1, "에서": 1,
+    "은": 1, "는": 1, "이": 1, "가": 1, "을": 1, "를": 1, "와": 1, "과": 1, "로": 1, "으로": 1,
+    "그": 1, "등": 1, "또는": 1, "관한": 1, "대한": 1, "위한": 1, "따른": 1, "사용할": 1, "사용하는": 1,
+    "수": 1, "있는": 1, "하는": 1, "경우": 1, "경우의": 1, "때": 1, "설치": 1, "기타": 1, "그밖의": 1, "그 밖의": 1,
+    "설치되는": 1, "설치하는": 1, "설치된": 1, "되는": 1, "이용하는": 1, "따라": 1, "않는": 1
+  };
+  let outline = { byCode: {}, updatedAt: 0 };
+  let outlineState = "home";      // home | write | result (세션 상태 — 저장 안 함)
+  let outlineCode = null;
+  let outlineDraft = "";          // 지금 설비 인출 입력칸 내용
+  const outlineDraftByCode = {};   // 설비별 세션 초안 (제출 전 임시)
+  let outlineResult = null;        // { code, items:[{id,title,hint,lessonId,hit,autoHit}], saved, savedMissed }
+  let outlineNoteDraft = "";
+  let outlineHintOpen = false;     // '총 N개 항목' 힌트 토글
+  let outlineLow = false;          // 1~2장 단원 포함 토글
+  let outlineGroup = "all";        // ITEMS.g 그룹 필터
+  const outlineMic = { rec: null, active: false, want: false, base: "", interim: "", restarts: 0, msg: "" };
+
+  function loadOutline() {
+    const d = { byCode: {}, updatedAt: 0 };
+    const o = readJSON(OUTLINE_KEY);
+    if (!o || typeof o !== "object") return d;
+    if (o.byCode && typeof o.byCode === "object") {
+      Object.keys(o.byCode).forEach(function (code) {
+        const v = o.byCode[code];
+        if (!v || typeof v !== "object") return;
+        const rec = {
+          lastDate: /^\d{4}-\d{2}-\d{2}$/.test(String(v.lastDate || "")) ? String(v.lastDate) : null,
+          lastRate: Math.max(0, Math.min(100, Number(v.lastRate) || 0)),
+          bestRate: Math.max(0, Math.min(100, Number(v.bestRate) || 0)),
+          lastHit: Math.max(0, Number(v.lastHit) || 0),
+          total: Math.max(0, Number(v.total) || 0),
+          attempts: Math.max(0, Number(v.attempts) || 0),
+          note: typeof v.note === "string" ? v.note : "",
+          missedCounts: {},
+          lastMissed: Array.isArray(v.lastMissed) ? v.lastMissed.map(String) : []
+        };
+        if (v.missedCounts && typeof v.missedCounts === "object") {
+          Object.keys(v.missedCounts).forEach(function (id) {
+            const n = Number(v.missedCounts[id]);
+            if (isFinite(n) && n > 0) rec.missedCounts[id] = Math.round(n);
+          });
+        }
+        d.byCode[code] = rec;
+      });
+    }
+    d.updatedAt = Number(o.updatedAt) || 0;
+    return d;
+  }
+  function saveOutline() {
+    outline.updatedAt = Date.now();
+    save(OUTLINE_KEY, outline);
+  }
+
+  /* ---------- 대상 단원 — cards.js 에서 동적으로 ---------- */
+  function outlineUnits() {
+    const map = {}, out = [];
+    CARDS.forEach(function (c) {
+      if (!c || !c.id || !c.code) return;
+      if (c.kind === "num" || c.kind === "ta" || c.kind === "ins") return;
+      if (/^(num-|ta-|ins-)/.test(c.id)) return;
+      if (c.code === "num" || c.code === "ta" || c.code === "ins") return;
+      if (!c.title || !c.body) return;
+      let u = map[c.code];
+      if (!u) {
+        const it = ITEM_BY_CODE[c.code];
+        u = map[c.code] = {
+          code: c.code,
+          name: (it && it.name) || c.unit || c.code,
+          g: (it && it.g) || "6",
+          cards: []
+        };
+        out.push(u);
+      }
+      u.cards.push(c);
+    });
+    out.sort(function (a, b) {
+      const ia = ITEM_INDEX.hasOwnProperty(a.code) ? ITEM_INDEX[a.code] : 9999;
+      const ib = ITEM_INDEX.hasOwnProperty(b.code) ? ITEM_INDEX[b.code] : 9999;
+      return ia - ib || String(a.code).localeCompare(String(b.code));
+    });
+    return out;
+  }
+  function outlineUnitByCode(code) {
+    return outlineUnits().filter(function (u) { return u.code === code; })[0] || null;
+  }
+  // 기본 화면의 메인 목록 — 카드 3장 이상 설비
+  function outlineMainUnits() {
+    return outlineUnits().filter(function (u) { return u.cards.length >= 3; });
+  }
+  function outlineDoneCount() {
+    return outlineMainUnits().filter(function (u) {
+      const r = outline.byCode[u.code];
+      return !!(r && r.attempts > 0);
+    }).length;
+  }
+  function outlineLessonId(c) {
+    if (!c || !c.id) return "";
+    const lid = "d" + c.id;
+    return DRILLS.some(function (d) { return d && d.id === lid; }) ? lid : "";
+  }
+  function outlineRec(code) { return outline.byCode[code] || null; }
+
+  /* ---------- 핵심 토큰 추출 · 느슨한 자동 매칭 ----------
+     제목의 명사 토큰(2글자 이상, 불용어 제외) + 두문자 조각(2글자 이상)을 정규화(kwNorm)해
+     입력칸 어디에든 있으면 '인출 성공'. 너무 엄격하게 보지 않고, 틀린 부분은 사용자가 눌러 보정한다. */
+  function outlineTitleTokens(c) {
+    const raw = String(c.title || c.q || "");
+    const parts = raw.replace(/[()\[\]{}·,;:!?\/"“”']/g, " ").split(/\s+/);
+    const out = [], seen = {};
+    parts.forEach(function (p) {
+      if (!p) return;
+      let t = p.replace(/(?:의|에|에서|은|는|이|가|을|를|와|과|으로|로)$/, "");
+      if (t.length < 2) t = p;
+      if (t.length < 2) return;
+      if (/^\d+가지$/.test(t) || /^\d+$/.test(t)) return;
+      if (OUTLINE_STOP[t]) return;
+      const nt = kwNorm(t);
+      if (!nt || nt.length < 2) return;
+      if (seen[nt]) return;
+      seen[nt] = 1;
+      out.push({ raw: t, norm: nt, kind: nt.length >= 3 ? "strong" : "short" });
+    });
+    return out;
+  }
+  function outlineHintTokens(c) {
+    const s = String(c.hint || "");
+    if (!s) return [];
+    const out = [], seen = {};
+    const add = function (rawT, nt) {
+      if (!nt || nt.length < 2 || nt.length > 14 || seen[nt]) return;
+      seen[nt] = 1;
+      out.push({ raw: rawT, norm: nt, kind: nt.length >= 3 ? "hint" : "short" });
+    };
+    const whole = kwNorm(s.replace(/[\s\/]+/g, ""));
+    add(s, whole);
+    s.split(/[\s·,.\/()\[\]\-~]+/).forEach(function (p) {
+      const t = String(p || "").trim();
+      if (t.length < 2) return;
+      add(t, kwNorm(t));
+    });
+    return out;
+  }
+  function outlineItemTokens(c) {
+    return outlineTitleTokens(c).concat(outlineHintTokens(c));
+  }
+  /* 느슨한 매칭의 규칙:
+     · 3글자 이상 제목 토큰(강한 단서) 또는 두문자 조각이 입력에 있으면 인출 성공.
+     · 2글자 토큰('배선'·'종류'·'제외' 같은 흔한 꼬리말)은 하나만으로는 부족하고,
+       제목에 3글자 이상 토큰이 없을 때(예: "배관의 설치기준") 또는 2개 이상 맞았을 때만 성공으로 본다. */
+  function outlineItemHit(tokens, normText) {
+    if (!normText) return false;
+    let strongHit = false, shortHits = 0, hasStrongTitle = false;
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t.kind === "strong") hasStrongTitle = true;
+      if (!kwHit(normText, t.norm)) continue;
+      if (t.kind === "strong" || t.kind === "hint") strongHit = true;
+      else shortHits++;
+    }
+    if (strongHit) return true;
+    if (!hasStrongTitle && shortHits >= 1) return true;
+    return shortHits >= 2;
+  }
+
+  /* ---------- 요약 · 추천 · 약점 ---------- */
+  function outlineTrainUnits() {
+    return outlineUnits().filter(function (u) { return outlineLow || u.cards.length >= 3; });
+  }
+  function outlineRecommend() {
+    const train = outlineTrainUnits();
+    const withRec = train.filter(function (u) { const r = outline.byCode[u.code]; return !!(r && r.attempts > 0); });
+    const recs = [];
+    const weak = withRec.filter(function (u) { return outline.byCode[u.code].lastRate < 70; })
+      .sort(function (a, b) {
+        const ra = outline.byCode[a.code], rb = outline.byCode[b.code];
+        return ra.lastRate - rb.lastRate || String(ra.lastDate || "").localeCompare(String(rb.lastDate || ""));
+      });
+    if (weak.length) {
+      recs.push({ code: weak[0].code, name: weak[0].name, reason: "인출률 70% 미만 · 최근 " + outline.byCode[weak[0].code].lastRate + "%" });
+    }
+    const oldest = withRec.slice().sort(function (a, b) {
+      return String(outline.byCode[a.code].lastDate || "").localeCompare(String(outline.byCode[b.code].lastDate || ""));
+    })[0];
+    if (oldest && !recs.some(function (r) { return r.code === oldest.code; })) {
+      recs.push({ code: oldest.code, name: oldest.name, reason: "가장 오래된 설비 · 마지막 " + md(outline.byCode[oldest.code].lastDate || today()) });
+    }
+    if (recs.length < 2) {
+      const byMiss = withRec.filter(function (u) { return !recs.some(function (r) { return r.code === u.code; }); })
+        .map(function (u) {
+          const mc = outline.byCode[u.code].missedCounts || {};
+          return { u: u, m: Object.keys(mc).reduce(function (s, k) { return s + (Number(mc[k]) || 0); }, 0) };
+        })
+        .filter(function (x) { return x.m > 0; })
+        .sort(function (a, b) { return b.m - a.m; })[0];
+      if (byMiss) recs.push({ code: byMiss.u.code, name: byMiss.u.name, reason: "누락 누적 " + byMiss.m + "회" });
+    }
+    if (!recs.length) {
+      const never = train.filter(function (u) { const r = outline.byCode[u.code]; return !(r && r.attempts > 0); })[0];
+      if (never) recs.push({ code: never.code, name: never.name, reason: "아직 인출 전 — 첫 뼈대 인출" });
+    }
+    return recs.slice(0, 2);
+  }
+  function outlineWeakItems() {
+    const out = [];
+    outlineUnits().forEach(function (u) {
+      const rec = outline.byCode[u.code];
+      if (!rec) return;
+      (rec.lastMissed || []).forEach(function (id) {
+        const n = Number(rec.missedCounts[id]) || 0;
+        if (n < 2) return;
+        const c = u.cards.filter(function (x) { return x.id === id; })[0];
+        if (!c) return;
+        out.push({ code: u.code, id: id, title: c.title || c.q, count: n, date: rec.lastDate });
+      });
+    });
+    out.sort(function (a, b) { return b.count - a.count; });
+    return out;
+  }
+  function outlineResultHitN(r) { return r.items.filter(function (it) { return it.hit; }).length; }
+  function outlineResultRate(r) {
+    const total = r.items.length;
+    return total ? Math.round(outlineResultHitN(r) / total * 100) : 0;
+  }
+
+  /* ---------- 기록 저장 (fx27_outline) ----------
+     attempts·missedCounts 는 제출(새 회차)에서 한 번만 올리고,
+     보정 토글은 이전 저장 상태(savedMissed)와의 차이(delta)만 반영해 중복 카운트를 막는다. */
+  function outlineSaveNewAttempt(r) {
+    const code = r.code;
+    const total = r.items.length;
+    const hitN = outlineResultHitN(r);
+    const rate = total ? Math.round(hitN / total * 100) : 0;
+    const prev = outline.byCode[code];
+    const rec = prev || { lastDate: null, lastRate: 0, bestRate: 0, lastHit: 0, total: 0, attempts: 0, note: "", missedCounts: {}, lastMissed: [] };
+    rec.missedCounts = rec.missedCounts || {};
+    rec.lastDate = today();
+    rec.lastRate = rate;
+    rec.bestRate = prev && prev.attempts > 0 ? Math.max(prev.bestRate || 0, rate) : rate;
+    rec.lastHit = hitN;
+    rec.total = total;
+    rec.attempts = (prev ? prev.attempts || 0 : 0) + 1;
+    rec.lastMissed = [];
+    r.items.forEach(function (it) {
+      if (!it.hit) {
+        rec.missedCounts[it.id] = (Number(rec.missedCounts[it.id]) || 0) + 1;
+        rec.lastMissed.push(it.id);
+      }
+    });
+    outline.byCode[code] = rec;
+    r.saved = true;
+    r.savedMissed = rec.lastMissed.slice();
+    saveOutline();
+    return rec;
+  }
+  function outlineApplyToggle(r) {
+    const rec = outline.byCode[r.code];
+    if (!rec) return;
+    const total = r.items.length;
+    const hitN = outlineResultHitN(r);
+    const rate = total ? Math.round(hitN / total * 100) : 0;
+    const prevMissed = r.savedMissed || [];
+    const nowMissed = r.items.filter(function (it) { return !it.hit; }).map(function (it) { return it.id; });
+    rec.missedCounts = rec.missedCounts || {};
+    nowMissed.forEach(function (id) {
+      if (prevMissed.indexOf(id) < 0) rec.missedCounts[id] = (Number(rec.missedCounts[id]) || 0) + 1;
+    });
+    prevMissed.forEach(function (id) {
+      if (nowMissed.indexOf(id) < 0) rec.missedCounts[id] = Math.max(0, (Number(rec.missedCounts[id]) || 0) - 1);
+    });
+    rec.lastDate = today();
+    rec.lastHit = hitN;
+    rec.total = total;
+    rec.lastRate = rate;
+    rec.bestRate = Math.max(rec.bestRate || 0, rate);
+    rec.lastMissed = nowMissed;
+    r.savedMissed = nowMissed;
+    r.saved = true;
+    saveOutline();
+  }
+
+  /* ---------- ① 홈 (#outline) ---------- */
+  function outlineHomeHtml() {
+    const all = outlineUnits();
+    const train = outlineTrainUnits();
+    const done = train.filter(function (u) { const r = outline.byCode[u.code]; return !!(r && r.attempts > 0); }).length;
+    const rates = train.map(function (u) { return outline.byCode[u.code]; })
+      .filter(function (r) { return !!(r && r.attempts > 0); }).map(function (r) { return r.lastRate; });
+    const avg = rates.length ? Math.round(rates.reduce(function (a, b) { return a + b; }, 0) / rates.length) : null;
+    const lowN = all.filter(function (u) { return u.cards.length < 3; }).length;
+    const recs = outlineRecommend();
+    const weak = outlineWeakItems();
+
+    let h = "";
+    h += '<div class="ol-hero"><div class="ol-hero-l"><b>🦴 설비 뼈대 인출</b>' +
+      '<span>설비명만 보고 설치기준 목차 전체를 백지로 떠올린 뒤, 정본 목차(카드 제목 + 두문자)와 자동 대조합니다.</span></div>' +
+      '<button class="btn primary ol-random" type="button" data-act="ol-random">🎲 랜덤 1설비 챌린지</button></div>';
+
+    h += '<div class="ol-stats">' +
+      '<div class="stat blue"><div class="k">훈련 가능 설비</div><div class="v">' + train.length + '<small>개</small></div><div class="s">' + (outlineLow ? '1~2장 단원 포함' : '카드 3장 이상 · 1~2장 ' + lowN + '개 더 있음') + '</div></div>' +
+      '<div class="stat green"><div class="k">완료 (인출 기록 있음)</div><div class="v">' + done + '<small>개</small></div><div class="s">' + train.length + '개 중</div></div>' +
+      '<div class="stat ' + (avg !== null && avg < 70 ? 'hot' : 'amber') + '"><div class="k">평균 최근 인출률</div><div class="v">' + (avg === null ? '–' : avg + '<small>%</small>') + '</div><div class="s">' + (rates.length ? '인출 기록 있는 ' + rates.length + '개 설비 평균' : '아직 인출 기록 없음') + '</div></div>' +
+      '</div>';
+
+    if (recs.length) {
+      h += '<div class="ol-rec"><span class="ol-rec-k">오늘 추천</span><div class="ol-rec-list">';
+      recs.forEach(function (r) {
+        h += '<button class="ol-rec-i" type="button" data-act="ol-start" data-code="' + esc(r.code) + '">' +
+          '<b>NFTC ' + esc(r.code) + ' ' + esc(r.name) + '</b><span>' + esc(r.reason) + '</span><em>바로 시작 →</em></button>';
+      });
+      h += '</div></div>';
+    }
+
+    if (weak.length) {
+      h += '<div class="ol-weak"><div class="ol-weak-h"><b>🔻 누락 2회+ 오늘 약점</b><span class="xs muted">인출에서 두 번 이상 빠진 조문 — 눌러서 카드로</span></div><div class="ol-weak-list">';
+      weak.slice(0, 12).forEach(function (w) {
+        h += '<button class="ol-weak-i" type="button" data-act="go-card" data-id="' + esc(w.id) + '">' +
+          '<span class="dcode ' + drillCodeCls(w.code) + '">' + esc(w.code) + '</span>' +
+          '<b>' + esc(w.title) + '</b><em>누락 ' + w.count + '회' + (w.date === today() ? ' · 오늘' : '') + '</em></button>';
+      });
+      h += '</div></div>';
+    }
+
+    /* 그룹 필터 + 1~2장 단원 포함 토글 */
+    const gOrder = ["1", "2", "3", "4", "5", "6"];
+    h += '<div class="toolbar ol-toolbar"><div class="tabs ol-gtabs">';
+    h += '<button class="tab' + (outlineGroup === "all" ? " on" : "") + '" type="button" data-act="ol-group" data-group="all">전체 <b>' + train.length + '</b></button>';
+    gOrder.forEach(function (g) {
+      const n = train.filter(function (u) { return u.g === g; }).length;
+      if (!n) return;
+      h += '<button class="tab' + (outlineGroup === g ? " on" : "") + '" type="button" data-act="ol-group" data-group="' + g + '">' + esc(OUTLINE_GROUP_LABEL[g] || g) + ' <b>' + n + '</b></button>';
+    });
+    h += '</div><span class="spacer" style="flex:1"></span>' +
+      '<button class="tab ol-lowtab' + (outlineLow ? ' on' : '') + '" type="button" id="olLowBtn" data-act="ol-low" aria-pressed="' + (outlineLow ? 'true' : 'false') + '">1~2장 단원 포함 <b>' + lowN + '</b></button></div>';
+
+    const list = train.filter(function (u) { return outlineGroup === "all" || u.g === outlineGroup; });
+    h += '<div class="ol-list">';
+    list.forEach(function (u) {
+      const r = outline.byCode[u.code];
+      const weakN = r ? u.cards.filter(function (c) { return (Number(r.missedCounts[c.id]) || 0) >= 2 && (r.lastMissed || []).indexOf(c.id) >= 0; }).length : 0;
+      h += '<div class="ol-card" data-code="' + esc(u.code) + '">' +
+        '<div class="ol-card-main">' +
+          '<div class="ol-card-top"><span class="dcode ' + drillCodeCls(u.code) + '">NFTC ' + esc(u.code) + '</span>' +
+            '<b class="ol-card-name">' + esc(u.name) + '</b>' +
+            '<span class="ol-card-n">항목 <b>' + u.cards.length + '</b>개</span>' +
+            '<span class="badge no1">' + esc(OUTLINE_GROUP_LABEL[u.g] || '기타') + '</span>' +
+            (weakN ? '<span class="badge red">약점 ' + weakN + '</span>' : '') +
+          '</div>' +
+          '<div class="ol-card-meta">' +
+            '<span>최근 인출률 <b>' + (r && r.attempts > 0 ? r.lastRate + '%' : '–') + '</b></span>' +
+            '<span>최고 <b>' + (r && r.attempts > 0 ? r.bestRate + '%' : '–') + '</b></span>' +
+            '<span>마지막 인출일 <b>' + (r && r.lastDate ? esc(r.lastDate) : '–') + '</b>' + (r && r.attempts > 0 ? ' <em>' + r.lastHit + '/' + r.total + ' · ' + r.attempts + '회</em>' : '') + '</span>' +
+          '</div>' +
+          (r && r.note ? '<div class="ol-card-note">💬 ' + esc(r.note) + '</div>' : '') +
+        '</div>' +
+        '<button class="btn ' + (r && r.attempts > 0 ? '' : 'primary ') + 'ol-go" type="button" data-act="ol-start" data-code="' + esc(u.code) + '">' + (r && r.attempts > 0 ? '다시 인출' : '시작') + '</button>' +
+        '</div>';
+    });
+    if (!list.length) {
+      h += '<div class="note">이 그룹에 표시할 설비가 없습니다. <b>1~2장 단원 포함</b>을 켜거나 다른 그룹을 고르세요.</div>';
+    }
+    h += '</div>';
+    h += '<div class="note">모든 뼈대 인출 기록은 <code>' + OUTLINE_KEY + '</code> 한 키에만 저장됩니다 — 암기카드 복습 일정(<code>fx27_cards</code>)과 소방링고(<code>fx27_drill_done</code>)는 건드리지 않습니다. 정본 목차는 <code>cards.js</code> 카드에서 자동으로 만들며, 새 카드·새 NFTC 코드가 추가되면 그대로 편입됩니다(현재 카드 있는 단원 ' + all.length + '개 · ' + all.reduce(function (s, u) { return s + u.cards.length; }, 0) + '장).</div>';
+    return h;
+  }
+
+  /* ---------- ② 백지 목차 인출 화면 ---------- */
+  function outlineDraftLengthText() { return String(outlineDraft || "").trim().length + "자"; }
+  function outlineWriteHtml(code) {
+    const u = outlineUnitByCode(code);
+    if (!u) return '<div class="note">설비를 찾을 수 없습니다.</div><div class="ol-actions"><button class="btn" type="button" data-act="ol-home">← 목록</button></div>';
+    const on = !!outlineMic.active;
+    const hasDraft = !!String(outlineDraft || "").trim();
+    return '<div class="ol-write">' +
+      '<div class="ol-write-top">' +
+        '<button class="btn" type="button" data-act="ol-home">← 목록</button>' +
+        '<span class="spacer" style="flex:1"></span>' +
+        '<button class="tab ol-hinttab' + (outlineHintOpen ? ' on' : '') + '" type="button" id="olHintBtn" data-act="ol-hint" aria-pressed="' + (outlineHintOpen ? 'true' : 'false') + '" aria-controls="olHintPanel">' + (outlineHintOpen ? '💡 힌트 숨기기' : '💡 항목 수 힌트 보기') + '</button>' +
+      '</div>' +
+      '<div class="ol-hint" id="olHintPanel"' + (outlineHintOpen ? '' : ' hidden') + '>이 설비의 정본 목차는 <b>총 ' + u.cards.length + '개 항목</b>입니다. 항목 제목을 하나씩 떠올려 보세요.</div>' +
+      '<div class="ol-prompt"><span class="dcode ' + drillCodeCls(u.code) + '">NFTC ' + esc(u.code) + '</span><h2 class="ol-prompt-name">' + esc(u.name) + '</h2></div>' +
+      '<div class="ol-sub">설비명만 보고 설치기준 목차를 기억나는 대로 전부 적어 보세요. 채점하면 정본 목차와 항목별로 대조합니다.</div>' +
+      '<div class="recall-wrap ol-wrap">' +
+        '<div class="recall-tools">' +
+          '<button class="mic-btn' + (on ? ' on' : '') + '" id="olMicBtn" type="button" data-act="ol-mic" aria-pressed="' + (on ? 'true' : 'false') + '" title="마이크에 대고 말하면 아래 칸에 받아 적습니다"><span class="mic-ico" aria-hidden="true">' + (on ? '■' : '🎤') + '</span><span class="mic-label">' + (on ? '녹음 중지' : '말로 입력') + '</span></button>' +
+          '<button class="mic-btn clear' + (hasDraft ? '' : ' off') + '" id="olClearBtn" type="button" data-act="ol-clear"' + (hasDraft ? '' : ' disabled') + ' title="입력 칸을 비웁니다"><span class="mic-ico" aria-hidden="true">🧹</span><span class="mic-label">지우기</span></button>' +
+          '<span class="mic-state' + (on ? ' on' : '') + '" id="olMicState" role="status" aria-live="polite">' + esc(on ? (outlineMic.msg || '듣는 중…') : (outlineMic.msg || '')) + '</span>' +
+          '<span class="mic-hint" id="olMicHint"' + (on ? '' : ' hidden') + '>음성 명령: “줄바꿈” · “첫째~여덟째” 자동 줄바꿈 · “다 지워” · “방금 지워” · “녹음 끝”</span>' +
+        '</div>' +
+        '<textarea class="recall-box ol-box" id="outlineMemo" rows="10" autocomplete="off" spellcheck="false" aria-label="설치기준 목차 백지 인출" placeholder="예) 비상전원의 종류, 비상전원 설치기준, 물올림장치 … 항목 제목을 기억나는 대로 적어 보세요">' + esc(outlineDraft || '') + '</textarea>' +
+      '</div>' +
+      '<div class="ol-actions">' +
+        '<span class="ol-count" id="olCount">' + outlineDraftLengthText() + '</span>' +
+        '<span class="spacer" style="flex:1"></span>' +
+        '<button class="btn primary ol-submit" type="button" data-act="ol-submit">채점 · 정본 목차 대조하기</button>' +
+      '</div>' +
+      '</div>';
+  }
+
+  /* ---------- ③ 채점 & 정본 목차 대조 결과 ---------- */
+  function outlineResultHtml() {
+    const r = outlineResult;
+    const u = outlineUnitByCode(r.code);
+    const total = r.items.length;
+    const hitN = outlineResultHitN(r);
+    const rate = total ? Math.round(hitN / total * 100) : 0;
+    let h = "";
+    h += '<div class="ol-res-top">' +
+      '<button class="btn" type="button" data-act="ol-home">← 목록</button>' +
+      '<span class="spacer" style="flex:1"></span>' +
+      '<span class="ol-res-saved" id="olSavedTag">' + (r.saved ? '✓ 저장됨 · ' + OUTLINE_KEY : '') + '</span>' +
+      '</div>';
+    h += '<div class="ol-res-head"><div class="ol-res-title"><span class="dcode ' + drillCodeCls(r.code) + '">NFTC ' + esc(r.code) + '</span><h2>' + esc(u ? u.name : r.code) + ' 목차 대조</h2></div>' +
+      '<div class="ol-rate" id="olRate" data-hit="' + hitN + '" data-total="' + total + '" data-rate="' + rate + '"><b>' + hitN + ' / ' + total + '개</b><span>·</span><em>' + rate + '%</em></div></div>';
+    h += '<div class="ol-bar"><i style="width:' + rate + '%"></i></div>';
+    h += '<div class="ol-res-sub"><span class="ol-dot ok"></span>초록 = 인출 성공 &nbsp;<span class="ol-dot miss"></span>빨강 = 누락 — 줄의 체크 버튼을 누르면 성공↔누락으로 보정합니다(보정 즉시 재계산·저장).</div>';
+    h += '<div class="ol-res-list" id="olResultList">';
+    r.items.forEach(function (it) {
+      h += '<div class="ol-item ' + (it.hit ? 'hit' : 'miss') + '" data-oid="' + esc(it.id) + '">' +
+        '<button class="ol-chk" type="button" data-act="ol-toggle" data-id="' + esc(it.id) + '" role="checkbox" aria-checked="' + (it.hit ? 'true' : 'false') + '" aria-label="' + esc(it.title) + (it.hit ? ' 인출 성공' : ' 누락') + ' — 누르면 보정"><span aria-hidden="true">' + (it.hit ? '✓' : '✕') + '</span></button>' +
+        '<div class="ol-it-main">' +
+          '<div class="ol-it-line"><span class="ol-it-id">' + esc(it.id) + '</span><b class="ol-it-title">' + esc(it.title) + '</b>' +
+            '<span class="ol-it-tag">' + (it.hit ? '인출 성공' : '누락') + '</span></div>' +
+          '<div class="ol-it-hint">두문자 · ' + esc(it.hint || '–') + '</div>' +
+          (!it.hit ? '<div class="ol-it-act">' +
+            '<button class="btn ol-mini" type="button" data-act="go-card" data-id="' + esc(it.id) + '">카드 열기</button>' +
+            (it.lessonId ? '<button class="btn ol-mini" type="button" data-act="ol-drill" data-id="' + esc(it.id) + '" data-lesson="' + esc(it.lessonId) + '">링고</button>' : '') +
+          '</div>' : '') +
+        '</div>' +
+        '</div>';
+    });
+    h += '</div>';
+    h += '<div class="ol-note-wrap"><label class="ol-note-k" for="outlineNote">📝 오답 원인 메모 (1줄)</label>' +
+      '<input id="outlineNote" class="ol-note" type="text" autocomplete="off" maxlength="120" placeholder="예) 비상전원 쪽 매번 빼먹음" value="' + esc(outlineNoteDraft || '') + '"></div>';
+    h += '<div class="ol-actions">' +
+      '<button class="btn primary" type="button" data-act="ol-save">결과 저장</button>' +
+      '<button class="btn" type="button" data-act="ol-retry" data-code="' + esc(r.code) + '">다시 인출하기</button>' +
+      '<button class="btn" type="button" data-act="ol-home">목록으로</button>' +
+      '</div>';
+    return h;
+  }
+
+  function renderOutline() {
+    const box = $("#view-outline");
+    if (!box) return;
+    if (outlineState === "write" && outlineCode) box.innerHTML = outlineWriteHtml(outlineCode);
+    else if (outlineState === "result" && outlineResult) box.innerHTML = outlineResultHtml();
+    else { outlineState = "home"; box.innerHTML = outlineHomeHtml(); }
+    renderChrome();
+  }
+
+  /* ---------- 🎤 뼈대 인출 음성 입력 (기존 Web Speech API 경로 재사용) ---------- */
+  function paintOutlineClearBtn() {
+    const btn = $("#olClearBtn");
+    if (!btn) return;
+    const el = $("#outlineMemo");
+    const has = !!String((el ? el.value : outlineDraft) || "").trim();
+    btn.disabled = !has;
+    btn.classList.toggle("off", !has);
+  }
+  function outlineMicPaint() {
+    const btn = $("#olMicBtn"), st = $("#olMicState"), hint = $("#olMicHint");
+    const on = !!outlineMic.active;
+    if (btn) {
+      btn.classList.toggle("on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      const ico = btn.querySelector(".mic-ico");
+      if (ico) ico.textContent = on ? "■" : "🎤";
+      const lab = btn.querySelector(".mic-label");
+      if (lab) lab.textContent = on ? "녹음 중지" : "말로 입력";
+    }
+    if (st) {
+      st.textContent = on ? (outlineMic.msg || "듣는 중…") : (outlineMic.msg || "");
+      st.classList.toggle("on", on);
+    }
+    if (hint) hint.hidden = !on;
+  }
+  function outlineMicBoxPaint() {
+    const el = $("#outlineMemo");
+    if (el) {
+      const txt = micPreview(outlineMic.base, outlineMic.interim);
+      if (el.value !== txt) el.value = txt;
+    }
+    const cnt = $("#olCount");
+    if (cnt) cnt.textContent = outlineDraftLengthText();
+    paintOutlineClearBtn();
+  }
+  function outlineMicStart() {
+    const Ctor = recallMicCtor();
+    if (!Ctor) { outlineMic.msg = RECALL_MIC_NOSUP; outlineMicPaint(); return; }
+    if (outlineMic.active) return;
+    if (outlineState !== "write" || !outlineCode) return;
+    outlineMic.active = true;
+    outlineMic.want = true;
+    outlineMic.base = micTrimEnd(outlineDraft || "");
+    outlineMic.interim = "";
+    outlineMic.restarts = 0;
+    outlineMic.msg = "";
+    let rec;
+    try { rec = new Ctor(); } catch (e) { outlineMic.active = false; outlineMic.want = false; outlineMic.msg = RECALL_MIC_NOSUP; outlineMicPaint(); return; }
+    try {
+      rec.lang = "ko-KR";
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+    } catch (e) { }
+    rec.onresult = function (ev) {
+      if (outlineMic.rec !== rec) return;
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (!r) continue;
+        const txt = String((r[0] && r[0].transcript) || "");
+        if (r.isFinal) {
+          let say = micNorm(txt);
+          let stopNow = false;
+          if (RECALL_STOP_CMD.test(say)) { say = say.replace(RECALL_STOP_CMD, " "); stopNow = true; }
+          if (RECALL_CLEAR_CMD.test(say)) { say = say.replace(RECALL_CLEAR_CMD, " "); outlineMic.base = ""; }
+          else if (RECALL_UNDO_CMD.test(say)) { say = say.replace(RECALL_UNDO_CMD, " "); outlineMic.base = outlineDropLastChunk(micTrimEnd(outlineMic.base)); }
+          if (say.trim()) outlineMic.base = micAppendText(micTrimEnd(outlineMic.base), say);
+          outlineMic.restarts = 0;
+          outlineDraft = micTrimEnd(outlineMic.base);
+          if (outlineCode) outlineDraftByCode[outlineCode] = outlineDraft;
+          if (stopNow) { outlineMicStop(true, RECALL_MIC_DONE); return; }
+        } else interim += txt;
+      }
+      outlineMic.interim = interim;
+      outlineDraft = micTrimEnd(outlineMic.base);
+      if (outlineCode) outlineDraftByCode[outlineCode] = outlineDraft;
+      outlineMicBoxPaint();
+      outlineMicPaint();
+    };
+    rec.onerror = function (ev) {
+      if (outlineMic.rec !== rec) return;
+      const err = ev && ev.error ? String(ev.error) : "";
+      if (err === "not-allowed" || err === "service-not-allowed") outlineMicStop(true, RECALL_MIC_DENY);
+      else if (err === "audio-capture") outlineMicStop(true, RECALL_MIC_NOCAP);
+    };
+    rec.onend = function () {
+      if (outlineMic.rec !== rec || !outlineMic.want) return;
+      outlineMic.restarts += 1;
+      if (outlineMic.restarts > 40) { outlineMicStop(true, RECALL_MIC_STOPPED); return; }
+      setTimeout(function () {
+        if (outlineMic.rec !== rec || !outlineMic.want) return;
+        try { rec.start(); } catch (e) { outlineMicStop(true, RECALL_MIC_STOPPED); }
+      }, 150);
+    };
+    outlineMic.rec = rec;
+    try { rec.start(); }
+    catch (e) { outlineMic.rec = null; outlineMic.active = false; outlineMic.want = false; outlineMic.msg = RECALL_MIC_STOPPED; outlineMicPaint(); return; }
+    outlineMicPaint();
+  }
+  function outlineMicStop(commit, msg) {
+    const was = outlineMic.active;
+    outlineMic.want = false;
+    outlineMic.active = false;
+    const rec = outlineMic.rec;
+    outlineMic.rec = null;
+    if (rec) {
+      try { rec.onresult = null; rec.onerror = null; rec.onend = null; rec.stop(); } catch (e) { }
+    }
+    outlineMic.interim = "";
+    if (was && commit !== false) {
+      outlineDraft = micTrimEnd(outlineMic.base || outlineDraft || "");
+      if (outlineCode) outlineDraftByCode[outlineCode] = outlineDraft;
+      const el = $("#outlineMemo");
+      if (el) el.value = outlineDraft;
+    }
+    outlineMic.msg = msg || "";
+    outlineMicBoxPaint();
+    outlineMicPaint();
+  }
+  function outlineMemoChanged(t) {
+    outlineDraft = t.value;
+    if (outlineCode && outlineState === "write") outlineDraftByCode[outlineCode] = t.value;
+    if (outlineMic.active) { outlineMic.base = t.value; outlineMic.interim = ""; }
+    paintOutlineClearBtn();
+    const cnt = $("#olCount");
+    if (cnt) cnt.textContent = outlineDraftLengthText();
+  }
+
+  /* ---------- 동작 ---------- */
+  function outlineGoHome() {
+    if (outlineMic.active) outlineMicStop(true, "");
+    outlineState = "home";
+    outlineResult = null;
+    outlineHintOpen = false;
+    renderOutline();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  function outlineBegin(code, keepDraft) {
+    const u = outlineUnitByCode(code);
+    if (!u) return;
+    if (outlineMic.active) outlineMicStop(true, "");
+    outlineCode = code;
+    outlineState = "write";
+    outlineResult = null;
+    outlineHintOpen = false;
+    outlineNoteDraft = "";
+    if (!keepDraft) outlineDraft = outlineDraftByCode[code] || "";
+    if (view !== "outline") show("outline");
+    else { renderOutline(); window.scrollTo({ top: 0, behavior: "auto" }); }
+  }
+  function outlineRandom() {
+    const train = outlineTrainUnits();
+    const filtered = train.filter(function (u) { return outlineGroup === "all" || u.g === outlineGroup; });
+    const pool = filtered.length ? filtered : train;
+    if (!pool.length) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    outlineBegin(pick.code);
+    toast("🎲 랜덤 챌린지 — NFTC " + pick.code + " " + pick.name);
+  }
+  function outlineToggleHint() {
+    outlineHintOpen = !outlineHintOpen;
+    const p = $("#olHintPanel"), b = $("#olHintBtn");
+    if (p) p.hidden = !outlineHintOpen;
+    if (b) {
+      b.classList.toggle("on", outlineHintOpen);
+      b.setAttribute("aria-pressed", outlineHintOpen ? "true" : "false");
+      b.textContent = outlineHintOpen ? "💡 힌트 숨기기" : "💡 항목 수 힌트 보기";
+    }
+  }
+  function outlineSubmit() {
+    if (outlineState !== "write" || !outlineCode) return;
+    if (outlineMic.active) outlineMicStop(true, "");
+    const el = $("#outlineMemo");
+    if (el) outlineDraft = el.value;
+    if (outlineCode) outlineDraftByCode[outlineCode] = outlineDraft;
+    const u = outlineUnitByCode(outlineCode);
+    if (!u) return;
+    if (!String(outlineDraft || "").trim()) {
+      toast("✏️ 떠올린 목차를 먼저 적어 주세요");
+      if (el) { try { el.focus(); } catch (e) { } }
+      return;
+    }
+    const normText = kwNorm(outlineDraft);
+    const items = u.cards.map(function (c) {
+      const hit = outlineItemHit(outlineItemTokens(c), normText);
+      return { id: c.id, title: c.title || c.q, hint: c.hint || "", lessonId: outlineLessonId(c), hit: hit, autoHit: hit };
+    });
+    const prev = outline.byCode[outlineCode];
+    outlineNoteDraft = prev && prev.note ? prev.note : "";
+    const res = { code: outlineCode, items: items, saved: false, savedMissed: [] };
+    outlineResult = res;
+    outlineState = "result";
+    outlineSaveNewAttempt(res);
+    renderOutline();
+    window.scrollTo({ top: 0, behavior: "auto" });
+    toast("채점 완료 · " + outlineResultRate(res) + "% — 빨간 누락 항목은 눌러서 보정하세요");
+  }
+  function outlineToggleItem(id) {
+    const r = outlineResult;
+    if (!r) return;
+    const it = r.items.filter(function (x) { return x.id === id; })[0];
+    if (!it) return;
+    it.hit = !it.hit;
+    outlineApplyToggle(r);
+    // 결과 화면만 다시 그린다 — 메모 입력 중이던 값(outlineNoteDraft)은 그대로 살아난다.
+    const box = $("#view-outline");
+    if (box) box.innerHTML = outlineResultHtml();
+    const rate = outlineResultRate(r);
+    toast((it.hit ? "인출 성공으로 보정" : "누락으로 보정") + " · " + outlineResultHitN(r) + " / " + r.items.length + "개 · " + rate + "%");
+  }
+  function outlineSaveNote() {
+    const r = outlineResult;
+    if (!r) return;
+    const inp = $("#outlineNote");
+    if (inp) outlineNoteDraft = inp.value;
+    const rec = outline.byCode[r.code];
+    if (!rec) return;
+    rec.note = String(outlineNoteDraft || "").trim().slice(0, 120);
+    saveOutline();
+    r.saved = true;
+    const tag = $("#olSavedTag");
+    if (tag) tag.textContent = "✓ 저장됨 · " + OUTLINE_KEY;
+    toast("저장했습니다 · NFTC " + r.code + " · " + outlineResultRate(r) + "% — fx27_outline");
+  }
+  function outlineRetry(code) {
+    const c = code || outlineCode;
+    if (!c) return;
+    outlineDraftByCode[c] = "";
+    outlineDraft = "";
+    outlineResult = null;
+    outlineCode = c;
+    outlineState = "write";
+    outlineHintOpen = false;
+    renderOutline();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  function outlineClearBox() {
+    outlineDraft = "";
+    if (outlineCode) outlineDraftByCode[outlineCode] = "";
+    if (outlineMic.active) { outlineMic.base = ""; outlineMic.interim = ""; outlineMicStop(true, ""); }
+    const el = $("#outlineMemo");
+    if (el) el.value = "";
+    paintOutlineClearBtn();
+    const cnt = $("#olCount");
+    if (cnt) cnt.textContent = outlineDraftLengthText();
+    toast("입력 칸을 비웠습니다");
+  }
+  function outlineJumpDrill(id, lessonId) {
+    const c = CARDS.filter(function (x) { return x.id === id; })[0];
+    if (!c || !lessonId) return;
+    if (outlineMic.active) outlineMicStop(true, "");
+    drillFromCard = null;
+    if (drillUnit !== "all" && drillUnit !== c.code) drillUnit = c.code;
+    drillStart(lessonId);
+    show("drill");
+  }
+
   /* ================= 7. 이벤트 ================= */
 
   /* <details> 펼침 상태는 toggle 이벤트(버블하지 않음 → 캐처)로 기억해 둔다 —
@@ -10069,6 +10810,26 @@
       }
       return;
     }
+
+    /* ---------- 🦴 설비 뼈대 인출 (#outline) ---------- */
+    if (act === "ol-home") { outlineGoHome(); return; }
+    if (act === "ol-start") { outlineBegin(btn.getAttribute("data-code") || ""); return; }
+    if (act === "ol-random") { outlineRandom(); return; }
+    if (act === "ol-group") {
+      outlineGroup = btn.getAttribute("data-group") || "all";
+      if (outlineState !== "home") { outlineState = "home"; outlineResult = null; }
+      renderOutline();
+      return;
+    }
+    if (act === "ol-low") { outlineLow = !outlineLow; renderOutline(); return; }
+    if (act === "ol-hint") { outlineToggleHint(); return; }
+    if (act === "ol-submit") { outlineSubmit(); return; }
+    if (act === "ol-toggle") { outlineToggleItem(btn.getAttribute("data-id") || ""); return; }
+    if (act === "ol-save") { outlineSaveNote(); return; }
+    if (act === "ol-retry") { outlineRetry(btn.getAttribute("data-code") || ""); return; }
+    if (act === "ol-mic") { if (outlineMic.active) outlineMicStop(true, ""); else outlineMicStart(); return; }
+    if (act === "ol-clear") { outlineClearBox(); return; }
+    if (act === "ol-drill") { outlineJumpDrill(btn.getAttribute("data-id") || "", btn.getAttribute("data-lesson") || ""); return; }
 
     /* ---------- 두문자 퍼즐 게임 ---------- */
     if (act === "go-game") { show("game"); return; }
@@ -10401,7 +11162,7 @@
     if (t.id === "nftcQ") { nftcQuery = t.value; renderNftcList(); return; }
     if (t.id === "tlAddS") { tlAddS = t.value; return; }
     if (t.id === "tlAddE") { tlAddE = t.value; return; }
-    if (t.id === "recallMemo") {
+    if (t.id === "recallMemo" || t.id === "outlineMemo") {
       // 한글 IME 조합 중에는 값을 건드리지 않는다 — 조합이 끝나면 compositionend 가 변환·저장을 한다.
       // 조합이 스페이스·다음 글자와 함께 input 한 번(isComposing:false)으로 확정되는 흐름도 여기서 받는다.
       if (!e.isComposing) {
@@ -10412,19 +11173,21 @@
         if (afterIme) recallImeSchedule(t);
         else recallMidDotApply(t, false);
       }
-      recallMemoChanged(t);
+      if (t.id === "outlineMemo") outlineMemoChanged(t);
+      else recallMemoChanged(t);
       return;
     }
+    if (t.id === "outlineNote") { outlineNoteDraft = t.value; return; }
   });
 
   // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
-    if (t && t.id === "recallMemo") recallImeEl = t;
+    if (t && (t.id === "recallMemo" || t.id === "outlineMemo")) recallImeEl = t;
   });
   document.addEventListener("compositionend", function (e) {
     const t = e.target;
-    if (!t || t.id !== "recallMemo") return;
+    if (!t || (t.id !== "recallMemo" && t.id !== "outlineMemo")) return;
     if (recallImeEl === t) recallImeEl = null;
     recallImeSettling = t;
     // macOS 한글 IME(Chrome·Safari)는 compositionend 핸들러 안에서 값(setRangeText)을 바꾸면 방금 커밋한
@@ -10437,7 +11200,7 @@
   // 다음 입력이 '조합 중'으로 오인되지 않게. (recallTextReplace 의 blur→focus 도 여기를 거친다.)
   document.addEventListener("focusout", function (e) {
     const t = e.target;
-    if (!t || t.id !== "recallMemo") return;
+    if (!t || (t.id !== "recallMemo" && t.id !== "outlineMemo")) return;
     if (recallImeEl === t) recallImeEl = null;
     if (recallImeSettling === t) recallImeSettling = null;
   });
@@ -10696,9 +11459,10 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) paintTimer(); });
   // 앱을 뒤로 보내거나 닫으면 마이크를 끈다(말한 확정분은 그대로 남는다).
   document.addEventListener("visibilitychange", function () { if (document.hidden && recallMic.active) recallMicStop(true, ""); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden && outlineMic.active) outlineMicStop(true, ""); });
   document.addEventListener("visibilitychange", function () { if (document.hidden && voiceGrade.active) voiceGradeStop(""); });
   document.addEventListener("visibilitychange", function () { if (document.hidden && kwRecheck.active) kwRecheckStop(""); });
-  window.addEventListener("pagehide", function () { if (recallMic.active) recallMicStop(true, ""); if (kwRecheck.active) kwRecheckStop(""); });
+  window.addEventListener("pagehide", function () { if (recallMic.active) recallMicStop(true, ""); if (outlineMic.active) outlineMicStop(true, ""); if (kwRecheck.active) kwRecheckStop(""); });
   window.addEventListener("storage", function (e) {
     if (e.key === TIMER_KEY) { timer = loadTimer(); paintTimer(); }
     else if (e.key === STUDY_KEY) { study = loadStudy(); refreshStudyUI(); }
