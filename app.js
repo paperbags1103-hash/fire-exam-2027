@@ -362,12 +362,18 @@
     }
   ];
 
-  /* id 는 완료 체크 저장 키(fx27_milestone_done)의 열쇠 — 한 번 정한 id 는 바꾸지 않는다. */
+  /* id 는 완료 체크 저장 키(fx27_milestone_done)의 열쇠 — 한 번 정한 id 는 바꾸지 않는다.
+     2026-12-27b: 2027 업데이트 로드맵(설명회 1~3부 반영) 마일스톤 5개 추가 — 기존 6개 id 보존, 날짜순 정렬. */
   const MILESTONES = [
     { id: "cert-result", date: "2026-12-18", kind: "event", key: "발표",        title: "소방설비기사(전기) 실기 합격자 발표", sub: "09시 · 큐넷" },
-    { id: "round1-goal", date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "별 3개 이상 1회독 마감", sub: "박호순 별 3~5개 · 카드 복습 연동" },
+    { id: "round1-goal", date: "2026-12-31", kind: "goal",  key: "1회독 마감",   title: "화안기 1회독 완주", sub: "26/34 → 34/34 · 남은 8단원(12/27~31)" },
+    { id: "p1-start",    date: "2027-01-01", kind: "phase", key: "Phase 1",    title: "1·2차 병행 시동 (2차 6 : 1차 4)", sub: "오전 화안기·별표 3종 / 오후 모아바 이론·기계·수리계산 손풀이" },
+    { id: "nfa-notice",  date: "2027-01-31", kind: "wait",  key: "소방청 공고",   title: "1월 운영안·새 매뉴얼·표준 유형 공개", sub: "1월 말~2월 초 · 공개 즉시 2차 자료 교체" },
+    { id: "band-end",    date: "2027-02-07", kind: "phase", key: "밴드 1순환",   title: "점검실무 9주 밴드스터디 종료", sub: "2월 중순 관리실무 합류 · 1차 60~70점 안전권 시 7:3 전환" },
     { id: "round1-reg",  date: "2027-03-29", kind: "wait",  key: "1차 접수",     title: "제27회 1차 원서접수", sub: "정기접수 시작 · 빈자리 4/22~4/23" },
+    { id: "p3-crunch",   date: "2027-04-24", kind: "phase", key: "1차 올인",     title: "1차 시험 직전 1주일 올인", sub: "4/24~4/30 · 단, 3월 말 60점 미달 시 4월 전체 올인 전환" },
     { id: "round1-exam", date: "2027-05-01", kind: "exam",  key: "1차 시험",     title: "제27회 1차 시험", sub: "합격발표 6/2(수)" },
+    { id: "p4-start",    date: "2027-05-02", kind: "phase", key: "Phase 4",    title: "2차 전용 올인 시작", sub: "표준 점검절차·수신기 조작·위반 지적+근거 화안기·모의고사" },
     { id: "round2-reg",  date: "2027-07-26", kind: "wait",  key: "2차 접수",     title: "제27회 2차 원서접수", sub: "정기접수 시작 · 빈자리 8/26~8/27" },
     { id: "round2-exam", date: "2027-09-04", kind: "exam",  key: "2차 시험",     title: "제27회 2차 시험", sub: "합격발표 12/8(수)" }
   ];
@@ -2525,6 +2531,7 @@
   let btOpen = {};       // #exam 밴드스터디 주간테스트 주차 접기 펼침 상태 (기억만, 저장 안 함)
   let msOpen = false;    // 🏠 D-Day & 마일스톤 펼침 상태 (기억만, 저장 안 함)
   let msDoneOpen = false; // 🏠 완료된 마일스톤 접힌 목록 펼침 상태 (기억만, 저장 안 함)
+  let rmapOpen = false;  // 🏠 2027 전략 · 비율 & 하루 시간표 펼침 상태 (기억만, 저장 안 함)
   let peWrite = {};      // 기출 문항 '백지 써보기' 입력칸 펼침 상태 (기억만)
   let peAns = {};        // 기출 문항 '모범답안 보기' 펼침 상태 (기억만)
   let peDrafts = {};     // 기출 문항 백지 인출 입력값 (세션 내 기억만 — 저장·동기화 안 함)
@@ -2643,7 +2650,7 @@
 
   /* 마일스톤 완료 체크(넘기기) — fx27_milestone_done[id] = 완료 날짜.
      체크하면 활성 카드 그리드에서 빠져 아래 '완료된 마일스톤 (N)' 접힌 줄로 넘어가고,
-     상단 요약의 1차·2차는 체크되지 않은 주요 일정(원서접수 wait 제외) 앞의 2개를 보여 준다. */
+     상단 요약의 1차·2차는 체크되지 않은 1차·2차 시험(exam)의 D-day 를 보여 준다. */
   function toggleMilestone(id) {
     const m = MILESTONES.find(x => x.id === id);
     if (!m) return;
@@ -2664,10 +2671,11 @@
     const t = today();
     const done = MILESTONES.filter(m => S.milestones[m.id]);
     const left = MILESTONES.filter(m => !S.milestones[m.id]);
-    const head = left.filter(m => m.kind !== "wait").slice(0, 2);   // 원서접수(wait)는 뺀 주요 일정 중 앞의 2개
+    /* 상단 요약은 남은 1차·2차 시험(exam)의 D-day — 단계(phase)·공고(wait)·1회독 목표(goal)가 끼어들지 않게 한다. */
+    const head = left.filter(m => m.kind === "exam").slice(0, 2);
     let sub;
     if (head.length === 0) sub = "남은 주요 일정 없음";
-    else sub = head.map((m, i) => (i === 0 ? "1차 " : "2차 ") + esc(m.date ? ddayText(m.date) : "미정")).join(" · ");
+    else sub = head.map(m => (m.id === "round1-exam" ? "1차 " : m.id === "round2-exam" ? "2차 " : "") + esc(m.date ? ddayText(m.date) : "미정")).join(" · ");
 
     let h = '<details class="sec ms-fold"' + (msOpen ? ' open' : '') + '>' +
       '<summary class="sec-head ms-sum"><h2>D-Day & 마일스톤</h2>' +
@@ -2709,6 +2717,37 @@
     h += '</details>';
     return h;
   }
+
+  /* 🧭 2027 전략 · 비율 & 하루 시간표 — 2026-12-27 설명회 1~3부 반영 전략 카드의 웹앱 요약(기본 접힘).
+     내용은 정적 안내이고 상태는 rmapOpen(메모리)뿐 — 저장 키를 만들지 않는다. */
+  function roadmapHtml() {
+    let h = '<details class="sec rmap-fold"' + (rmapOpen ? ' open' : '') + '>' +
+      '<summary class="sec-head rmap-sum"><h2>🧭 2027 전략 · 비율 &amp; 하루 시간표</h2>' +
+      '<span class="sub">1/1~3/31 2차 6 : 1차 4 · 4/24~30 1차 올인 · 5/2~ 2차 올인 · <span class="rmap-tgl"><span class="t-open">펼치기 ▾</span><span class="t-close">접기 ▴</span></span></span></summary>' +
+      '<div class="panel rmap-body">' +
+
+      '<div class="rmap-blk"><div class="rmap-h">📊 단계별 비율</div><div class="rmap-ratios">' +
+        '<div class="rmap-ratio hot"><span class="rmap-d">1/1~3/31</span><b>2차 6 : 1차 4</b><span class="rmap-s">안전권(1차 60~70점) 시 7 : 3</span></div>' +
+        '<div class="rmap-ratio"><span class="rmap-d">4/24~4/30</span><b>1차 올인</b><span class="rmap-s">단, 3월 말 60점 미달 시 4월 전체 올인</span></div>' +
+        '<div class="rmap-ratio"><span class="rmap-d">5/2~9/4</span><b>2차 올인</b><span class="rmap-s">표준 점검절차 · 수신기 조작 · 위반 지적+근거 화안기 · 모의고사</span></div>' +
+      '</div></div>' +
+
+      '<div class="rmap-blk"><div class="rmap-h">🎯 집중 vs 힘 빼기</div>' +
+        '<div class="rmap-focus"><span class="rmap-tag on">집중</span><span class="rmap-chips">' +
+          '<span>기계 유체·수리계산</span><span>법령 긴 지문(건축법 소방·초고층법)</span><span>위험물 성상·반응식·소화방법</span><span>별표 4·시행규칙 3·4</span><span>작동·종합점검표·계통도·압력챔버</span>' +
+        '</span></div>' +
+        '<div class="rmap-focus"><span class="rmap-tag off">힘 빼기</span><span class="rmap-chips">' +
+          '<span>법령 개정 이력</span><span>위험물 시설기준</span><span>성능위주설계 대상 목록</span><span>서식 통암기</span>' +
+        '</span></div></div>' +
+
+      '<div class="rmap-blk"><div class="rmap-h">🕐 하루 시간표 <small>실측 기억률 기반</small></div><div class="rmap-times">' +
+        '<div class="rmap-time am"><b>오전 06~12시</b><span class="rmap-pct">기억률 52.5%</span><span class="rmap-act">화안기·별표 암기</span></div>' +
+        '<div class="rmap-time pm"><b>오후 13~18시</b><span class="rmap-pct">1차 집중</span><span class="rmap-act">1차 계산 손풀이·기출</span></div>' +
+        '<div class="rmap-time eve"><b>저녁 19~23시</b><span class="rmap-pct">기억률 6.9%</span><span class="rmap-act">새 암기 X·강의·계통도·오답</span></div>' +
+      '</div></div>' +
+      '</div></details>';
+    return h;
+  }
   function renderOverview() {
     const t = today();
     const topics = nftcDoneTopics();
@@ -2730,6 +2769,9 @@
 
     /* 마일스톤 (접기/펼치기로 첫 화면 스크롤 축소 · 완료 체크하면 완료 목록으로 넘김) */
     h += milestonesHtml();
+
+    /* 2027 전략 · 비율 & 하루 시간표 (기본 접힘 — 첫 화면 과밀 방지) */
+    h += roadmapHtml();
 
     /* 종합 진도 */
     h += '<div class="sec"><div class="sec-head"><h2>종합 진도</h2><span class="sub">체크한 만큼 즉시 반영됩니다</span></div><div class="ov-grid">';
@@ -10734,6 +10776,7 @@
     if (!d || d.tagName !== "DETAILS") return;
     if (d.classList.contains("ms-fold")) msOpen = d.open;
     else if (d.classList.contains("ms-done-fold")) msDoneOpen = d.open;
+    else if (d.classList.contains("rmap-fold")) rmapOpen = d.open;
   }, true);
 
   document.addEventListener("click", function (e) {

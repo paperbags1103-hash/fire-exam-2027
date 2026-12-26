@@ -2292,3 +2292,40 @@ html[data-theme="dark"] .ol-item.hit .ol-chk,html[data-theme="dark"] .ol-item.mi
   .ol-actions .btn{flex:1 1 auto;justify-content:center}
   .ol-weak-i b{max-width:150px}
 }
+
+/* ---------- 2026-12-27b 2027 전략 · 비율 & 하루 시간표 (접힘 카드) · phase 마일스톤 ---------- */
+.ms.phase::before{background:var(--green)}
+.ms.phase .ms-d{color:var(--green)}
+.rmap-fold > summary.rmap-sum{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:0}
+.rmap-fold > summary.rmap-sum::-webkit-details-marker{display:none}
+.rmap-fold[open] > summary.rmap-sum{margin-bottom:10px}
+.rmap-fold .rmap-tgl .t-close{display:none}
+.rmap-fold[open] > .rmap-sum .rmap-tgl .t-open{display:none}
+.rmap-fold[open] > .rmap-sum .rmap-tgl .t-close{display:inline}
+.rmap-body{display:flex;flex-direction:column;gap:14px;min-width:0}
+.rmap-blk{min-width:0}
+.rmap-h{font-size:12.5px;font-weight:800;letter-spacing:-.02em;margin-bottom:7px;color:var(--ink)}
+.rmap-h small{font-size:11px;font-weight:600;color:var(--muted);margin-left:4px}
+.rmap-ratios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rmap-ratio{display:flex;flex-direction:column;gap:2px;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:9px 11px;min-width:0}
+.rmap-ratio.hot{border-color:color-mix(in srgb,var(--brand) 35%,var(--line));background:var(--brand-soft)}
+.rmap-ratio .rmap-d{font-size:11px;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums}
+.rmap-ratio b{font-size:13.5px;font-weight:800;letter-spacing:-.02em}
+.rmap-ratio.hot b{color:var(--brand)}
+.rmap-ratio .rmap-s{font-size:11px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
+.rmap-focus{display:flex;align-items:flex-start;gap:8px;padding:6px 0;min-width:0}
+.rmap-focus + .rmap-focus{border-top:1px dashed var(--line)}
+.rmap-tag{flex:none;font-size:10.8px;font-weight:800;border-radius:99px;padding:2px 9px;margin-top:1px}
+.rmap-tag.on{background:var(--green-soft);color:var(--green)}
+.rmap-tag.off{background:var(--card2);color:var(--muted);border:1px solid var(--line)}
+.rmap-chips{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.rmap-chips > span{font-size:11.5px;font-weight:600;color:var(--ink2);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:2px 7px;line-height:1.45}
+.rmap-times{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rmap-time{display:flex;flex-direction:column;gap:2px;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:9px 11px;min-width:0}
+.rmap-time b{font-size:12px;font-weight:800}
+.rmap-time .rmap-pct{font-size:10.8px;font-weight:800;color:var(--blue)}
+.rmap-time.eve .rmap-pct{color:var(--muted)}
+.rmap-time .rmap-act{font-size:11.5px;font-weight:600;color:var(--ink2);line-height:1.4;overflow-wrap:anywhere}
+@media (max-width:640px){
+  .rmap-ratios,.rmap-times{grid-template-columns:1fr}
+}
