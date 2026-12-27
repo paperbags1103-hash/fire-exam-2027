@@ -1619,7 +1619,7 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
@@ -1633,6 +1633,11 @@
      'ㅇㅠ' 는 한글 자판에서 'db' 를 친 것이다 — 'ㅇㅠ'·영문 'db'(대소문자 무관) 는 'dB' 로 바꾼다.
      같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'dB' 면 건드리지 않는다 — 'adb'·'가db'·'가ㅇㅠ' 는 그대로 둔다.
      ('70db'→'70dB' · '70 db'→'70 dB' · '70DB'→'70dB' · '70ㅇㅠ'→'70dB' · '70 ㅇㅠ'→'70 dB' · '70ㅇㅠ이상'→'70dB이상' · '70dB' 그대로)
+     'ㅡ' 는 한글 자판에서 'm' 을 친 것이다 — 숫자 바로 뒤 'ㅡ' → 'm', 'ㅡㅡ' → 'mm' 로 바꾼다.
+     바로 앞 글자가 숫자([0-9])일 때만 바꾼다 — 문장 시작 'ㅡ', 공백 뒤 ' ㅡ', 한글 뒤 '가ㅡ', 영문 뒤 'aㅡ' 는 그대로 둔다.
+     ('10ㅡ'→'10m' · '1.5ㅡ'→'1.5m' · '0.3ㅡ'→'0.3m' · '10ㅡㅡ'→'10mm' · '10mㅡ'→'10mm' · '10mm' 그대로)
+     한 글자씩 치면 첫 'ㅡ'가 먼저 'm' 으로 바뀐 뒤 이어 치는 글자와 이어지므로, 숫자 뒤 'mㅔㅁ' → 'MPa', 'mㅐㅗㅡ' → '㏁' 도 'ㅡㅔㅁ'·'ㅡㅐㅗㅡ' 와 똑같이 바꾼다.
+     ('2.5mㅔㅁ'→'2.5MPa' · '0.1mㅐㅗㅡ'→'0.1㏁' · '10m2'→'10㎡' · '10m3'→'10㎥' · '10ㅡ이상'→'10m이상' · '10mㅡ이상'→'10mm이상')
      커서 바로 앞 두 글자가 변환 대상이 되는 순간 그 두 글자만 한 글자 기호로 바꾸고
      커서를 바뀐 기호 바로 뒤에 둔다. 문장 중간에 끼워 넣어도 그 자리만 바뀌고 뒤 텍스트는 그대로다.
      소수점("1.5")·마침표 하나는 건드리지 않는다.
@@ -1659,6 +1664,11 @@
   const RECALL_OHM_JAMO = "\u3150\u3157\u3161";         // 'ㅐㅗㅡ' = 한글 자판으로 'ohm' 을 친 것
   const RECALL_DB = "dB";           // 데시벨 — 대문자 B 로 적는다
   const RECALL_DB_JAMO = "\u3147\u3160";  // 'ㅇㅠ' = 한글 자판으로 'db' 를 친 것
+  const RECALL_DASH_JAMO = "\u3161";     // 'ㅡ' = 한글 자판으로 'm' 을 친 것 (숫자 바로 뒤에서만)
+  const RECALL_MM_JAMO = "\u3161\u3161";  // 'ㅡㅡ' = 한글 자판으로 'mm' 을 친 것
+  const RECALL_M_UNIT = "m", RECALL_MM_UNIT = "mm";
+  const RECALL_MPA_M_JAMO = "m\u3154\u3141";          // 'mㅔㅁ' = 첫 'ㅡ'가 'm' 으로 바뀐 뒤 'ㅔㅁ'을 이어 친 것
+  const RECALL_MOHM_M_JAMO = "m\u3150\u3157\u3161";       // 'mㅐㅗㅡ' = 첫 'ㅡ'가 'm' 으로 바뀐 뒤 'ㅐㅗㅡ'를 이어 친 것
   const RECALL_IME_SETTLE_MS = 30;  // compositionend 뒤 OS IME 후속 키 처리 사이클과 겹치지 않게 두는 여유
   // macOS 데스크톱(Chrome·Safari)만 — 한글 IME(NSTextInputClient) 조합 상태를 blur 로 끊는다.
   // 아이폰·아이패드(터치)에서는 blur 가 소프트 키보드를 내리므로 적용하지 않는다.
@@ -1745,6 +1755,30 @@
       const sym = recallAutoSym(el, start);
       if (sym) return { s: start - 2, e: start, old: pair, rep: sym };
     }
+    // 숫자 바로 뒤 한글 자판 'ㅡ' → 'm' · 'ㅡㅡ'/'mㅡ' → 'mm' · 'mㅔㅁ' → 'MPa' · 'mㅐㅗㅡ' → '㏁'
+    // ('ㅡ' 가 먼저 'm' 으로 바뀐 뒤 이어 친 경우) — 긴 패턴부터 보고, 바로 앞이 숫자([0-9])일 때만 바꾼다.
+    // 'ㅡ2'·'ㅡ3'·'m2'·'m3' 는 위 recallAutoSym 에서 먼저 처리된다(10ㅡ2→10㎡ · 10m3→10㎥).
+    if (start >= 5) {
+      const qm = v.slice(start - 4, start);
+      if (qm === RECALL_MOHM_M_JAMO && /[0-9]/.test(v.charAt(start - 5))) {
+        return { s: start - 4, e: start, old: qm, rep: RECALL_MEGAOHM };
+      }
+    }
+    if (start >= 4) {
+      const tm2 = v.slice(start - 3, start);
+      if (tm2 === RECALL_MPA_M_JAMO && /[0-9]/.test(v.charAt(start - 4))) {
+        return { s: start - 3, e: start, old: tm2, rep: RECALL_MPA };
+      }
+    }
+    if (start >= 3) {
+      const pm = v.slice(start - 2, start);
+      if ((pm === RECALL_MM_JAMO || pm === "m" + RECALL_DASH_JAMO) && /[0-9]/.test(v.charAt(start - 3))) {
+        return { s: start - 2, e: start, old: pm, rep: RECALL_MM_UNIT };
+      }
+    }
+    if (start >= 2 && v.charAt(start - 1) === RECALL_DASH_JAMO && /[0-9]/.test(v.charAt(start - 2))) {
+      return { s: start - 1, e: start, old: RECALL_DASH_JAMO, rep: RECALL_M_UNIT };
+    }
     // IME 조합이 스페이스·다음 글자와 함께 한 번에 확정된 경우('25도씨 '·'25도씨.') —
     // 방금 붙은 한 글자는 그대로 두고 바로 앞의 '도씨'(또는 중복 커밋된 '℃씨')만 '℃'로 바꾼다.
     if (afterIme && start >= 3) {
@@ -1758,6 +1792,14 @@
       if (dd !== RECALL_DB && (dd === RECALL_DB_JAMO || dd.toLowerCase() === "db") && recallMpaBoundary(v, start - 3)) {
         return { s: start - 3, e: start - 1, old: dd, rep: RECALL_DB };
       }
+      // '10ㅡㅡ '·'10mㅡ이상'·'10ㅡ ' 처럼 숫자 뒤 'ㅡㅡ'·'mㅡ'·'ㅡ' 에 꼬리 1자가 붙은 경우 — 앞 토큰만 'mm'·'m' 으로 바꾼다.
+      const pm1 = v.slice(start - 3, start - 1);
+      if ((pm1 === RECALL_MM_JAMO || pm1 === "m" + RECALL_DASH_JAMO) && /[0-9]/.test(v.charAt(start - 4))) {
+        return { s: start - 3, e: start - 1, old: pm1, rep: RECALL_MM_UNIT };
+      }
+      if (v.charAt(start - 2) === RECALL_DASH_JAMO && /[0-9]/.test(v.charAt(start - 3))) {
+        return { s: start - 2, e: start - 1, old: RECALL_DASH_JAMO, rep: RECALL_M_UNIT };
+      }
     }
     if (afterIme && start >= 4) {
       const tri = v.slice(start - 4, start - 1);
@@ -1768,6 +1810,10 @@
       if (ro3 && recallMpaBoundary(v, start - 4)) return { s: start - 4, e: start - 1, old: tri, rep: ro3 };
       // '2.5ㅡㅔㅁ '·'2.5 mpa.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅡㅔㅁ'·'mpa' 만 바꾼다.
       if ((tri === RECALL_MPA_JAMO || tri === "mpa") && recallMpaBoundary(v, start - 4)) {
+        return { s: start - 4, e: start - 1, old: tri, rep: RECALL_MPA };
+      }
+      // '2.5mㅔㅁ이상' 처럼 숫자 뒤 'mㅔㅁ' 에 꼬리 1자가 붙은 경우 — 앞의 'mㅔㅁ' 만 'MPa' 로 바꾼다.
+      if (tri === RECALL_MPA_M_JAMO && /[0-9]/.test(v.charAt(start - 5))) {
         return { s: start - 4, e: start - 1, old: tri, rep: RECALL_MPA };
       }
       // '2.5ㅡㅔㅁ미만' 처럼 IME 확정 뒤에 글자가 2~4자 이어 붙은 경우 — 앞의 'ㅡㅔㅁ'·'mpa' 만 바꾼다.
@@ -1805,12 +1851,38 @@
         const ro = recallOhmRep(tok);
         if (s >= 0 && ro && recallMpaBoundary(v, s)) return { s: s, e: e, old: tok, rep: ro };
       }
+      // 숫자 뒤 'mㅐㅗㅡ' → '㏁' · 'mㅔㅁ' → 'MPa' · 'ㅡㅡ'/'mㅡ' → 'mm' · 'ㅡ' → 'm' — IME 확정 뒤에 글자가 1~4자 이어 붙은 경우.
+      // 긴 패턴부터 보고, 바로 앞이 숫자([0-9])일 때만 바꾼다(뒤에 붙은 글자는 그대로 둔다).
+      const tqm = v.slice(Math.max(0, start - 8), start).match(/(mㅐㅗㅡ)(\S{0,4})$/);
+      if (tqm) {
+        const e = start - tqm[2].length, s = e - 4;
+        if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: RECALL_MOHM_M_JAMO, rep: RECALL_MEGAOHM };
+      }
+      const tmm = v.slice(Math.max(0, start - 7), start).match(/(mㅔㅁ)(\S{0,4})$/);
+      if (tmm) {
+        const e = start - tmm[2].length, s = e - 3;
+        if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: RECALL_MPA_M_JAMO, rep: RECALL_MPA };
+      }
+      const tmm2 = v.slice(Math.max(0, start - 6), start).match(/(ㅡㅡ|mㅡ)(\S{0,4})$/);
+      if (tmm2) {
+        const e = start - tmm2[2].length, s = e - 2;
+        if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: tmm2[1], rep: RECALL_MM_UNIT };
+      }
+      const tdm = v.slice(Math.max(0, start - 5), start).match(/ㅡ(\S{0,4})$/);
+      if (tdm) {
+        const e = start - tdm[1].length, s = e - 1;
+        if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: RECALL_DASH_JAMO, rep: RECALL_M_UNIT };
+      }
     }
     if (afterIme && start >= 5) {
       // '0.1ㅡㅐㅗㅡ '·'0.1 mohm.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅡㅐㅗㅡ'·'mohm' 만 바꾼다.
       const quad = v.slice(start - 5, start - 1);
       const ro4 = recallOhmRep(quad);
       if (ro4 && recallMpaBoundary(v, start - 5)) return { s: start - 5, e: start - 1, old: quad, rep: ro4 };
+      // '0.1mㅐㅗㅡ미만' 처럼 숫자 뒤 'mㅐㅗㅡ' 에 꼬리 1자가 붙은 경우 — 앞의 'mㅐㅗㅡ' 만 '㏁' 로 바꾼다.
+      if (quad === RECALL_MOHM_M_JAMO && /[0-9]/.test(v.charAt(start - 6))) {
+        return { s: start - 5, e: start - 1, old: quad, rep: RECALL_MEGAOHM };
+      }
     }
     return null;
   }
@@ -1856,55 +1928,84 @@
       recallImeFlush(el);
     }, RECALL_IME_SETTLE_MS);
   }
+  function recallImeTailCand(v, start) {
+    // IME 조합 중인 꼬리 글자(0~4자)는 그대로 두고 그 앞 토큰만 바꿀 자리를 찾는다. 없으면 null.
+    // 커서 앞 최대 8글자 안에서 [0-9](도씨|℃씨) 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    const m = v.slice(Math.max(0, start - 8), start).match(/[0-9](도씨|℃씨)\S{0,4}$/);
+    if (m) {
+      const trailing = m[0].length - 1 - m[1].length;
+      const e = start - trailing;
+      return { s: e - 2, e: e, old: m[1], rep: RECALL_DEG_C };
+    }
+    // '2.5ㅡㅔㅁ미만' 처럼 'ㅡㅔㅁ'·'mpa' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    const jm = v.slice(Math.max(0, start - 11), start).match(/(?:ㅡㅔㅁ|mpa)(\S{0,4})$/);
+    if (jm) {
+      const e = start - jm[1].length;
+      const s = e - 3;
+      if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: jm[0].slice(0, 3), rep: RECALL_MPA };
+    }
+    // '2.5mㅔㅁ미만' 처럼 숫자 뒤 'mㅔㅁ'('ㅡ'가 먼저 'm'으로 바뀐 뒤 'ㅔㅁ'을 이어 침) 뒤에 조합 중인 글자가 0~4자 붙은 경우
+    const jmm = v.slice(Math.max(0, start - 7), start).match(/(mㅔㅁ)(\S{0,4})$/);
+    if (jmm) {
+      const e = start - jmm[2].length;
+      const s = e - 3;
+      if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: RECALL_MPA_M_JAMO, rep: RECALL_MPA };
+    }
+    // '400ㅕㅡ이하'·'400um이하' 처럼 'ㅕㅡ'·'um' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    const ju = v.slice(Math.max(0, start - 6), start).match(/(?:ㅕㅡ|um)(\S{0,4})$/);
+    if (ju) {
+      const e = start - ju[1].length;
+      const s = e - 2;
+      if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: ju[0].slice(0, 2), rep: RECALL_MICRO };
+    }
+    // '0.1mㅐㅗㅡ미만' 처럼 숫자 뒤 'mㅐㅗㅡ'('ㅡ'가 먼저 'm'으로 바뀐 뒤 'ㅐㅗㅡ'를 이어 침) 뒤에 조합 중인 글자가 0~4자 붙은 경우
+    const jmmo = v.slice(Math.max(0, start - 8), start).match(/(mㅐㅗㅡ)(\S{0,4})$/);
+    if (jmmo) {
+      const e = start - jmmo[2].length;
+      const s = e - 4;
+      if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: RECALL_MOHM_M_JAMO, rep: RECALL_MEGAOHM };
+    }
+    // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 'ㅡㅐㅗㅡ'·'mohm'·'ㅐㅗㅡ'·'ohm' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    const jo = v.slice(Math.max(0, start - 8), start).match(/(?:mohm|ohm|ㅡㅐㅗㅡ|ㅐㅗㅡ)(\S{0,4})$/i);
+    if (jo) {
+      const tok = jo[0].slice(0, jo[0].length - jo[1].length);
+      const e = start - jo[1].length;
+      const s = e - tok.length;
+      const ro = recallOhmRep(tok);
+      if (s >= 0 && ro && recallMpaBoundary(v, s)) return { s: s, e: e, old: tok, rep: ro };
+    }
+    // '10ㅡㅡ이상'·'10mㅡ이상'·'10ㅡ이상' 처럼 숫자 뒤 'ㅡㅡ'·'mㅡ'·'ㅡ' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    // 긴 패턴('ㅡㅡ'·'mㅡ')을 짧은 'ㅡ' 보다 먼저 본다.
+    const jdd = v.slice(Math.max(0, start - 6), start).match(/(ㅡㅡ|mㅡ)(\S{0,4})$/);
+    if (jdd) {
+      const e = start - jdd[2].length;
+      const s = e - 2;
+      if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: jdd[1], rep: RECALL_MM_UNIT };
+    }
+    const jd1 = v.slice(Math.max(0, start - 5), start).match(/ㅡ(\S{0,4})$/);
+    if (jd1) {
+      const e = start - jd1[1].length;
+      const s = e - 1;
+      if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: RECALL_DASH_JAMO, rep: RECALL_M_UNIT };
+    }
+    // '70ㅇㅠ이상'·'70db이상' 처럼 'ㅇㅠ'·'db' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    const jd = v.slice(Math.max(0, start - 6), start).match(/(?:ㅇㅠ|db)(\S{0,4})$/i);
+    if (jd) {
+      const tok = jd[0].slice(0, jd[0].length - jd[1].length);
+      const e = start - jd[1].length;
+      const s = e - tok.length;
+      if (tok !== RECALL_DB && (tok === RECALL_DB_JAMO || tok.toLowerCase() === "db") && s >= 0 && recallMpaBoundary(v, s)) {
+        return { s: s, e: e, old: tok, rep: RECALL_DB };
+      }
+    }
+    return null;
+  }
   function recallImeFlush(el) {
     if (!el || !el.isConnected || (el.id !== "recallMemo" && el.id !== "outlineMemo")) return false;
     if (recallImeEl === el) {
       if ((!recallImePending || recallImePending.el !== el) && el.selectionStart === el.selectionEnd) {
-        const start = el.selectionStart;
-        // 커서 앞 최대 8글자 안에서 [0-9](도씨|℃씨) 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
-        const m = el.value.slice(Math.max(0, start - 8), start).match(/[0-9](도씨|℃씨)\S{0,4}$/);
-        if (m) {
-          const trailing = m[0].length - 1 - m[1].length;
-          const e = start - trailing;
-          recallImePending = { el: el, s: e - 2, e: e, old: m[1], rep: RECALL_DEG_C };
-        } else {
-          // '2.5ㅡㅔㅁ미만' 처럼 'ㅡㅔㅁ'·'mpa' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
-          const jm = el.value.slice(Math.max(0, start - 11), start).match(/(?:ㅡㅔㅁ|mpa)(\S{0,4})$/);
-          if (jm) {
-            const e = start - jm[1].length;
-            const s = e - 3;
-            if (s >= 0 && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: jm[0].slice(0, 3), rep: RECALL_MPA };
-          } else {
-            // '400ㅕㅡ이하'·'400um이하' 처럼 'ㅕㅡ'·'um' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
-            const ju = el.value.slice(Math.max(0, start - 6), start).match(/(?:ㅕㅡ|um)(\S{0,4})$/);
-            if (ju) {
-              const e = start - ju[1].length;
-              const s = e - 2;
-              if (s >= 0 && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: ju[0].slice(0, 2), rep: RECALL_MICRO };
-            } else {
-              // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 'ㅡㅐㅗㅡ'·'mohm'·'ㅐㅗㅡ'·'ohm' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
-              const jo = el.value.slice(Math.max(0, start - 8), start).match(/(?:mohm|ohm|ㅡㅐㅗㅡ|ㅐㅗㅡ)(\S{0,4})$/i);
-              if (jo) {
-                const tok = jo[0].slice(0, jo[0].length - jo[1].length);
-                const e = start - jo[1].length;
-                const s = e - tok.length;
-                const ro = recallOhmRep(tok);
-                if (s >= 0 && ro && recallMpaBoundary(el.value, s)) recallImePending = { el: el, s: s, e: e, old: tok, rep: ro };
-              } else {
-                // '70ㅇㅠ이상'·'70db이상' 처럼 'ㅇㅠ'·'db' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
-                const jd = el.value.slice(Math.max(0, start - 6), start).match(/(?:ㅇㅠ|db)(\S{0,4})$/i);
-                if (jd) {
-                  const tok = jd[0].slice(0, jd[0].length - jd[1].length);
-                  const e = start - jd[1].length;
-                  const s = e - tok.length;
-                  if (tok !== RECALL_DB && (tok === RECALL_DB_JAMO || tok.toLowerCase() === "db") && s >= 0 && recallMpaBoundary(el.value, s)) {
-                    recallImePending = { el: el, s: s, e: e, old: tok, rep: RECALL_DB };
-                  }
-                }
-              }
-            }
-          }
-        }
+        const cand = recallImeTailCand(el.value, el.selectionStart);
+        if (cand) recallImePending = { el: el, s: cand.s, e: cand.e, old: cand.old, rep: cand.rep };
       }
       return false;
     }
@@ -11246,7 +11347,7 @@
     if (t.id === "outlineNote") { outlineNoteDraft = t.value; return; }
   });
 
-  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && (t.id === "recallMemo" || t.id === "outlineMemo")) recallImeEl = t;
