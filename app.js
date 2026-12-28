@@ -1622,7 +1622,7 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · 'ㅏㅎ'/'kg' → 'kg' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
@@ -1636,6 +1636,9 @@
      'ㅇㅠ' 는 한글 자판에서 'db' 를 친 것이다 — 'ㅇㅠ'·영문 'db'(대소문자 무관) 는 'dB' 로 바꾼다.
      같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'dB' 면 건드리지 않는다 — 'adb'·'가db'·'가ㅇㅠ' 는 그대로 둔다.
      ('70db'→'70dB' · '70 db'→'70 dB' · '70DB'→'70dB' · '70ㅇㅠ'→'70dB' · '70 ㅇㅠ'→'70 dB' · '70ㅇㅠ이상'→'70dB이상' · '70dB' 그대로)
+     'ㅏㅎ' 는 한글 자판에서 'kg' 를 친 것이다 — 'ㅏㅎ'·영문 'kg'(대소문자 무관) 는 'kg' 로 바꾼다.
+     같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'kg' 면 건드리지 않는다 — 'k' 다음 'g' 조합이나 '7kg 이하'·'7kg을' 은 그대로 둔다.
+     ('7ㅏㅎ'→'7kg' · '7 ㅏㅎ'→'7 kg' · '10.5ㅏㅎ'→'10.5kg' · 'ㅏㅎ'→'kg' · '7ㅏㅎ 이하'→'7kg 이하' · '7kg' 그대로)
      'ㅡ' 는 한글 자판에서 'm' 을 친 것이다 — 숫자 바로 뒤 'ㅡ' → 'm', 'ㅡㅡ' → 'mm' 로 바꾼다.
      바로 앞 글자가 숫자([0-9])일 때만 바꾼다 — 문장 시작 'ㅡ', 공백 뒤 ' ㅡ', 한글 뒤 '가ㅡ', 영문 뒤 'aㅡ' 는 그대로 둔다.
      ('10ㅡ'→'10m' · '1.5ㅡ'→'1.5m' · '0.3ㅡ'→'0.3m' · '10ㅡㅡ'→'10mm' · '10mㅡ'→'10mm' · '10mm' 그대로)
@@ -1667,6 +1670,8 @@
   const RECALL_OHM_JAMO = "\u3150\u3157\u3161";         // 'ㅐㅗㅡ' = 한글 자판으로 'ohm' 을 친 것
   const RECALL_DB = "dB";           // 데시벨 — 대문자 B 로 적는다
   const RECALL_DB_JAMO = "\u3147\u3160";  // 'ㅇㅠ' = 한글 자판으로 'db' 를 친 것
+  const RECALL_KG = "kg";           // 킬로그램 — 소문자 kg
+  const RECALL_KG_JAMO = "\u314f\u314e";  // 'ㅏㅎ' = 한글 자판으로 'kg' 를 친 것
   const RECALL_DASH_JAMO = "\u3161";     // 'ㅡ' = 한글 자판으로 'm' 을 친 것 (숫자 바로 뒤에서만)
   const RECALL_MM_JAMO = "\u3161\u3161";  // 'ㅡㅡ' = 한글 자판으로 'mm' 을 친 것
   const RECALL_M_UNIT = "m", RECALL_MM_UNIT = "mm";
@@ -1753,6 +1758,11 @@
       if (pair !== RECALL_DB && (pair === RECALL_DB_JAMO || pair.toLowerCase() === "db") && recallMpaBoundary(v, start - 2)) {
         return { s: start - 2, e: start, old: pair, rep: RECALL_DB };
       }
+      // 'ㅏㅎ'(한글 자판 kg)·영문 'kg'(대소문자 무관) → 'kg' — 숫자·공백·문장 시작 뒤 단독일 때만.
+      // 이미 정확한 'kg' 면 건드리지 않는다('7kg 이하'·'7kg을' 유지, 불필요한 치환·커서 이동 방지).
+      if (pair !== RECALL_KG && (pair === RECALL_KG_JAMO || pair.toLowerCase() === "kg") && recallMpaBoundary(v, start - 2)) {
+        return { s: start - 2, e: start, old: pair, rep: RECALL_KG };
+      }
       // 방어: macOS 한글 IME 가 마지막 글자를 한 번 더 커밋해 '79℃씨' 가 된 경우 — '℃씨' 만 '℃' 로 되돌린다('℃' 뒤의 다른 글자는 건드리지 않는다).
       if (pair === RECALL_DEG_C + "씨" && /[0-9]/.test(v.charAt(start - 3))) return { s: start - 2, e: start, old: pair, rep: RECALL_DEG_C };
       const sym = recallAutoSym(el, start);
@@ -1794,6 +1804,11 @@
       const dd = v.slice(start - 3, start - 1);
       if (dd !== RECALL_DB && (dd === RECALL_DB_JAMO || dd.toLowerCase() === "db") && recallMpaBoundary(v, start - 3)) {
         return { s: start - 3, e: start - 1, old: dd, rep: RECALL_DB };
+      }
+      // '7ㅏㅎ '·'7 kg.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅏㅎ'·'kg' 만 바꾼다.
+      const dk = v.slice(start - 3, start - 1);
+      if (dk !== RECALL_KG && (dk === RECALL_KG_JAMO || dk.toLowerCase() === "kg") && recallMpaBoundary(v, start - 3)) {
+        return { s: start - 3, e: start - 1, old: dk, rep: RECALL_KG };
       }
       // '10ㅡㅡ '·'10mㅡ이상'·'10ㅡ ' 처럼 숫자 뒤 'ㅡㅡ'·'mㅡ'·'ㅡ' 에 꼬리 1자가 붙은 경우 — 앞 토큰만 'mm'·'m' 으로 바꾼다.
       const pm1 = v.slice(start - 3, start - 1);
@@ -1842,6 +1857,17 @@
         const s = e - tok.length;
         if (tok !== RECALL_DB && (tok === RECALL_DB_JAMO || tok.toLowerCase() === "db") && s >= 0 && recallMpaBoundary(v, s)) {
           return { s: s, e: e, old: tok, rep: RECALL_DB };
+        }
+      }
+      // '7ㅏㅎ이하'·'7kg이하' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 'ㅏㅎ'·'kg' 만 바꾼다.
+      // 이미 정확한 'kg' 뒤에 글자가 이어 붙은 경우('7kg이하'·'7kg을')는 건드리지 않는다.
+      const tk = v.slice(Math.max(0, start - 6), start).match(/(?:ㅏㅎ|kg)(\S{0,4})$/i);
+      if (tk) {
+        const tok = tk[0].slice(0, tk[0].length - tk[1].length);
+        const e = start - tk[1].length;
+        const s = e - tok.length;
+        if (tok !== RECALL_KG && (tok === RECALL_KG_JAMO || tok.toLowerCase() === "kg") && s >= 0 && recallMpaBoundary(v, s)) {
+          return { s: s, e: e, old: tok, rep: RECALL_KG };
         }
       }
       // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 토큰만 바꾼다.
@@ -1999,6 +2025,16 @@
       const s = e - tok.length;
       if (tok !== RECALL_DB && (tok === RECALL_DB_JAMO || tok.toLowerCase() === "db") && s >= 0 && recallMpaBoundary(v, s)) {
         return { s: s, e: e, old: tok, rep: RECALL_DB };
+      }
+    }
+    // '7ㅏㅎ이하'·'7kg이하' 처럼 'ㅏㅎ'·'kg' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    const jk = v.slice(Math.max(0, start - 6), start).match(/(?:ㅏㅎ|kg)(\S{0,4})$/i);
+    if (jk) {
+      const tok = jk[0].slice(0, jk[0].length - jk[1].length);
+      const e = start - jk[1].length;
+      const s = e - tok.length;
+      if (tok !== RECALL_KG && (tok === RECALL_KG_JAMO || tok.toLowerCase() === "kg") && s >= 0 && recallMpaBoundary(v, s)) {
+        return { s: s, e: e, old: tok, rep: RECALL_KG };
       }
     }
     return null;
@@ -11470,7 +11506,7 @@
     if (t.id === "outlineNote") { outlineNoteDraft = t.value; return; }
   });
 
-  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · ㅏㅎ/kg→kg · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && (t.id === "recallMemo" || t.id === "outlineMemo")) recallImeEl = t;
