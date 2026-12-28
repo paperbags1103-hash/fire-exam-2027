@@ -5953,6 +5953,119 @@
     cardQHintOpen = !cardQHintOpen;
     paintStage();
   }
+  /* 2026-12-28d NFTC 602 그림 2.2.1.5 결선도 — cards.js 에서 diagram: "nftc602" 를 단 카드만
+     ③ 정본 조문(정답 공개) 단계에서 인라인 SVG 2장(전용·공용 전력용변압기)을 보여 준다.
+     ① 문제·② 두문자·빈칸 퀴즈에서는 도면이 정답 스포일러가 되므로 그리지 않는다.
+     문자열은 전부 정적 SVG — 카드 데이터·사용자 입력을 넣지 않는다. */
+  const NFTC602_DIAGRAM_HTML =
+    '<div class="diagram-wrap" role="group" aria-label="NFTC 602 그림 2.2.1.5 고압 또는 특별고압 수전의 전기회로 결선도">' +
+      '<div class="diagram-legend"><span class="lg-fire"><i></i>소방회로 (소방부하)</span><span class="lg-norm"><i></i>일반회로 (일반부하)</span></div>' +
+      '<div class="diagram-grid">' +
+        '<figure class="diagram-card">' +
+          '<figcaption class="dg-title"><b>1.</b> 전용의 전력용변압기에서 소방부하에 전원을 공급하는 경우</figcaption>' +
+          '<svg class="dg-svg" viewBox="0 0 470 320" role="img" aria-label="전용 변압기 결선도 — 인입구 배선, CB10(또는 PF10), 소방 가지 CB11(또는 PF11)-Tr1-CB21(또는 F21)-소방부하, 일반 가지 CB12(또는 PF12)-Tr2-CB22(또는 F22)-일반부하">' +
+            '<circle class="dg-open" cx="225" cy="16" r="5"/>' +
+            '<line class="dg-line" x1="225" y1="21" x2="225" y2="36"/>' +
+            '<text class="dg-sub" x="238" y="21">인입구 배선</text>' +
+            '<rect class="dg-box" x="201" y="36" width="48" height="40" rx="5"/>' +
+            '<circle class="dg-coil" cx="225" cy="48" r="6"/>' +
+            '<circle class="dg-coil" cx="225" cy="64" r="6"/>' +
+            '<text x="257" y="61">CB10(또는 PF10)</text>' +
+            '<path class="dg-line" d="M225 76 V94 M120 94 H330 M120 94 V106 M330 94 V106"/>' +
+            '<g class="dg-fire">' +
+              '<rect class="dg-box" x="96" y="106" width="48" height="40" rx="5"/>' +
+              '<circle class="dg-coil" cx="120" cy="118" r="6"/>' +
+              '<circle class="dg-coil" cx="120" cy="134" r="6"/>' +
+              '<text x="150" y="131">CB11(또는 PF11)</text>' +
+              '<line class="dg-line" x1="120" y1="146" x2="120" y2="159"/>' +
+              '<circle class="dg-coil" cx="113" cy="172" r="13"/>' +
+              '<circle class="dg-coil" cx="127" cy="172" r="13"/>' +
+              '<text x="150" y="177">Tr1</text>' +
+              '<line class="dg-line" x1="120" y1="185" x2="120" y2="199"/>' +
+              '<circle class="dg-open" cx="120" cy="203" r="4"/>' +
+              '<path class="dg-line" d="M120 207 Q133 220 120 233"/>' +
+              '<circle class="dg-open" cx="120" cy="237" r="4"/>' +
+              '<text x="150" y="224">CB21(또는 F21)</text>' +
+              '<line class="dg-line" x1="120" y1="241" x2="120" y2="258"/>' +
+              '<path class="dg-arrow" d="M108 262 H132 L120 281 Z"/>' +
+              '<text class="dg-load" x="120" y="300" text-anchor="middle">소방부하</text>' +
+            '</g>' +
+            '<g>' +
+              '<rect class="dg-box" x="306" y="106" width="48" height="40" rx="5"/>' +
+              '<circle class="dg-coil" cx="330" cy="118" r="6"/>' +
+              '<circle class="dg-coil" cx="330" cy="134" r="6"/>' +
+              '<text x="360" y="131">CB12(또는 PF12)</text>' +
+              '<line class="dg-line" x1="330" y1="146" x2="330" y2="159"/>' +
+              '<circle class="dg-coil" cx="323" cy="172" r="13"/>' +
+              '<circle class="dg-coil" cx="337" cy="172" r="13"/>' +
+              '<text x="360" y="177">Tr2</text>' +
+              '<line class="dg-line" x1="330" y1="185" x2="330" y2="199"/>' +
+              '<circle class="dg-open" cx="330" cy="203" r="4"/>' +
+              '<path class="dg-line" d="M330 207 Q343 220 330 233"/>' +
+              '<circle class="dg-open" cx="330" cy="237" r="4"/>' +
+              '<text x="360" y="224">CB22(또는 F22)</text>' +
+              '<line class="dg-line" x1="330" y1="241" x2="330" y2="258"/>' +
+              '<path class="dg-arrow" d="M318 262 H342 L330 281 Z"/>' +
+              '<text class="dg-load" x="330" y="300" text-anchor="middle">일반부하</text>' +
+            '</g>' +
+          '</svg>' +
+        '</figure>' +
+        '<figure class="diagram-card">' +
+          '<figcaption class="dg-title"><b>2.</b> 공용의 전력용변압기에서 소방부하에 전원을 공급하는 경우</figcaption>' +
+          '<svg class="dg-svg" viewBox="0 0 470 330" role="img" aria-label="공용 변압기 결선도 — 인입구 배선, CB10(또는 PF10), Tr, 소방 가지 CB21(또는 PF21)-소방부하, 일반 가지 CB22(또는 PF22)에서 두 갈래 CB(또는 F)-일반부하">' +
+            '<circle class="dg-open" cx="215" cy="16" r="5"/>' +
+            '<line class="dg-line" x1="215" y1="21" x2="215" y2="36"/>' +
+            '<text class="dg-sub" x="228" y="21">인입구 배선</text>' +
+            '<rect class="dg-box" x="191" y="36" width="48" height="40" rx="5"/>' +
+            '<circle class="dg-coil" cx="215" cy="48" r="6"/>' +
+            '<circle class="dg-coil" cx="215" cy="64" r="6"/>' +
+            '<text x="247" y="61">CB10(또는 PF10)</text>' +
+            '<line class="dg-line" x1="215" y1="76" x2="215" y2="92"/>' +
+            '<circle class="dg-coil" cx="208" cy="105" r="13"/>' +
+            '<circle class="dg-coil" cx="222" cy="105" r="13"/>' +
+            '<text x="247" y="110">Tr</text>' +
+            '<path class="dg-line" d="M215 118 V132 M110 132 H320 M110 132 V146 M320 132 V146"/>' +
+            '<g class="dg-fire">' +
+              '<circle class="dg-open" cx="110" cy="150" r="4"/>' +
+              '<path class="dg-line" d="M110 154 Q123 167 110 180"/>' +
+              '<circle class="dg-open" cx="110" cy="184" r="4"/>' +
+              '<text x="140" y="172">CB21(또는 PF21)</text>' +
+              '<line class="dg-line" x1="110" y1="188" x2="110" y2="204"/>' +
+              '<path class="dg-arrow" d="M98 208 H122 L110 227 Z"/>' +
+              '<text class="dg-load" x="110" y="246" text-anchor="middle">소방부하</text>' +
+            '</g>' +
+            '<g>' +
+              '<circle class="dg-open" cx="320" cy="150" r="4"/>' +
+              '<path class="dg-line" d="M320 154 Q333 167 320 180"/>' +
+              '<circle class="dg-open" cx="320" cy="184" r="4"/>' +
+              '<text x="350" y="172">CB22(또는 PF22)</text>' +
+              '<line class="dg-line" x1="320" y1="188" x2="320" y2="204"/>' +
+              '<path class="dg-line" d="M200 204 H420 M200 204 V218 M420 204 V218"/>' +
+              '<circle class="dg-open" cx="200" cy="222" r="4"/>' +
+              '<path class="dg-line" d="M200 226 Q213 239 200 252"/>' +
+              '<circle class="dg-open" cx="200" cy="256" r="4"/>' +
+              '<text x="230" y="244">CB(또는 F)</text>' +
+              '<line class="dg-line" x1="200" y1="260" x2="200" y2="272"/>' +
+              '<path class="dg-arrow" d="M188 276 H212 L200 295 Z"/>' +
+              '<text class="dg-load" x="200" y="314" text-anchor="middle">일반부하</text>' +
+              '<circle class="dg-open" cx="420" cy="222" r="4"/>' +
+              '<path class="dg-line" d="M420 226 Q433 239 420 252"/>' +
+              '<circle class="dg-open" cx="420" cy="256" r="4"/>' +
+              '<text x="390" y="244" text-anchor="end">CB(또는 F)</text>' +
+              '<line class="dg-line" x1="420" y1="260" x2="420" y2="272"/>' +
+              '<path class="dg-arrow" d="M408 276 H432 L420 295 Z"/>' +
+              '<text class="dg-load" x="420" y="314" text-anchor="middle">일반부하</text>' +
+            '</g>' +
+          '</svg>' +
+        '</figure>' +
+      '</div>' +
+      '<div class="dg-cap">※ 정본 그림 2.2.1.5의 공용 변압기 도면은 <b>CB21(또는 F21)·CB22(또는 F22)</b>, 같은 그림의 2나 문장은 <b>CB21(또는 PF21)·CB22(또는 F22)</b>로 적혀 있습니다. 위 도면은 자필 노트 결선도 표기(PF21·PF22)를 그대로 따른 것입니다.</div>' +
+    '</div>';
+  /* diagram: "nftc602" 카드만 — ③ 정본 조문(정답 공개) 단계에서만 호출한다. */
+  function diagramHtml(c) {
+    if (!c || c.diagram !== "nftc602") return "";
+    return NFTC602_DIAGRAM_HTML;
+  }
   /* 2026-12-26 NFTC 401 — 카드 본문 뒤에 신설된 기준이 있는 카드의 주의 박스.
      cards.js 의 note(요약) · src(정본 출처)를 ③ 정본 조문·빈칸 카드 아래에 보여 준다. */
   function cardNoteHtml(c) {
@@ -6156,6 +6269,7 @@
             '</div>'
           : bodyHtml) +
         (c.ref ? '<div class="cref">근거 · ' + esc(c.ref) + '</div>' : '') +
+        diagramHtml(c) +
         cardNoteHtml(c) +
         '<div class="mic-row">' + micStageBtnsHtml(c) + '</div>' +
         micStageHintHtml(c) +
