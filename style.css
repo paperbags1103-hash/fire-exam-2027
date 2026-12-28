@@ -752,6 +752,59 @@ html[data-theme="dark"] .cardnote-t{color:var(--ink)}
 .dg-cap b{color:var(--ink2);font-weight:800}
 @media (max-width:720px){ .diagram-grid{grid-template-columns:1fr} }
 
+/* ===== NFTC 602-4 결선도 빈칸 SVG 퀴즈 (2026-12-28f) — ① 앞면 전용 ===== */
+.scard.front.dq-card{cursor:default}
+.scard.front.dq-card:hover{border-color:var(--line)}
+.dq{margin-top:2px}
+.dq .diagram-legend{align-items:center}
+.dq-prog{margin-left:auto;font-size:11px;font-weight:800;color:var(--ink2);background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:1px 8px;font-variant-numeric:tabular-nums}
+.dq-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:900px){ .dq-grid{grid-template-columns:1fr} }
+.dq-fig{padding:10px 10px 12px}
+.dq-stage{position:relative;width:100%}
+.dq-svg{display:block;width:100%;height:auto}
+.dq-slot{
+  position:absolute;transform:translateY(-50%);z-index:1;
+  display:flex;align-items:center;justify-content:center;
+  height:clamp(26px,7.4vw,34px);min-width:0;padding:0 4px;
+  border:1.5px dashed var(--line2);border-radius:8px;
+  background:var(--card);color:var(--ink);font:inherit;font-weight:800;
+  font-size:clamp(9px,2.45vw,12px);line-height:1.15;letter-spacing:-.02em;
+  white-space:nowrap;cursor:pointer;transition:border-color .12s,background .12s,box-shadow .12s}
+.dq-slot:hover{border-color:var(--brand)}
+.dq-slot.sel{border-style:solid;border-color:var(--brand);background:var(--brand-soft);color:var(--ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand) 22%,transparent)}
+.dq-slot.filled{border-style:solid;border-color:color-mix(in srgb,var(--blue) 42%,var(--line2));background:var(--blue-soft);color:var(--ink)}
+.dq-slot.filled.sel{border-color:var(--brand);background:var(--brand-soft);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand) 22%,transparent)}
+.dq-slot.ok{border-style:solid;border-color:var(--green);background:var(--green-soft);color:var(--green)}
+.dq-slot.err{border-style:solid;border-color:var(--red);background:var(--red-soft);color:var(--red)}
+.dq-slot .dq-num{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--muted);font-size:10px;font-weight:800;letter-spacing:0}
+.dq-slot.sel .dq-num{border-color:var(--brand);color:var(--brand);background:var(--card)}
+.dq-mark{position:absolute;top:-7px;right:-6px;width:16px;height:16px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:900;line-height:1;color:#fff;background:var(--green);border:1.5px solid var(--card);pointer-events:none}
+.dq-slot.err .dq-mark{background:var(--red)}
+.dq-pal{margin:12px 0 0;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
+.dq-pal-t{font-size:11.5px;font-weight:800;color:var(--ink2);margin-bottom:7px}
+.dq-pal-t span{font-weight:600;color:var(--muted)}
+.dq-chips{display:flex;flex-wrap:wrap;gap:6px}
+.dq-chip{border:1px solid var(--line2);background:var(--card);color:var(--ink);border-radius:99px;padding:5px 10px;font:inherit;font-size:12px;font-weight:800;line-height:1.3;cursor:pointer;white-space:nowrap;transition:border-color .12s,background .12s,transform .08s}
+.dq-chip:hover{border-color:var(--brand);color:var(--brand)}
+.dq-chip:active{transform:scale(.97)}
+.dq-chip.used{border-style:dashed;color:var(--muted);background:var(--card2)}
+.dq-chip.used:hover{color:var(--brand);border-color:var(--brand)}
+.dq-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:11px 0 0}
+.dq-res{font-size:13px;font-weight:800}
+.dq-res.ok{color:var(--green)}
+.dq-res.err{color:var(--red)}
+.dq-wrong{margin-top:6px;font-size:11.8px;font-weight:700;line-height:1.65;color:var(--red);word-break:keep-all}
+.dq-wrong b{font-weight:800}
+.dq-collab{display:flex;align-items:flex-start;gap:7px;margin-top:10px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2);font-size:11.5px;font-weight:700;color:var(--ink2);line-height:1.5;cursor:pointer}
+.dq-collab input{margin:2px 0 0;flex:none;accent-color:var(--brand);width:15px;height:15px;cursor:pointer}
+.dq-collab b{color:var(--ink);font-weight:800}
+@media (max-width:640px){
+  .dq-pal{padding:8px 9px}
+  .dq-chip{font-size:11.5px;padding:4px 9px}
+  .dq-bar .btn{font-size:12px;padding:7px 11px}
+}
+
 .grades{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
 .gbtn{position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;border:1px solid var(--line);background:var(--bg);border-radius:11px;padding:9px 6px;cursor:pointer;font:inherit;transition:.15s}
 .gbtn b{font-size:13px;font-weight:800}

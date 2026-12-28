@@ -6102,6 +6102,299 @@
     if (!c || c.diagram !== "nftc602") return "";
     return NFTC602_DIAGRAM_HTML;
   }
+  /* 2026-12-28f NFTC 602-4 결선도 빈칸 SVG 퀴즈 — diagram: "nftc602" 카드의 ① 앞면(정본 보기 전)에서만.
+     기존 '두문자 없음' 회색 박스·백지 인출 메모 대신, ③ 정본 SVG 2장과 같은 뼈대(전선·기호·인입구 배선·소방부하·일반부하) 위에
+     기기 라벨 자리 13곳을 빈칸 버튼(슬롯)으로 두고, 아래 보기 칩(셔플·여러 번 사용 가능)을 탭해 채운다.
+     슬롯은 보이는 SVG 뼈대 위에 절대 위치(%)로 얹고, 상태는 세션 메모리(dqState)에만 둔다 — localStorage 새 키 없음. */
+  const DQ_W = 470, DQ_H = { 1: 320, 2: 330 };
+  const DQ_SLOTS = [
+    { d: 1, x: 232, y: 56, w: 120, ans: "CB10(또는 PF10)" },
+    { d: 1, x: 128, y: 126, w: 120, ans: "CB11(또는 PF11)" },
+    { d: 1, x: 128, y: 172, w: 64, ans: "Tr1" },
+    { d: 1, x: 128, y: 220, w: 120, ans: "CB21(또는 F21)" },
+    { d: 1, x: 342, y: 126, w: 120, ans: "CB12(또는 PF12)" },
+    { d: 1, x: 342, y: 172, w: 64, ans: "Tr2" },
+    { d: 1, x: 342, y: 220, w: 120, ans: "CB22(또는 F22)" },
+    { d: 2, x: 232, y: 56, w: 120, ans: "CB10(또는 PF10)" },
+    { d: 2, x: 232, y: 105, w: 64, ans: "Tr" },
+    { d: 2, x: 128, y: 172, w: 120, ans: "CB21(또는 PF21)" },
+    { d: 2, x: 342, y: 172, w: 120, ans: "CB22(또는 PF22)" },
+    { d: 2, x: 180, y: 242, w: 110, ans: "CB(또는 F)" },
+    { d: 2, x: 302, y: 242, w: 110, ans: "CB(또는 F)" }
+  ];
+  const DQ_CHIPS = ["CB10(또는 PF10)", "CB11(또는 PF11)", "CB12(또는 PF12)", "Tr1", "Tr2",
+    "CB21(또는 F21)", "CB22(또는 F22)", "CB21(또는 PF21)", "CB22(또는 PF22)", "Tr", "CB(또는 F)"];
+  const DQ_SVG_1 =
+    '<svg class="dg-svg dq-svg" viewBox="0 0 470 320" aria-hidden="true" focusable="false">' +
+      '<circle class="dg-open" cx="200" cy="16" r="5"/>' +
+      '<line class="dg-line" x1="200" y1="21" x2="200" y2="36"/>' +
+      '<text class="dg-sub" x="213" y="21">인입구 배선</text>' +
+      '<rect class="dg-box" x="176" y="36" width="48" height="40" rx="5"/>' +
+      '<circle class="dg-coil" cx="200" cy="48" r="6"/>' +
+      '<circle class="dg-coil" cx="200" cy="64" r="6"/>' +
+      '<path class="dg-line" d="M200 76 V94 M96 94 H310 M96 94 V106 M310 94 V106"/>' +
+      '<g class="dg-fire">' +
+        '<rect class="dg-box" x="72" y="106" width="48" height="40" rx="5"/>' +
+        '<circle class="dg-coil" cx="96" cy="118" r="6"/>' +
+        '<circle class="dg-coil" cx="96" cy="134" r="6"/>' +
+        '<line class="dg-line" x1="96" y1="146" x2="96" y2="159"/>' +
+        '<circle class="dg-coil" cx="89" cy="172" r="13"/>' +
+        '<circle class="dg-coil" cx="103" cy="172" r="13"/>' +
+        '<line class="dg-line" x1="96" y1="185" x2="96" y2="199"/>' +
+        '<circle class="dg-open" cx="96" cy="203" r="4"/>' +
+        '<path class="dg-line" d="M96 207 Q109 220 96 233"/>' +
+        '<circle class="dg-open" cx="96" cy="237" r="4"/>' +
+        '<line class="dg-line" x1="96" y1="241" x2="96" y2="258"/>' +
+        '<path class="dg-arrow" d="M84 262 H108 L96 281 Z"/>' +
+        '<text class="dg-load" x="96" y="300" text-anchor="middle">소방부하</text>' +
+      '</g>' +
+      '<g>' +
+        '<rect class="dg-box" x="286" y="106" width="48" height="40" rx="5"/>' +
+        '<circle class="dg-coil" cx="310" cy="118" r="6"/>' +
+        '<circle class="dg-coil" cx="310" cy="134" r="6"/>' +
+        '<line class="dg-line" x1="310" y1="146" x2="310" y2="159"/>' +
+        '<circle class="dg-coil" cx="303" cy="172" r="13"/>' +
+        '<circle class="dg-coil" cx="317" cy="172" r="13"/>' +
+        '<line class="dg-line" x1="310" y1="185" x2="310" y2="199"/>' +
+        '<circle class="dg-open" cx="310" cy="203" r="4"/>' +
+        '<path class="dg-line" d="M310 207 Q323 220 310 233"/>' +
+        '<circle class="dg-open" cx="310" cy="237" r="4"/>' +
+        '<line class="dg-line" x1="310" y1="241" x2="310" y2="258"/>' +
+        '<path class="dg-arrow" d="M298 262 H322 L310 281 Z"/>' +
+        '<text class="dg-load" x="310" y="300" text-anchor="middle">일반부하</text>' +
+      '</g>' +
+    '</svg>';
+  const DQ_SVG_2 =
+    '<svg class="dg-svg dq-svg" viewBox="0 0 470 330" aria-hidden="true" focusable="false">' +
+      '<circle class="dg-open" cx="200" cy="16" r="5"/>' +
+      '<line class="dg-line" x1="200" y1="21" x2="200" y2="36"/>' +
+      '<text class="dg-sub" x="213" y="21">인입구 배선</text>' +
+      '<rect class="dg-box" x="176" y="36" width="48" height="40" rx="5"/>' +
+      '<circle class="dg-coil" cx="200" cy="48" r="6"/>' +
+      '<circle class="dg-coil" cx="200" cy="64" r="6"/>' +
+      '<line class="dg-line" x1="200" y1="76" x2="200" y2="92"/>' +
+      '<circle class="dg-coil" cx="193" cy="105" r="13"/>' +
+      '<circle class="dg-coil" cx="207" cy="105" r="13"/>' +
+      '<path class="dg-line" d="M200 118 V132 M96 132 H310 M96 132 V146 M310 132 V146"/>' +
+      '<g class="dg-fire">' +
+        '<circle class="dg-open" cx="96" cy="150" r="4"/>' +
+        '<path class="dg-line" d="M96 154 Q109 167 96 180"/>' +
+        '<circle class="dg-open" cx="96" cy="184" r="4"/>' +
+        '<line class="dg-line" x1="96" y1="188" x2="96" y2="204"/>' +
+        '<path class="dg-arrow" d="M84 208 H108 L96 227 Z"/>' +
+        '<text class="dg-load" x="96" y="246" text-anchor="middle">소방부하</text>' +
+      '</g>' +
+      '<g>' +
+        '<circle class="dg-open" cx="310" cy="150" r="4"/>' +
+        '<path class="dg-line" d="M310 154 Q323 167 310 180"/>' +
+        '<circle class="dg-open" cx="310" cy="184" r="4"/>' +
+        '<line class="dg-line" x1="310" y1="188" x2="310" y2="204"/>' +
+        '<path class="dg-line" d="M150 204 H440 M150 204 V218 M440 204 V218"/>' +
+        '<circle class="dg-open" cx="150" cy="222" r="4"/>' +
+        '<path class="dg-line" d="M150 226 Q163 239 150 252"/>' +
+        '<circle class="dg-open" cx="150" cy="256" r="4"/>' +
+        '<line class="dg-line" x1="150" y1="260" x2="150" y2="272"/>' +
+        '<path class="dg-arrow" d="M138 276 H162 L150 295 Z"/>' +
+        '<text class="dg-load" x="150" y="314" text-anchor="middle">일반부하</text>' +
+        '<circle class="dg-open" cx="436" cy="222" r="4"/>' +
+        '<path class="dg-line" d="M436 226 Q449 239 436 252"/>' +
+        '<circle class="dg-open" cx="436" cy="256" r="4"/>' +
+        '<line class="dg-line" x1="436" y1="260" x2="436" y2="272"/>' +
+        '<path class="dg-arrow" d="M424 276 H448 L436 295 Z"/>' +
+        '<text class="dg-load" x="436" y="314" text-anchor="middle">일반부하</text>' +
+      '</g>' +
+    '</svg>';
+  let dqState = null;   // { cardId, vals[13], sel, graded[13]|null, chips[11], collab } — 세션 메모리
+
+  function dqNorm(v) { return normCloze(v); }
+  function dqEnsure(id) {
+    if (!dqState || dqState.cardId !== id) {
+      dqState = { cardId: id, vals: DQ_SLOTS.map(function () { return ""; }), sel: null, graded: null,
+        chips: gameShuffle(DQ_CHIPS), collab: false };
+    }
+    return dqState;
+  }
+  function dqFilledCount() {
+    return dqState ? dqState.vals.filter(function (v) { return !!v; }).length : 0;
+  }
+  function dqSlotStyle(s) {
+    return 'left:' + (s.x / DQ_W * 100).toFixed(3) + '%;top:' + (s.y / DQ_H[s.d] * 100).toFixed(3) + '%;width:' + (s.w / DQ_W * 100).toFixed(3) + '%;';
+  }
+  function dqSlotClass(i) {
+    const st = dqState, v = st.vals[i] || "";
+    return "dq-slot" + (v ? " filled" : "") + (st.sel === i ? " sel" : "") + (st.graded ? (st.graded[i] ? " ok" : " err") : "");
+  }
+  function dqSlotInner(i) {
+    const st = dqState, v = st.vals[i] || "";
+    if (st.graded) return esc(v || "—") + '<span class="dq-mark" aria-hidden="true">' + (st.graded[i] ? "✓" : "✕") + '</span>';
+    if (v) return esc(v);
+    return '<span class="dq-num">' + (i + 1) + '</span>';
+  }
+  function dqChipsHtml() {
+    return dqState.chips.map(function (v) {
+      return '<button class="dq-chip" type="button" data-act="dq-chip" data-val="' + esc(v) + '" title="빈칸을 누른 뒤 이 칩을 누르면 채워집니다 (같은 칩을 여러 번 사용할 수 있어요)">' + esc(v) + '</button>';
+    }).join("");
+  }
+  function dqFigHtml(d, titleHtml) {
+    const st = dqState;
+    let slots = "";
+    DQ_SLOTS.forEach(function (s, i) {
+      if (s.d !== d) return;
+      slots += '<button class="' + dqSlotClass(i) + '" type="button" data-act="dq-slot" data-slot="' + i + '" style="' + dqSlotStyle(s) + '" aria-label="빈칸 ' + (i + 1) + '" aria-pressed="' + (st.sel === i ? "true" : "false") + '">' + dqSlotInner(i) + '</button>';
+    });
+    return '<figure class="diagram-card dq-fig">' +
+      '<figcaption class="dg-title">' + titleHtml + '</figcaption>' +
+      '<div class="dq-stage">' + (d === 1 ? DQ_SVG_1 : DQ_SVG_2) + slots + '</div>' +
+      '</figure>';
+  }
+  function diagramQuizHtml(c) {
+    const st = dqEnsure(c.id);
+    return '<div class="dq" id="dqQuiz" role="group" aria-label="602-4 결선도 빈칸 퀴즈 — 빈칸 13곳을 보기 칩으로 채우세요">' +
+      '<div class="diagram-legend"><span class="lg-fire"><i></i>소방회로 (소방부하)</span><span class="lg-norm"><i></i>일반회로 (일반부하)</span>' +
+        '<span class="dq-prog" id="dqProg">' + dqFilledCount() + ' / ' + DQ_SLOTS.length + ' 칸</span></div>' +
+      '<div class="dq-grid">' +
+        dqFigHtml(1, '<b>1.</b> 전용의 전력용변압기에서 소방부하에 전원을 공급하는 경우') +
+        dqFigHtml(2, '<b>2.</b> 공용의 전력용변압기에서 소방부하에 전원을 공급하는 경우') +
+      '</div>' +
+      '<div class="dq-pal" role="group" aria-label="보기 칩 — 빈칸을 누른 뒤 탭">' +
+        '<div class="dq-pal-t">🧩 보기 칩 <span>— 빈칸을 누른 뒤 탭 (같은 칩을 여러 번 사용할 수 있어요)</span></div>' +
+        '<div class="dq-chips" id="dqChips">' + dqChipsHtml() + '</div>' +
+      '</div>' +
+      '<div class="dq-bar">' +
+        '<button class="btn primary" type="button" data-act="dq-check">채점하기</button>' +
+        '<button class="btn" type="button" data-act="dq-reset">다시 풀기</button>' +
+        '<button class="btn blue" type="button" data-act="dq-reveal">정답·정본 보기</button>' +
+        '<span class="dq-res" id="dqRes" aria-live="polite"></span>' +
+      '</div>' +
+      '<div class="dq-wrong" id="dqWrong" hidden></div>' +
+      '<label class="dq-collab"><input type="checkbox" id="dqCollab"' + (st.collab ? ' checked' : '') + '><span><b>🤝 보호협조 확인</b> — 일반회로 사고 때 소방부하가 함께 차단되지 않도록 차단 순서(선택차단)와 소방 분기 용량을 확인했나요?</span></label>' +
+      '</div>';
+  }
+  function dqSyncDom() {
+    const root = $("#dqQuiz"), st = dqState;
+    if (!root || !st) return;
+    root.querySelectorAll(".dq-slot").forEach(function (b) {
+      const i = +b.getAttribute("data-slot"), v = st.vals[i] || "";
+      b.className = dqSlotClass(i);
+      b.setAttribute("aria-label", "빈칸 " + (i + 1) + " — " + (v || "비어 있음"));
+      b.setAttribute("aria-pressed", st.sel === i ? "true" : "false");
+      if (st.graded && !st.graded[i]) b.setAttribute("title", "정답: " + DQ_SLOTS[i].ans);
+      else b.removeAttribute("title");
+      b.innerHTML = dqSlotInner(i);
+    });
+    const used = {};
+    st.vals.forEach(function (v) { if (v) used[dqNorm(v)] = true; });
+    root.querySelectorAll(".dq-chip").forEach(function (c) {
+      c.classList.toggle("used", !!used[dqNorm(c.getAttribute("data-val") || "")]);
+    });
+    const prog = $("#dqProg");
+    if (prog) prog.textContent = dqFilledCount() + " / " + DQ_SLOTS.length + " 칸";
+    const res = $("#dqRes"), wrong = $("#dqWrong");
+    if (res && wrong) {
+      wrong.hidden = true; wrong.innerHTML = "";
+      res.className = "dq-res"; res.textContent = "";
+      if (st.graded) {
+        const n = DQ_SLOTS.length, ok = st.graded.filter(Boolean).length;
+        res.textContent = ok === n ? "🎉 전부 정답! " + ok + " / " + n : ok + " / " + n + " 정답";
+        res.className = "dq-res " + (ok === n ? "ok" : "err");
+        if (ok < n) {
+          const w = [];
+          st.graded.forEach(function (b, i) { if (!b) w.push("<b>" + (i + 1) + "번</b> " + esc(DQ_SLOTS[i].ans)); });
+          wrong.innerHTML = "✏️ 오답 칸의 정답 → " + w.join(" · ");
+          wrong.hidden = false;
+        }
+      }
+    }
+    dqFitSlots();
+  }
+  function dqFitSlots() {
+    const root = $("#dqQuiz");
+    if (!root) return;
+    root.querySelectorAll(".dq-slot").forEach(function (b) {
+      b.style.fontSize = "";
+      let fs = parseFloat(getComputedStyle(b).fontSize) || 12, guard = 0;
+      while (b.clientWidth > 0 && b.scrollWidth > b.clientWidth && fs > 6.5 && guard++ < 24) {
+        fs = Math.round((fs - 0.5) * 10) / 10;
+        b.style.fontSize = fs + "px";
+      }
+    });
+  }
+  function dqPickSlot(i) {
+    const st = dqState;
+    if (!st || !(i >= 0 && i < DQ_SLOTS.length)) return;
+    if (st.vals[i]) { st.vals[i] = ""; st.graded = null; }   // 채운 칸을 다시 누르면 비우고 바로 교체 선택
+    st.sel = i;
+    dqSyncDom();
+  }
+  function dqPickChip(val) {
+    const st = dqState;
+    if (!st || !val) return;
+    let i = st.sel;
+    if (i == null || st.vals[i]) {
+      i = st.vals.findIndex(function (v) { return !v; });
+      if (i < 0) { toast("모든 칸이 채워졌어요 — 바꿀 칸을 먼저 눌러 주세요"); return; }
+    }
+    st.vals[i] = val;
+    st.graded = null;
+    // 다음 빈칸을 자동 선택 (뒤쪽부터, 없으면 앞쪽)
+    let next = -1;
+    for (let k = i + 1; k < st.vals.length; k++) { if (!st.vals[k]) { next = k; break; } }
+    if (next < 0) for (let k = 0; k < i; k++) { if (!st.vals[k]) { next = k; break; } }
+    st.sel = next;
+    dqSyncDom();
+  }
+  function dqCheck() {
+    const st = dqState;
+    if (!st) return;
+    if (dqFilledCount() === 0) { toast("빈칸을 먼저 채워 주세요 — 빈칸을 누르고 보기 칩을 탭"); return; }
+    st.graded = st.vals.map(function (v, i) {
+      return dqNorm(v) !== "" && dqNorm(v) === dqNorm(DQ_SLOTS[i].ans);
+    });
+    st.sel = null;
+    dqSyncDom();
+  }
+  function dqReset() {
+    const st = dqState;
+    if (!st) return;
+    st.vals = DQ_SLOTS.map(function () { return ""; });
+    st.sel = null;
+    st.graded = null;
+    st.chips = gameShuffle(DQ_CHIPS);
+    const box = $("#dqChips");
+    if (box) box.innerHTML = dqChipsHtml();
+    dqSyncDom();
+    toast("빈칸을 비우고 보기 칩을 다시 섞었어요");
+  }
+  function dqReveal() {
+    if (cardStep < 2) cardStep = 2;
+    paintStage();
+    const boxEl = $("#cardStage");
+    if (boxEl && boxEl.scrollIntoView) { try { boxEl.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {} }
+  }
+  /* diagram: "nftc602" 카드 앞면 — 빈칸 퀴즈 영역 안쪽 클릭이 카드 뒤집기(card-flip)로 새지 않게 stopPropagation. */
+  function dqMount(c) {
+    const root = $("#dqQuiz");
+    if (!root) return;
+    dqEnsure(c.id);
+    root.addEventListener("click", function (e) {
+      e.stopPropagation();
+      const b = e.target.closest ? e.target.closest("[data-act]") : null;
+      if (!b || !root.contains(b)) return;
+      const act = b.getAttribute("data-act");
+      if (act === "dq-slot") dqPickSlot(+b.getAttribute("data-slot"));
+      else if (act === "dq-chip") dqPickChip(b.getAttribute("data-val") || "");
+      else if (act === "dq-check") dqCheck();
+      else if (act === "dq-reset") dqReset();
+      else if (act === "dq-reveal") dqReveal();
+    });
+    root.addEventListener("change", function (e) {
+      if (e.target && e.target.id === "dqCollab" && dqState) dqState.collab = !!e.target.checked;
+    });
+    dqSyncDom();
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(function () { if ($("#dqQuiz")) dqFitSlots(); });
+    }
+  }
   /* 2026-12-26 NFTC 401 — 카드 본문 뒤에 신설된 기준이 있는 카드의 주의 박스.
      cards.js 의 note(요약) · src(정본 출처)를 ③ 정본 조문·빈칸 카드 아래에 보여 준다. */
   function cardNoteHtml(c) {
@@ -6214,6 +6507,7 @@
 
     let h = "";
     const isCloze = (c.kind === "num" && c.clozeBody) || (clozeMode && c.body);
+    const isDqQuiz = !isCloze && c.diagram === "nftc602";
     if (isCloze) {
       const tpl = c.clozeBody || autoClozeTemplate(c.body);
       const isNum = c.kind === "num";
@@ -6245,6 +6539,18 @@
           }).join("") +
         '</div>' +
         '<div class="sflip">빈칸 채우고 <kbd>Enter</kbd> 또는 <b>채점하기</b> → 난이도 선택</div>' +
+        '</article>';
+    } else if (isDqQuiz && cardStep < 2) {
+      // 2026-12-28f diagram: "nftc602" 카드 일면 — '두문자 없음' 회색 박스·백지 인출 메모 대신 결선도 빈칸 SVG 퀴즈.
+      const missHint = missTags.length
+        ? '<div class="miss-hint"><span>⚠️ 지난번 걸린 곳</span><b>' + missTags.map(k => { const t = missTagDef(k); return t.icon + ' ' + esc(t.label); }).join(' · ') + '</b></div>'
+        : '';
+      h += '<article class="scard front dq-card">' + head +
+        '<div class="sq small">' + esc(c.q) + '</div>' +
+        missHint +
+        diagramQuizHtml(c) +
+        '<div class="stepnote" style="margin-top:8px"><b>① 결선도 빈칸</b> — 빈칸을 누르고 보기 칩을 탭해 채운 뒤 <b>채점하기</b>. 정답은 <b>정답·정본 보기</b>로 확인하세요.</div>' +
+        '<div class="sflip">이 화면에서는 <kbd>Space</kbd>로 넘어가지 않습니다 — <b>정답·정본 보기</b> 버튼을 누르세요</div>' +
         '</article>';
     } else if (cardStep === 0) {
       const draft = recallDrafts[c.id] || "";
@@ -6322,7 +6628,7 @@
         '</article>';
     }
 
-    const revealLabel = cardStep === 0 ? "② 두문자 보기 (Space)" : cardStep === 1 ? "③ 정본 조문 보기 (Space)" : "① 앞면부터 (Space)";
+    const revealLabel = (isDqQuiz && cardStep < 2) ? "③ 정본 조문 보기" : cardStep === 0 ? "② 두문자 보기 (Space)" : cardStep === 1 ? "③ 정본 조문 보기 (Space)" : "① 앞면부터 (Space)";
     h += '<div class="cardnav">' +
       '<button class="btn" type="button" data-act="card-prev">← 이전</button>' +
       '<button class="btn" type="button" data-act="card-flip">' + revealLabel + '</button>' +
@@ -6332,6 +6638,7 @@
 
     box.innerHTML = h;
     paintedCardId = c.id;
+    if (isDqQuiz && cardStep < 2) dqMount(c);
     if (recallMic.active) recallMicBtnPaint();
     const memoEl = $("#recallMemo");
     if (memoEl) {
@@ -6378,7 +6685,14 @@
   }
 
   function stepBack() {
-    if (cardStep > 0) { cardStep -= 1; paintStage(); return; }
+    if (cardStep > 0) {
+      const deck = cardDeck();
+      const cc = deck.length ? deck[Math.max(0, Math.min(cardPos, deck.length - 1))] : null;
+      // 결선도 카드(두문자 없음)는 ③ 정본에서 ←를 누르면 두문자 없는 ② 단계를 건너뛰고 ① 빈칸 퀴즈로 돌아간다.
+      if (cardStep === 2 && cc && cc.diagram === "nftc602" && !cc.hint) cardStep = 0;
+      else cardStep -= 1;
+      paintStage(); return;
+    }
     moveCard(-1);
   }
 
@@ -11316,7 +11630,7 @@
     if (act === "kw-recheck-toggle") { kwRecheckToggle(); return; }
     if (act === "kw-recheck-chip") { kwRecheckChip(btn.getAttribute("data-kw") || ""); return; }
     if (act === "card-flip") {
-      if (e.target.closest("textarea, input, button:not([data-act='card-flip']), a, details, summary, .cweak-btn")) return;
+      if (e.target.closest(".dq, textarea, input, button:not([data-act='card-flip']), a, details, summary, .cweak-btn")) return;
       advanceCard();
       return;
     }
@@ -11732,7 +12046,13 @@
     if (tag === "input" || tag === "textarea" || tag === "select") return;
     // 버튼에 초점이 있을 때 Space·Enter는 그 버튼만 누른다(칩 토글과 카드 넘김 동시 발동 방지).
     if (tag === "button" && (e.key === " " || e.key === "Enter")) return;
-    if (e.key === " " || e.key === "Enter") { e.preventDefault(); advanceCard(); return; }
+    if (e.key === " " || e.key === "Enter") {
+      // 2026-12-28f 결선도 빈칸 퀴즈 앞면에서는 Space·Enter로 실수로 정답이 넘어가지 않게 막는다(정본은 버튼으로).
+      const deckNow = cardDeck();
+      const ccNow = deckNow.length ? deckNow[Math.max(0, Math.min(cardPos, deckNow.length - 1))] : null;
+      if (ccNow && ccNow.diagram === "nftc602" && cardStep < 2) return;
+      e.preventDefault(); advanceCard(); return;
+    }
     if (e.key === "ArrowRight") { e.preventDefault(); moveCard(1); return; }
     if (e.key === "ArrowLeft") { e.preventDefault(); stepBack(); return; }
     if (e.key === "h" || e.key === "H") { if ($("#cardQHintBtn")) { e.preventDefault(); toggleCardQHint(); } return; }
@@ -11793,6 +12113,8 @@
     if (e.key === TIMER_KEY) { timer = loadTimer(); paintTimer(); }
     else if (e.key === STUDY_KEY) { study = loadStudy(); refreshStudyUI(); }
   });
+  // 2026-12-28f 결선도 빈칸 퀴즈 — 화면 폭이 바뀌면(폰 회전·창 크기) 슬롯 글자가 박스 밖으로 나가지 않게 글자 크기를 다시 맞춘다.
+  window.addEventListener("resize", function () { if ($("#dqQuiz")) dqFitSlots(); });
   const mback = $("#syncModal");
   if (mback) mback.addEventListener("click", function (e) { if (e.target === mback) closeSyncModal(); });
   // 타임라인 편집 — 막대 끝 핸들 드래그 / 팝오버 바깥 누르면 닫기
