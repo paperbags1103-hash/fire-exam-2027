@@ -1622,7 +1622,7 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · 'ㅏㅎ'/'kg' → 'kg' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · 'ㅏㅎ'/'kg' → 'kg' · 'ㅣ/ㅡㅑㅜ'/'l/min' → 'L/min' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
@@ -1639,6 +1639,9 @@
      'ㅏㅎ' 는 한글 자판에서 'kg' 를 친 것이다 — 'ㅏㅎ'·영문 'kg'(대소문자 무관) 는 'kg' 로 바꾼다.
      같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'kg' 면 건드리지 않는다 — 'k' 다음 'g' 조합이나 '7kg 이하'·'7kg을' 은 그대로 둔다.
      ('7ㅏㅎ'→'7kg' · '7 ㅏㅎ'→'7 kg' · '10.5ㅏㅎ'→'10.5kg' · 'ㅏㅎ'→'kg' · '7ㅏㅎ 이하'→'7kg 이하' · '7kg' 그대로)
+     'ㅣ/ㅡㅑㅜ' 는 한글 자판에서 'l/min' 을 친 것이다 — 'ㅣ/ㅡㅑㅜ'·영문 'l/min'(대소문자 무관) 은 'L/min' 로 바꾼다.
+     같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'L/min' 면 건드리지 않는다 — 'ml/min'·'al/min'·'가l/min'·'가ㅣ/ㅡㅑㅜ' 는 그대로 둔다.
+     ('130l/min'→'130L/min' · '130 l/min'→'130 L/min' · '130L/MIN'→'130L/min' · '130ㅣ/ㅡㅑㅜ'→'130L/min' · '130 ㅣ/ㅡㅑㅜ'→'130 L/min' · '130ㅣ/ㅡㅑㅜ이상'→'130L/min이상' · '130L/min' 그대로)
      'ㅡ' 는 한글 자판에서 'm' 을 친 것이다 — 숫자 바로 뒤 'ㅡ' → 'm', 'ㅡㅡ' → 'mm' 로 바꾼다.
      바로 앞 글자가 숫자([0-9])일 때만 바꾼다 — 문장 시작 'ㅡ', 공백 뒤 ' ㅡ', 한글 뒤 '가ㅡ', 영문 뒤 'aㅡ' 는 그대로 둔다.
      ('10ㅡ'→'10m' · '1.5ㅡ'→'1.5m' · '0.3ㅡ'→'0.3m' · '10ㅡㅡ'→'10mm' · '10mㅡ'→'10mm' · '10mm' 그대로)
@@ -1672,6 +1675,8 @@
   const RECALL_DB_JAMO = "\u3147\u3160";  // 'ㅇㅠ' = 한글 자판으로 'db' 를 친 것
   const RECALL_KG = "kg";           // 킬로그램 — 소문자 kg
   const RECALL_KG_JAMO = "\u314f\u314e";  // 'ㅏㅎ' = 한글 자판으로 'kg' 를 친 것
+  const RECALL_LPM = "L/min";           // 리터/분 — 대문자 L
+  const RECALL_LPM_JAMO = "\u3163/\u3161\u3151\u315c";  // 'ㅣ/ㅡㅑㅜ' = 한글 자판으로 'l/min' 을 친 것
   const RECALL_DASH_JAMO = "\u3161";     // 'ㅡ' = 한글 자판으로 'm' 을 친 것 (숫자 바로 뒤에서만)
   const RECALL_MM_JAMO = "\u3161\u3161";  // 'ㅡㅡ' = 한글 자판으로 'mm' 을 친 것
   const RECALL_M_UNIT = "m", RECALL_MM_UNIT = "mm";
@@ -1718,6 +1723,13 @@
     }
     return "";
   }
+  function recallLpmRep(seg) {
+    // 길이 5: 'ㅣ/ㅡㅑㅜ'(한글 자판 l/min)·'l/min'(대소문자 무관) → L/min.
+    // 이미 정확한 'L/min' 면 건드리지 않는다('130L/min' 유지, 불필요한 치환·커서 이동 방지).
+    if (seg === RECALL_LPM) return "";
+    if (seg === RECALL_LPM_JAMO || seg.toLowerCase() === "l/min") return RECALL_LPM;
+    return "";
+  }
   function recallAutoCand(el, afterIme) {
     // 커서 기준으로 지금 바꿀 자리 { s, e, old, rep } 를 찾는다. 없으면 null.
     const start = el.selectionStart, end = el.selectionEnd;
@@ -1746,6 +1758,13 @@
       const tri2 = v.slice(start - 3, start);
       const rep3 = recallOhmRep(tri2);
       if (rep3 && recallMpaBoundary(v, start - 3)) return { s: start - 3, e: start, old: tri2, rep: rep3 };
+    }
+    // 'ㅣ/ㅡㅑㅜ'(한글 자판 l/min)·영문 'l/min'(대소문자 무관) → 'L/min' — 숫자·공백·문장 시작 뒤 단독일 때만.
+    // 'ml/min'·'al/min'·'가l/min'·'가ㅣ/ㅡㅑㅜ' 는 앞 글자에 막혀 그대로 두고, 이미 정확한 'L/min' 도 건드리지 않는다.
+    if (start >= 5) {
+      const q5 = v.slice(start - 5, start);
+      const r5 = recallLpmRep(q5);
+      if (r5 && recallMpaBoundary(v, start - 5)) return { s: start - 5, e: start, old: q5, rep: r5 };
     }
     if (start >= 2) {
       const pair = v.slice(start - 2, start);
@@ -1870,6 +1889,17 @@
           return { s: s, e: e, old: tok, rep: RECALL_KG };
         }
       }
+      // '130ㅣ/ㅡㅑㅜ이상'·'130l/min이상' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 'ㅣ/ㅡㅑㅜ'·'l/min' 만 바꾼다.
+      // 이미 정확한 'L/min' 뒤에 글자가 이어 붙은 경우('130L/min이상')는 건드리지 않는다.
+      const tl = v.slice(Math.max(0, start - 9), start).match(/(?:ㅣ\/ㅡㅑㅜ|l\/min)(\S{0,4})$/i);
+      if (tl) {
+        const tok = tl[0].slice(0, tl[0].length - tl[1].length);
+        const e = start - tl[1].length;
+        const s = e - 5;
+        if (tok !== RECALL_LPM && (tok === RECALL_LPM_JAMO || tok.toLowerCase() === "l/min") && s >= 0 && recallMpaBoundary(v, s)) {
+          return { s: s, e: e, old: tok, rep: RECALL_LPM };
+        }
+      }
       // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 토큰만 바꾼다.
       // 긴 패턴('mohm'·'ㅡㅐㅗㅡ')이 먼저 잡히도록 교대로 긴 쪽을 앞에 둔다.
       const to = v.slice(Math.max(0, start - 8), start).match(/(?:mohm|ohm|ㅡㅐㅗㅡ|ㅐㅗㅡ)(\S{0,4})$/i);
@@ -1912,6 +1942,12 @@
       if (quad === RECALL_MOHM_M_JAMO && /[0-9]/.test(v.charAt(start - 6))) {
         return { s: start - 5, e: start - 1, old: quad, rep: RECALL_MEGAOHM };
       }
+    }
+    if (afterIme && start >= 6) {
+      // '130ㅣ/ㅡㅑㅜ '·'130 l/min.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅣ/ㅡㅑㅜ'·'l/min' 만 바꾼다.
+      const q5t = v.slice(start - 6, start - 1);
+      const r5t = recallLpmRep(q5t);
+      if (r5t && recallMpaBoundary(v, start - 6)) return { s: start - 6, e: start - 1, old: q5t, rep: r5t };
     }
     return null;
   }
@@ -1993,6 +2029,16 @@
       const e = start - jmmo[2].length;
       const s = e - 4;
       if (s >= 1 && /[0-9]/.test(v.charAt(s - 1))) return { s: s, e: e, old: RECALL_MOHM_M_JAMO, rep: RECALL_MEGAOHM };
+    }
+    // '130ㅣ/ㅡㅑㅜ이상'·'130l/min이상' 처럼 'ㅣ/ㅡㅑㅜ'·'l/min' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    const jl = v.slice(Math.max(0, start - 9), start).match(/(?:ㅣ\/ㅡㅑㅜ|l\/min)(\S{0,4})$/i);
+    if (jl) {
+      const tok = jl[0].slice(0, jl[0].length - jl[1].length);
+      const e = start - jl[1].length;
+      const s = e - 5;
+      if (tok !== RECALL_LPM && (tok === RECALL_LPM_JAMO || tok.toLowerCase() === "l/min") && s >= 0 && recallMpaBoundary(v, s)) {
+        return { s: s, e: e, old: tok, rep: RECALL_LPM };
+      }
     }
     // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 'ㅡㅐㅗㅡ'·'mohm'·'ㅐㅗㅡ'·'ohm' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
     const jo = v.slice(Math.max(0, start - 8), start).match(/(?:mohm|ohm|ㅡㅐㅗㅡ|ㅐㅗㅡ)(\S{0,4})$/i);
@@ -11820,7 +11866,7 @@
     if (t.id === "outlineNote") { outlineNoteDraft = t.value; return; }
   });
 
-  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · ㅏㅎ/kg→kg · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · ㅏㅎ/kg→kg · ㅣ/ㅡㅑㅜ/l/min→L/min · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && (t.id === "recallMemo" || t.id === "outlineMemo")) recallImeEl = t;
