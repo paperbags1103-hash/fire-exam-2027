@@ -1622,7 +1622,7 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · 'ㅏㅎ'/'kg' → 'kg' · 'ㅣ/ㅡㅑㅜ'/'l/min' → 'L/min' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · 'ㅏㅎ'/'kg' → 'kg' · 'ㅣ/ㅡㅑㅜ'/'l/min' → 'L/min' · 'ㅣㅌ'/'lx' → 'lx' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
@@ -1642,6 +1642,9 @@
      'ㅣ/ㅡㅑㅜ' 는 한글 자판에서 'l/min' 을 친 것이다 — 'ㅣ/ㅡㅑㅜ'·영문 'l/min'(대소문자 무관) 은 'L/min' 로 바꾼다.
      같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'L/min' 면 건드리지 않는다 — 'ml/min'·'al/min'·'가l/min'·'가ㅣ/ㅡㅑㅜ' 는 그대로 둔다.
      ('130l/min'→'130L/min' · '130 l/min'→'130 L/min' · '130L/MIN'→'130L/min' · '130ㅣ/ㅡㅑㅜ'→'130L/min' · '130 ㅣ/ㅡㅑㅜ'→'130 L/min' · '130ㅣ/ㅡㅑㅜ이상'→'130L/min이상' · '130L/min' 그대로)
+     'ㅣㅌ' 는 한글 자판에서 'lx' 를 친 것이다 — 'ㅣㅌ'·영문 'lx'(대소문자 무관) 는 소문자 'lx' 로 바꾼다.
+     같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'lx' 면 건드리지 않는다 — 'alx'·'가lx'·'가ㅣㅌ' 는 그대로 둔다(한국어 단어 '룩스'도 그대로).
+     ('10lx'→'10lx' · '10 ㅣㅌ'→'10 lx' · '1.5ㅣㅌ'→'1.5lx' · '10LX'→'10lx' · '10Lx'→'10lx' · '10ㅣㅌ이상'→'10lx이상' · '10lx' 그대로)
      'ㅡ' 는 한글 자판에서 'm' 을 친 것이다 — 숫자 바로 뒤 'ㅡ' → 'm', 'ㅡㅡ' → 'mm' 로 바꾼다.
      바로 앞 글자가 숫자([0-9])일 때만 바꾼다 — 문장 시작 'ㅡ', 공백 뒤 ' ㅡ', 한글 뒤 '가ㅡ', 영문 뒤 'aㅡ' 는 그대로 둔다.
      ('10ㅡ'→'10m' · '1.5ㅡ'→'1.5m' · '0.3ㅡ'→'0.3m' · '10ㅡㅡ'→'10mm' · '10mㅡ'→'10mm' · '10mm' 그대로)
@@ -1677,6 +1680,8 @@
   const RECALL_KG_JAMO = "\u314f\u314e";  // 'ㅏㅎ' = 한글 자판으로 'kg' 를 친 것
   const RECALL_LPM = "L/min";           // 리터/분 — 대문자 L
   const RECALL_LPM_JAMO = "\u3163/\u3161\u3151\u315c";  // 'ㅣ/ㅡㅑㅜ' = 한글 자판으로 'l/min' 을 친 것
+  const RECALL_LX = "lx";           // 럭스(조도) — 소문자 lx
+  const RECALL_LX_JAMO = "\u3163\u314c";  // 'ㅣㅌ' = 한글 자판으로 'lx' 를 친 것
   const RECALL_DASH_JAMO = "\u3161";     // 'ㅡ' = 한글 자판으로 'm' 을 친 것 (숫자 바로 뒤에서만)
   const RECALL_MM_JAMO = "\u3161\u3161";  // 'ㅡㅡ' = 한글 자판으로 'mm' 을 친 것
   const RECALL_M_UNIT = "m", RECALL_MM_UNIT = "mm";
@@ -1782,6 +1787,11 @@
       if (pair !== RECALL_KG && (pair === RECALL_KG_JAMO || pair.toLowerCase() === "kg") && recallMpaBoundary(v, start - 2)) {
         return { s: start - 2, e: start, old: pair, rep: RECALL_KG };
       }
+      // 'ㅣㅌ'(한글 자판 lx)·영문 'lx'(대소문자 무관) → 'lx' — 숫자·공백·문장 시작 뒤 단독일 때만.
+      // 이미 정확한 'lx' 면 건드리지 않는다('10lx'·'10lx이상' 유지, 불필요한 치환·커서 이동 방지).
+      if (pair !== RECALL_LX && (pair === RECALL_LX_JAMO || pair.toLowerCase() === "lx") && recallMpaBoundary(v, start - 2)) {
+        return { s: start - 2, e: start, old: pair, rep: RECALL_LX };
+      }
       // 방어: macOS 한글 IME 가 마지막 글자를 한 번 더 커밋해 '79℃씨' 가 된 경우 — '℃씨' 만 '℃' 로 되돌린다('℃' 뒤의 다른 글자는 건드리지 않는다).
       if (pair === RECALL_DEG_C + "씨" && /[0-9]/.test(v.charAt(start - 3))) return { s: start - 2, e: start, old: pair, rep: RECALL_DEG_C };
       const sym = recallAutoSym(el, start);
@@ -1828,6 +1838,11 @@
       const dk = v.slice(start - 3, start - 1);
       if (dk !== RECALL_KG && (dk === RECALL_KG_JAMO || dk.toLowerCase() === "kg") && recallMpaBoundary(v, start - 3)) {
         return { s: start - 3, e: start - 1, old: dk, rep: RECALL_KG };
+      }
+      // '10ㅣㅌ '·'10 LX.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅣㅌ'·'lx' 만 바꾼다.
+      const dlx = v.slice(start - 3, start - 1);
+      if (dlx !== RECALL_LX && (dlx === RECALL_LX_JAMO || dlx.toLowerCase() === "lx") && recallMpaBoundary(v, start - 3)) {
+        return { s: start - 3, e: start - 1, old: dlx, rep: RECALL_LX };
       }
       // '10ㅡㅡ '·'10mㅡ이상'·'10ㅡ ' 처럼 숫자 뒤 'ㅡㅡ'·'mㅡ'·'ㅡ' 에 꼬리 1자가 붙은 경우 — 앞 토큰만 'mm'·'m' 으로 바꾼다.
       const pm1 = v.slice(start - 3, start - 1);
@@ -1898,6 +1913,17 @@
         const s = e - 5;
         if (tok !== RECALL_LPM && (tok === RECALL_LPM_JAMO || tok.toLowerCase() === "l/min") && s >= 0 && recallMpaBoundary(v, s)) {
           return { s: s, e: e, old: tok, rep: RECALL_LPM };
+        }
+      }
+      // '10ㅣㅌ이상'·'10LX이상' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 'ㅣㅌ'·'lx' 만 바꾼다.
+      // 이미 정확한 'lx' 뒤에 글자가 이어 붙은 경우('10lx이상')는 건드리지 않는다.
+      const tx = v.slice(Math.max(0, start - 6), start).match(/(?:ㅣㅌ|lx)(\S{0,4})$/i);
+      if (tx) {
+        const tok = tx[0].slice(0, tx[0].length - tx[1].length);
+        const e = start - tx[1].length;
+        const s = e - 2;
+        if (tok !== RECALL_LX && (tok === RECALL_LX_JAMO || tok.toLowerCase() === "lx") && s >= 0 && recallMpaBoundary(v, s)) {
+          return { s: s, e: e, old: tok, rep: RECALL_LX };
         }
       }
       // '0.1ㅡㅐㅗㅡ이하'·'10ohm미만' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 토큰만 바꾼다.
@@ -2081,6 +2107,16 @@
       const s = e - tok.length;
       if (tok !== RECALL_KG && (tok === RECALL_KG_JAMO || tok.toLowerCase() === "kg") && s >= 0 && recallMpaBoundary(v, s)) {
         return { s: s, e: e, old: tok, rep: RECALL_KG };
+      }
+    }
+    // '10ㅣㅌ이상'·'10LX이상' 처럼 'ㅣㅌ'·'lx' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
+    const jx = v.slice(Math.max(0, start - 6), start).match(/(?:ㅣㅌ|lx)(\S{0,4})$/i);
+    if (jx) {
+      const tok = jx[0].slice(0, jx[0].length - jx[1].length);
+      const e = start - jx[1].length;
+      const s = e - 2;
+      if (tok !== RECALL_LX && (tok === RECALL_LX_JAMO || tok.toLowerCase() === "lx") && s >= 0 && recallMpaBoundary(v, s)) {
+        return { s: s, e: e, old: tok, rep: RECALL_LX };
       }
     }
     return null;
@@ -11866,7 +11902,7 @@
     if (t.id === "outlineNote") { outlineNoteDraft = t.value; return; }
   });
 
-  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · ㅏㅎ/kg→kg · ㅣ/ㅡㅑㅜ/l/min→L/min · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · ㅏㅎ/kg→kg · ㅣ/ㅡㅑㅜ/l/min→L/min · ㅣㅌ/lx→lx · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && (t.id === "recallMemo" || t.id === "outlineMemo")) recallImeEl = t;
