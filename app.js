@@ -1625,7 +1625,7 @@
     btn.disabled = !has;
     btn.classList.toggle("off", !has);
   }
-  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · 'ㅏㅎ'/'kg' → 'kg' · 'ㅣ/ㅡㅑㅜ'/'l/min' → 'L/min' · 'ㅣㅌ'/'lx' → 'lx' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
+  /* ---------- ✏️ 백지 인출 메모 자동 변환 — '..' → '·' · '[[' → '「' · ']]' → '」' · 'm2'/'ㅡ2' → '㎡' · 'm3'/'ㅡ3' → '㎥' · '숫자+도씨' → '℃' · 'ㅡㅔㅁ'/'mpa' → 'MPa' · 'ㅕㅡ'/'um' → '㎛' · 'ㅡㅐㅗㅡ'/'mohm' → '㏁' · 'ㅐㅗㅡ'/'ohm' → 'Ω' · 'ㅇㅠ'/'db' → 'dB' · 'ㅏㅎ'/'kg' → 'kg' · 'ㅣ/ㅡㅑㅜ'/'l/min' → 'L/min' · 'ㅣㅌ'/'lx' → 'lx' · 'ㅊㅡ'/'cm' → 'cm' · 'mm2'/'ㅡㅡ2'/'mㅡ2' → '㎟' · '숫자+ㅡ' → 'm' · '숫자+ㅡㅡ'/'숫자+mㅡ' → 'mm' ----------
      'ㅡㅔㅁ' 은 한글 자판에서 'mpa' 를 친 것이다 — 'ㅡㅔㅁ'·영문 소문자 'mpa' 는 'MPa' 로 바꾼다.
      바로 앞이 숫자·공백·문장 시작일 때만(단독) 바꾸고 'cmpa' 같은 다른 영단어 일부는 그대로 둔다.
      ('2.5ㅡㅔㅁ'→'2.5MPa' · '4.2 ㅡㅔㅁ'→'4.2 MPa' · '2.5mpa'→'2.5MPa' · '2.5 mpa'→'2.5 MPa')
@@ -1651,6 +1651,9 @@
      'ㅊㅡ' 는 한글 자판에서 'cm' 을 친 것이다 — 'ㅊㅡ'·영문 'cm'(대소문자 무관) 는 소문자 'cm' 로 바꾼다.
      같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 이미 정확한 'cm' 면 건드리지 않는다 — 'acm'·'가cm'·'가ㅊㅡ'·'kcm' 는 그대로 둔다.
      ('30CM'→'30cm' · '30Cm'→'30cm' · '30cM'→'30cm' · '30cm' 그대로 · '10ㅊㅡ'→'10cm' · '10ㅊㅡ이상'→'10cm이상' · 'cm2'·'cm3' 는 ㎡·㎥ 로 바꾸지 않는다)
+     'mm2'·'ㅡㅡ2'·'mㅡ2' 는 한글 자판에서 'mm2' 를 친 것이다 — 'mm2'(대소문자 무관)·'ㅡㅡ2'·'mㅡ2' 는 '㎟'(U+339F) 로 바꾼다.
+     같은 경계 조건(앞이 숫자·공백·문장 시작)만 바꾸고 'xmm2'·'가mm2'·'가ㅡㅡ2'·'cmm2' 는 그대로 둔다.
+     ('325mm2'→'325㎟' · '325MM2'→'325㎟' · '325ㅡㅡ2'→'325㎟' · '325mㅡ2'→'325㎟' · 'mm2'→'㎟' · '325mm2로'→'325㎟로' · 'ㅡㅡ2'·'mㅡ2' 규칙이 먼저라 'ㅡ2'→'㎡' 와 겹치지 않는다 · 'cm2'·'cm3'·'mm3' 그대로)
      'ㅡ' 는 한글 자판에서 'm' 을 친 것이다 — 숫자 바로 뒤 'ㅡ' → 'm', 'ㅡㅡ' → 'mm' 로 바꾼다.
      바로 앞 글자가 숫자([0-9])일 때만 바꾼다 — 문장 시작 'ㅡ', 공백 뒤 ' ㅡ', 한글 뒤 '가ㅡ', 영문 뒤 'aㅡ' 는 그대로 둔다.
      ('10ㅡ'→'10m' · '1.5ㅡ'→'1.5m' · '0.3ㅡ'→'0.3m' · '10ㅡㅡ'→'10mm' · '10mㅡ'→'10mm' · '10mm' 그대로)
@@ -1690,6 +1693,9 @@
   const RECALL_LX_JAMO = "\u3163\u314c";  // 'ㅣㅌ' = 한글 자판으로 'lx' 를 친 것
   const RECALL_CM = "cm";           // 센티미터 — 소문자 cm
   const RECALL_CM_JAMO = "\u314a\u3161";  // 'ㅊㅡ' = 한글 자판으로 'cm' 를 친 것
+  const RECALL_SQMM = "\u339f";     // ㎟ (제곱밀리미터)
+  const RECALL_MM2_JAMO2 = "\u3161\u31612";     // 'ㅡㅡ2' = 한글 자판으로 'mm2' 를 친 것
+  const RECALL_MM2_M_JAMO = "m\u31612";         // 'mㅡ2' = 첫 'ㅡ'가 'm' 으로 바뀐 뒤 'ㅡ2'를 이어 친 것
   const RECALL_DASH_JAMO = "\u3161";     // 'ㅡ' = 한글 자판으로 'm' 을 친 것 (숫자 바로 뒤에서만)
   const RECALL_MM_JAMO = "\u3161\u3161";  // 'ㅡㅡ' = 한글 자판으로 'mm' 을 친 것
   const RECALL_M_UNIT = "m", RECALL_MM_UNIT = "mm";
@@ -1722,6 +1728,8 @@
     if ((pair === "m2" || pair === "m3") && /[a-zA-Z]/.test(el.value.charAt(start - 3))) return "";
     // 'ㅡ2'·'ㅡ3' 바로 앞이 'ㅊ' 이면 'ㅊㅡ'(한글 자판 cm) + 숫자 — cm 뒤 숫자이므로 ㎡·㎥ 로 바꾸지 않는다('10ㅊㅡ2' → '10cm2').
     if ((pair === "\u31612" || pair === "\u31613") && el.value.charAt(start - 3) === "\u314a") return "";
+    // 'ㅡ2' 바로 앞이 'ㅡ'·'m' 인 경우는 'ㅡㅡ2'·'mㅡ2'(㎟ 규칙)가 먼저 본다 — 경계에 막힌 '가ㅡㅡ2'·'가mㅡ2' 를 ㎡ 로 잘못 바꾸지 않는다.
+    if (pair === "\u31612" && /[\u3161mM]/.test(el.value.charAt(start - 3))) return "";
     return sym;
   }
   function recallMpaBoundary(v, s) {
@@ -1736,6 +1744,11 @@
     } else if (seg.length === 3) {
       if (seg === RECALL_OHM_JAMO || seg.toLowerCase() === "ohm") return RECALL_OHM;
     }
+    return "";
+  }
+  function recallSqmmRep(seg) {
+    // 길이 3: 'mm2'(대소문자 무관)·'ㅡㅡ2'(한글 자판 mm2)·'mㅡ2'(첫 'ㅡ'가 'm' 으로 바뀐 뒤 이어 친 것) → ㎟.
+    if (/^mm2$/i.test(seg) || seg === RECALL_MM2_JAMO2 || seg === RECALL_MM2_M_JAMO) return RECALL_SQMM;
     return "";
   }
   function recallLpmRep(seg) {
@@ -1780,6 +1793,13 @@
       const q5 = v.slice(start - 5, start);
       const r5 = recallLpmRep(q5);
       if (r5 && recallMpaBoundary(v, start - 5)) return { s: start - 5, e: start, old: q5, rep: r5 };
+    }
+    // 'mm2'·'MM2'·'ㅡㅡ2'·'mㅡ2' → '㎟'(U+339F) — 길이 3 패턴이라 'm2'/'ㅡ2'(㎡) 검사보다 먼저 본다.
+    // 숫자·공백·문장 시작 뒤 단독일 때만 — 'xmm2'·'가mm2'·'가ㅡㅡ2'·'cmm2' 는 그대로 둔다.
+    if (start >= 3) {
+      const sq = v.slice(start - 3, start);
+      const rsq = recallSqmmRep(sq);
+      if (rsq && recallMpaBoundary(v, start - 3)) return { s: start - 3, e: start, old: sq, rep: rsq };
     }
     if (start >= 2) {
       const pair = v.slice(start - 2, start);
@@ -1875,6 +1895,18 @@
     }
     if (afterIme && start >= 4) {
       const tri = v.slice(start - 4, start - 1);
+      // '325mm2 '·'325ㅡㅡ2.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 3글자만 '㎟' 로 바꾼다.
+      const rsq1 = recallSqmmRep(tri);
+      if (rsq1 && recallMpaBoundary(v, start - 4)) return { s: start - 4, e: start - 1, old: tri, rep: rsq1 };
+      // '325mm2로'·'325ㅡㅡ2이상'·'325mㅡ2이상' 처럼 IME 확정 뒤에 글자가 0~4자 이어 붙은 경우 — 앞의 3글자만 '㎟' 로 바꾼다.
+      // 'ㅡㅡ'·'mㅡ'(→mm)·'ㅡ2'(→㎡) 규칙보다 먼저 본다.
+      const tsq = v.slice(Math.max(0, start - 7), start).match(/(?:mm2|ㅡㅡ2|mㅡ2)(\S{0,4})$/i);
+      if (tsq) {
+        const tok = tsq[0].slice(0, tsq[0].length - tsq[1].length);
+        const e = start - tsq[1].length;
+        const s = e - 3;
+        if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: tok, rep: RECALL_SQMM };
+      }
       if (/[0-9]도씨$/.test(tri)) return { s: start - 3, e: start - 1, old: "도씨", rep: RECALL_DEG_C };
       if (/[0-9]℃씨$/.test(tri)) return { s: start - 3, e: start - 1, old: RECALL_DEG_C + "씨", rep: RECALL_DEG_C };
       // '10ㅐㅗㅡ '·'10 ohm.' 처럼 IME 확정과 함께 뒤에 한 글자가 붙은 경우 — 앞의 'ㅐㅗㅡ'·'ohm' 만 바꾼다.
@@ -2105,6 +2137,15 @@
       const s = e - tok.length;
       const ro = recallOhmRep(tok);
       if (s >= 0 && ro && recallMpaBoundary(v, s)) return { s: s, e: e, old: tok, rep: ro };
+    }
+    // '325mm2이상'·'325ㅡㅡ2이상'·'325mㅡ2이상' 처럼 길이 3 패턴 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우 — 앞의 3글자만 '㎟' 로 바꾼다.
+    // 'ㅡㅡ'·'mㅡ'(→mm)·'ㅡ2'(→㎡) 규칙보다 먼저 본다.
+    const jsq = v.slice(Math.max(0, start - 7), start).match(/(?:mm2|ㅡㅡ2|mㅡ2)(\S{0,4})$/i);
+    if (jsq) {
+      const tok = jsq[0].slice(0, jsq[0].length - jsq[1].length);
+      const e = start - jsq[1].length;
+      const s = e - 3;
+      if (s >= 0 && recallMpaBoundary(v, s)) return { s: s, e: e, old: tok, rep: RECALL_SQMM };
     }
     // '10ㅡㅡ이상'·'10mㅡ이상'·'10ㅡ이상' 처럼 숫자 뒤 'ㅡㅡ'·'mㅡ'·'ㅡ' 뒤에 조합 중인 글자가 0~4자 붙어 있는 경우
     // 긴 패턴('ㅡㅡ'·'mㅡ')을 짧은 'ㅡ' 보다 먼저 본다.
@@ -12037,7 +12078,7 @@
     if (t.id === "outlineNote") { outlineNoteDraft = t.value; return; }
   });
 
-  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · ㅏㅎ/kg→kg · ㅣ/ㅡㅑㅜ/l/min→L/min · ㅣㅌ/lx→lx · ㅊㅡ/cm→cm · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
+  // 백지 인출 메모 자동 변환('..' · [[/]] → 「/」 · m2/m3 · ㅡ2/ㅡ3 · 도씨 · ㅡㅔㅁ/mpa→MPa · ㅕㅡ/um→㎛ · ㅡㅐㅗㅡ/mohm→㏁ · ㅐㅗㅡ/ohm→Ω · ㅇㅠ/db→dB · ㅏㅎ/kg→kg · ㅣ/ㅡㅑㅜ/l/min→L/min · ㅣㅌ/lx→lx · ㅊㅡ/cm→cm · mm2/ㅡㅡ2/mㅡ2→㎟ · 숫자+ㅡ→m · 숫자+ㅡㅡ/mㅡ→mm) — 한글 IME(macOS) 조합이 끝나는 순간에도 확실히 적용한다.
   document.addEventListener("compositionstart", function (e) {
     const t = e.target;
     if (t && (t.id === "recallMemo" || t.id === "outlineMemo")) recallImeEl = t;
