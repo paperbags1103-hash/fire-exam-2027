@@ -544,7 +544,11 @@
           // 조문별 '!' 약점 마킹은 복습 일정과 별개 값이다 — 다시 불러올 때도 그대로 살린다.
           weakItems: Array.isArray(v.weakItems) ? v.weakItems.map(Number).filter(n => Number.isFinite(n) && n >= 0) : [],
           // 실수 유형 태그(숫자·두문자·단서·순서)도 복습 일정과 별개 — Gist 동기화로 폰·PC가 함께 본다.
-          missTags: Array.isArray(v.missTags) ? MISS_TAGS.map(t => t.k).filter(k => v.missTags.indexOf(k) >= 0) : []
+          missTags: Array.isArray(v.missTags) ? MISS_TAGS.map(t => t.k).filter(k => v.missTags.indexOf(k) >= 0) : [],
+          // FSRS-6 상태 { s, d, last } — 카드를 FSRS-6로 채점했을 때만 생긴다(없으면 null · 기존 기록 그대로).
+          fsrs: (v.fsrs && typeof v.fsrs === "object" && Number(v.fsrs.s) > 0 && Number(v.fsrs.d) >= 1 && Number(v.fsrs.d) <= 10)
+            ? { s: Number(v.fsrs.s), d: Number(v.fsrs.d), last: /^\d{4}-\d{2}-\d{2}$/.test(String(v.fsrs.last || "")) ? String(v.fsrs.last) : null }
+            : null
         };
       });
     }
@@ -564,7 +568,10 @@
           relearn: !!v.relearn,
           todayMiss: /^\d{4}-\d{2}-\d{2}$/.test(String(v.todayMiss || "")) ? String(v.todayMiss) : null,
           missDone: /^\d{4}-\d{2}-\d{2}$/.test(String(v.missDone || "")) ? String(v.missDone) : null,
-          missTags: Array.isArray(v.missTags) ? MISS_TAGS.map(t => t.k).filter(k => v.missTags.indexOf(k) >= 0) : []
+          missTags: Array.isArray(v.missTags) ? MISS_TAGS.map(t => t.k).filter(k => v.missTags.indexOf(k) >= 0) : [],
+          fsrs: (v.fsrs && typeof v.fsrs === "object" && Number(v.fsrs.s) > 0 && Number(v.fsrs.d) >= 1 && Number(v.fsrs.d) <= 10)
+            ? { s: Number(v.fsrs.s), d: Number(v.fsrs.d), last: /^\d{4}-\d{2}-\d{2}$/.test(String(v.fsrs.last || "")) ? String(v.fsrs.last) : null }
+            : null
         };
       });
     }
@@ -595,6 +602,7 @@
       });
     }
     outline = loadOutline();
+    schedPref = loadSchedPref();   // 스케줄러 설정(fx27_sched) — 없으면 FSRS-6 · 0.90 · 섞어 풀기 ON
   }
 
   // 9주 밴드스터디 — 저장된 값만 덮어쓰고, 없거나 깨진 항목은 빈 칸으로 둔다.
@@ -5669,10 +5677,153 @@
     return Math.max(1, best);
   }
 
+  /* ---------- 2026-12-30f FSRS-6 기본 엔진 (외부 라이브러리·CDN 없음, 순수 JS) ----------
+     공식 출처(bbe87273):
+       · https://github.com/open-spaced-repetition/ts-fsrs/blob/bbe87273/packages/fsrs/src/constant.ts  (default_w 21개 · S_MIN · FSRS6_DEFAULT_DECAY)
+       · https://github.com/open-spaced-repetition/ts-fsrs/blob/bbe87273/packages/fsrs/src/algorithm.ts  (computeDecayFactor · forgetting_curve · init/next stability·difficulty·next_state)
+       · https://github.com/open-spaced-repetition/fsrs4anki/wiki/The-Algorithm  (FSRS-6 Default parameters · Formula)
+     공식 기본 파라미터 21개(w[0..20])를 학습 없이 그대로 쓴다 — 추측값 없음.
+       w0..w3   초기 안정성(다시·애매·알겠음·완벽)      w4..w7   초기 난이도·계단·평균회귀
+       w8..w10  기억 성공 뒤 안정성              w11..w14 망각 뒤 안정성
+       w15,w16  애매 벌점·완벽 보너스              w17..w19 같은 날 복습(단기)   w20  망각곡선 decay
+     수식(ts-fsrs algorithm.ts 와 같은 연산 순서):
+       decay = -w20,  factor = 0.9^(1/decay) - 1   (R(S,S)=0.90 보장)
+       R(t,S) = (1 + factor·t/S)^decay
+       I(r,S) = S·(r^(1/decay) - 1)/factor         (원하는 기억률 r 에 닿는 일수)
+       초기: S0(G)=max(w[G-1],0.1), D0(G)=w4 - e^((G-1)·w5) + 1
+       복습(t>0): R=R(t,S)
+         G=1(다시) S' = clamp(min(S/e^(w17·w18), w11·D^-w12·((S+1)^w13-1)·e^(w14·(1-R))), 0.001, 36500)
+         G=2..4    S' = clamp(S·(1 + e^w8·(11-D)·S^-w9·(e^(w10·(1-R))-1)·h·b), 0.001, 36500)
+                   h=w15(G=2 애매), b=w16(G=4 완벽)
+       같은 날(t=0): S' = clamp(S·S^-w19·e^(w17·(G-3+w18)) … G>=2 는 계수 max(·,1)), 0.001, 36500
+       난이도: D' = clamp(w7·D0(4) + (1-w7)·(D + (-w6·(G-3))·(10-D)/9), 1, 10)
+     이 앱의 g(0 다시·1 애매·2 알겠음·3 완벽)는 FSRS 등급 G=g+1(1 Again~4 Easy)로 옮긴다.
+     g=0(다시)은 기존 UX대로 0일 오늘 재학습 — 간격 계산에 쓰지 않고 상태(S·D)만 갱신한다. */
+  const FSRS6_W = Object.freeze([
+    0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666,
+    0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658,
+    0.1542
+  ]);
+  const FSRS_S_MIN = 0.001, FSRS_S_MAX = 36500;
+  const FSRS_MAX_INTERVAL = 90;                       // 이 앱의 최대 간격(일) — 예상 일수·저장 nextReview 공용 상한
+  const FSRS_DECAY = -FSRS6_W[20];
+  const FSRS_FACTOR = +(Math.exp(Math.pow(FSRS_DECAY, -1) * Math.log(0.9)) - 1).toFixed(8);
+
+  function fsrsClamp(x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; }
+  function fsrsForgettingCurve(t, s) {                // R(t,S) — 8자리 반올림(ts-fsrs 와 같게)
+    if (!(s > 0)) return 0;
+    return +(Math.pow(1 + (FSRS_FACTOR * Math.max(0, t)) / s, FSRS_DECAY)).toFixed(8);
+  }
+  function fsrsInitStability(G) { return Math.max(FSRS6_W[G - 1], 0.1); }
+  // ts-fsrs init_difficulty 와 같이 원값을 돌려준다(G=4 의 D0(4)≈-4.77 은 평균회귀 항으로만 쓰이고 상태는 1~10 으로 클램프).
+  function fsrsInitDifficulty(G) { return FSRS6_W[4] - Math.exp((G - 1) * FSRS6_W[5]) + 1; }
+  function fsrsNextDifficulty(d, G) {
+    const delta = -FSRS6_W[6] * (G - 3);
+    const nextD = d + (delta * (10 - d)) / 9;
+    return +fsrsClamp(FSRS6_W[7] * fsrsInitDifficulty(4) + (1 - FSRS6_W[7]) * nextD, 1, 10).toFixed(8);
+  }
+  function fsrsNextRecallStability(d, s, r, G) {
+    const hardPenalty = G === 2 ? FSRS6_W[15] : 1;
+    const easyBonus = G === 4 ? FSRS6_W[16] : 1;
+    return +fsrsClamp(s * (1 + Math.exp(FSRS6_W[8]) * (11 - d) * Math.pow(s, -FSRS6_W[9]) * (Math.exp((1 - r) * FSRS6_W[10]) - 1) * hardPenalty * easyBonus), FSRS_S_MIN, FSRS_S_MAX).toFixed(8);
+  }
+  function fsrsNextForgetStability(d, s, r) {
+    return +fsrsClamp(FSRS6_W[11] * Math.pow(d, -FSRS6_W[12]) * (Math.pow(s + 1, FSRS6_W[13]) - 1) * Math.exp((1 - r) * FSRS6_W[14]), FSRS_S_MIN, FSRS_S_MAX).toFixed(8);
+  }
+  function fsrsNextShortTermStability(s, G) {
+    const sinc = Math.pow(s, -FSRS6_W[19]) * Math.exp(FSRS6_W[17] * (G - 3 + FSRS6_W[18]));
+    const masked = G >= 2 ? Math.max(sinc, 1) : sinc;   // 알겠음·완벽은 같은 날이라도 S 를 줄이지 않는다
+    return +fsrsClamp(s * masked, FSRS_S_MIN, FSRS_S_MAX).toFixed(8);
+  }
+  function fsrsNextState(prev, elapsedDays, G) {
+    if (!prev || !(prev.s > 0)) return { s: +fsrsInitStability(G).toFixed(8), d: +fsrsClamp(fsrsInitDifficulty(G), 1, 10).toFixed(8) };
+    const s = fsrsClamp(prev.s, FSRS_S_MIN, FSRS_S_MAX);
+    const d = fsrsClamp(prev.d, 1, 10);
+    const t = Math.max(0, Math.round(Number(elapsedDays) || 0));
+    const r = fsrsForgettingCurve(t, s);
+    let ns = fsrsNextRecallStability(d, s, r, G);
+    if (G === 1) ns = +fsrsClamp(Math.min(s / Math.exp(FSRS6_W[17] * FSRS6_W[18]), fsrsNextForgetStability(d, s, r)), FSRS_S_MIN, FSRS_S_MAX).toFixed(8);
+    if (t === 0) ns = fsrsNextShortTermStability(s, G);
+    return { s: ns, d: fsrsNextDifficulty(d, G) };
+  }
+  function fsrsIntervalDays(s, retention) {
+    const r = Number(retention);
+    const req = (r > 0 && r <= 1) ? r : 0.9;
+    const mod = (Math.pow(req, 1 / FSRS_DECAY) - 1) / FSRS_FACTOR;   // I(r,S)/S
+    return Math.min(Math.max(1, Math.round(s * mod)), FSRS_MAX_INTERVAL);
+  }
+
+  /* ---------- 스케줄러 설정 (fx27_sched) — FSRS-6 기본 ON · 목표 기억률 0.90 · 섞어 풀기 ON ----------
+     Gist 동기화(SYNC_EXACT)·JSON 백업에 함께 실린다. 없거나 깨진 값이면 기본값으로 동작. */
+  const SCHED_KEY = "fx27_sched";
+  const SCHED_DEFAULT = Object.freeze({ scheduler: "fsrs6", retention: 0.9, interleave: true });
+  let schedPref = { scheduler: SCHED_DEFAULT.scheduler, retention: SCHED_DEFAULT.retention, interleave: SCHED_DEFAULT.interleave };
+  function loadSchedPref() {
+    const o = readJSON(SCHED_KEY);
+    const p = { scheduler: SCHED_DEFAULT.scheduler, retention: SCHED_DEFAULT.retention, interleave: SCHED_DEFAULT.interleave };
+    if (o && typeof o === "object") {
+      if (o.scheduler === "sm2" || o.scheduler === "fsrs6") p.scheduler = o.scheduler;
+      const r = Number(o.retention);
+      if (r === 0.85 || r === 0.9 || r === 0.92) p.retention = r;
+      if (typeof o.interleave === "boolean") p.interleave = o.interleave;
+    }
+    return p;
+  }
+  function saveSchedPref(patch) {
+    schedPref = Object.assign({}, schedPref, patch || {});
+    save(SCHED_KEY, schedPref);
+  }
+  function schedulerMode() { return schedPref.scheduler === "sm2" ? "sm2" : "fsrs6"; }
+  function desiredRetention() { return schedPref.retention === 0.85 || schedPref.retention === 0.92 ? schedPref.retention : 0.9; }
+
+  /* ---------- SM-2 기록 승계(최초 1회) ----------
+     기존 카드의 nextReview·interval·ease·lapses·last·reps·missTags 는 전환만으로는 하나도 건드리지 않는다.
+     그 카드를 처음 FSRS-6로 채점할 때만, 기존 interval·ease·lapses 에서 FSRS 상태(S·D)를 역산한다:
+       · 신규(curIv<=0 또는 reps===0) → FSRS 초기 상태(S0·D0(G))
+       · 학습한 카드(curIv>0) → S = clamp(curIv, 0.4, 90)
+         D = clamp(9.5 - (ease-1.3)·(7/1.7) + min(lapses,4)·0.3, 1, 10)   (ease 1.3→9.5 · 2.5→~4.56 · 3.0→2.5) */
+  function fsrsValidState(f) {
+    return !!(f && typeof f === "object" && Number(f.s) > 0 && Number(f.d) >= 1 && Number(f.d) <= 10);
+  }
+  function fsrsDifficultyFromEase(ease, lapses) {
+    const e = fsrsClamp(typeof ease === "number" ? ease : 2.5, 1.3, 3.0);
+    const lp = Math.min(4, Math.max(0, Number(lapses) || 0));
+    return +fsrsClamp(9.5 - (e - 1.3) * (7 / 1.7) + lp * 0.3, 1, 10).toFixed(8);
+  }
+  function fsrsFromLegacy(st) {
+    if (!st) return null;
+    const curIv = Number(st.interval) || 0;
+    const reps = Number(st.reps) || 0;
+    if (curIv <= 0 || reps === 0) return null;     // 신규 카드 → FSRS 초기 상태
+    return { s: +fsrsClamp(curIv, 0.4, 90).toFixed(8), d: fsrsDifficultyFromEase(st.ease, st.lapses) };
+  }
+  function fsrsPrevState(st) {
+    if (!st) return null;
+    if (fsrsValidState(st.fsrs)) return { s: Number(st.fsrs.s), d: Number(st.fsrs.d) };
+    return fsrsFromLegacy(st);
+  }
+  function fsrsElapsedDays(st, baseIso) {
+    if (!st) return 0;
+    const a = String(st.last || ""), b = String((st.fsrs && st.fsrs.last) || "");
+    const ref = /^\d{4}-\d{2}-\d{2}$/.test(a) ? a : (/^\d{4}-\d{2}-\d{2}$/.test(b) ? b : "");
+    if (ref) return Math.max(0, diffDays(baseIso, ref));   // st.last 로부터 base(오늘)까지, 최소 0(같은 날 복습)
+    return Math.max(0, Number(st.interval) || 0);           // last 가 없는 옛 기록은 간격을 경과일로 본다
+  }
+
   // 평가 버튼의 예상 일수와 저장될 실제 날짜를 같은 계산으로 맞춘다.
   function planNextReview(st, g, baseIso) {
     const base = baseIso || today();
     const nx = calcNextAnki(st, g);
+    if (schedulerMode() === "fsrs6") {
+      // ease 갱신 규칙은 SM-2 와 함께 두어, SM-2 로 되돌려도 이어서 쓸 수 있게 한다(토글 원복 가능).
+      const ns = fsrsNextState(fsrsPrevState(st), fsrsElapsedDays(st, base), g + 1);
+      const fstate = { s: ns.s, d: ns.d, last: base };
+      if (g === 0) return { iso: addDays(base, 0), days: 0, ease: nx.ease, fsrs: fstate, rawDays: 0, shifted: false };
+      const rawDays = fsrsIntervalDays(ns.s, desiredRetention());
+      const days = balancedNextDays(rawDays, base);           // 부하 분산 — 동률이면 FSRS 추천 일수에 가까운 날 우선
+      return { iso: addDays(base, days), days: days, ease: nx.ease, fsrs: fstate, rawDays: rawDays, shifted: days !== rawDays };
+    }
+    // SM-2 모드 — 기존 계산 그대로
     // '다시'(g=0)는 언제나 오늘 재학습(0일) — 분산하지 않는다.
     // '애매'(g=1)의 1일·2일(새 카드·curIv<=0 → 1일, curIv=1 → 2일)도 2026-12-30부터는
     // 1~3일·2~4일 범위에서 가장 한가한 날로 보낸다. 3일 이상은 기존 범위 그대로.
@@ -5680,6 +5831,16 @@
     const days = balancedNextDays(nx.days, base);
     return { iso: addDays(base, days), days: days, ease: nx.ease, shifted: days !== nx.days };
   }
+
+  // 엔진 검증용 읽기 전용 훅 — 수식·파라미터를 그대로 내보인다(앱 로직은 이 객체를 쓰지 않는다).
+  window.FX_FSRS = Object.freeze({
+    VERSION: "FSRS-6", W: FSRS6_W, DECAY: FSRS_DECAY, FACTOR: FSRS_FACTOR, MAX_INTERVAL: FSRS_MAX_INTERVAL,
+    forgettingCurve: fsrsForgettingCurve, initStability: fsrsInitStability, initDifficulty: fsrsInitDifficulty,
+    nextDifficulty: fsrsNextDifficulty, nextRecallStability: fsrsNextRecallStability,
+    nextForgetStability: fsrsNextForgetStability, nextShortTermStability: fsrsNextShortTermStability,
+    nextState: fsrsNextState, intervalDays: fsrsIntervalDays, fromLegacy: fsrsFromLegacy,
+    difficultyFromEase: fsrsDifficultyFromEase
+  });
 
   /* ---------- 2026-12-12 몰림 1회 분산 ----------
      12-12에 카드가 몰려 있으면 12-12~12-14 합계가 고르도록 다시 나눈다.
@@ -5806,6 +5967,72 @@
     return "2주치 복습 " + r.total + "장을 하루 " + per + "으로 고르게 나눴습니다";
   }
 
+  /* ---------- 2026-12-30f 섞어 풀기(인터리빙) ----------
+     '오늘 복습'·'전체'·'오늘 흔들림'·'취약(거머리)'처럼 여러 설비가 섞인 덱에서
+     같은 설비(c.code) 카드가 연달아 나오지 않도록 섞는다.
+     · 날짜 문자열을 시드로 한 결정론적 설비 순서 → 새로고침·채점 뒤에도 순서가 안정적이다.
+     · 매 단계 '직전과 다른 설비' 중 남은 장수가 가장 많은 설비를 고른다(동률이면 날짜 시드 순위).
+       같은 설비가 이어지는 쌍이 가능한 한 가장 적다.
+     · 단일 설비 탭(NFTC 605 등)·숫자 탭·토글 OFF 에서는 기존 순서를 그대로 둔다. */
+  function interleaveEligible(filter) {
+    const f = filter || cardFilter;
+    return f === "today" || f === "today-miss" || f === "all" || f === "leech";
+  }
+  function interleaveActive() { return !!schedPref.interleave && interleaveEligible(cardFilter); }
+  function seededOrder(arr, seedStr) {
+    // xmur3 해시 + mulberry32 PRNG — 같은 날짜 시드면 항상 같은 순서
+    let h = 1779033703 ^ seedStr.length;
+    for (let i = 0; i < seedStr.length; i++) {
+      h = Math.imul(h ^ seedStr.charCodeAt(i), 3432918353);
+      h = (h << 13) | (h >>> 19);
+    }
+    let a = h >>> 0;
+    const rnd = function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const tmp = out[i]; out[i] = out[j]; out[j] = tmp;
+    }
+    return out;
+  }
+  function interleaveDeck(arr) {
+    if (!arr || arr.length < 3) return arr;
+    const groups = {}, codes = [], remain = {};
+    arr.forEach(c => {
+      const k = String(c.code);
+      if (!groups[k]) { groups[k] = []; codes.push(k); }
+      groups[k].push(c);
+    });
+    if (codes.length < 2) return arr;                 // 단일 설비 — 기존 순서 유지
+    const rank = {};
+    seededOrder(codes, "fx27-interleave-" + today() + ":" + (cardFilter || "")).forEach((k, i) => { rank[k] = i; });
+    const pos = {};
+    codes.forEach(k => { pos[k] = 0; remain[k] = groups[k].length; });
+    const out = [];
+    let last = "";
+    while (out.length < arr.length) {
+      let pick = "";
+      codes.forEach(k => {
+        if (remain[k] <= 0 || k === last) return;
+        if (!pick || remain[k] > remain[pick] || (remain[k] === remain[pick] && rank[k] < rank[pick])) pick = k;
+      });
+      if (!pick) {
+        // 남은 설비가 직전 설비뿐이면(불가피한 연속) 그 설비를 이어 낸다.
+        codes.forEach(k => { if (remain[k] > 0 && (!pick || rank[k] < rank[pick])) pick = k; });
+      }
+      out.push(groups[pick][pos[pick]++]);
+      remain[pick]--;
+      last = pick;
+    }
+    return out;
+  }
+
   function cardDeckBase(filter) {
     const f = filter || cardFilter;
     const missSet = Object.create(null);
@@ -5854,6 +6081,12 @@
       }
       return 0;
     });
+    if (interleaveActive()) {
+      // 당일 재학습(relearn) 카드는 기존처럼 뒤에 두고, 나머지를 설비 섞어 풀기로 인터리빙한다.
+      const head = [], tail = [];
+      arr.forEach(c => { const s = m[c.id]; if (s && s.relearn) tail.push(c); else head.push(c); });
+      arr = interleaveDeck(head).concat(tail);
+    }
     return arr;
   }
 
@@ -5939,7 +6172,7 @@
   function cardTabCount(f) {
     const base = cardDeckBase(f);
     if (f === "today-miss") return base.length;          // 남은 저녁 재확인 장수 그대로
-    if (f === "today" || !showFutureCards) return base.filter(cardDue).length;
+    if (f === "today" || !showFutureCards) return base.filter(c => cardDue(c)).length;   // filter 가 인덱스를 map 으로 넘기지 않게
     return base.length;
   }
 
@@ -5967,6 +6200,39 @@
       clozeBtn.textContent = clozeMode ? "✏️ 빈칸 퀴즈 ON" : "✏️ 빈칸 퀴즈";
     }
     paintUpcomingLine();   // 채점·초기화로 nextReview가 바뀌면 향후 5일 숫자도 바로 갱신
+  }
+
+  /* ---------- 2026-12-30f 복습 스케줄러 · 섞어 풀기 미니 설정 바 ----------
+     스케줄러: FSRS-6(기본) / SM-2 즉시 전환 — 버튼 예상 일수가 바로 다시 계산된다.
+     목표 기억률: 85% / 90%(기본) / 92% — FSRS-6 모드에서만 반영. 최대 간격 90일 표시. */
+  function schedBar() {
+    const mode = schedulerMode();
+    const ret = desiredRetention();
+    const fsrsOn = mode === "fsrs6";
+    const chip = (act, attr, val, label, on, title, disabled) =>
+      '<button class="sbc' + (on ? " on" : "") + '" type="button" data-act="' + act + '" ' + attr + '="' + val + '" aria-pressed="' + (on ? "true" : "false") + '"' +
+      (title ? ' title="' + esc(title) + '"' : '') + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+    return '<div class="schedbar" id="schedBar" role="group" aria-label="복습 스케줄러 설정">' +
+      '<span class="sb-g"><span class="sb-l">스케줄러</span>' +
+        chip("sched-set", "data-sched", "fsrs6", "FSRS-6", fsrsOn, "FSRS-6 공식 엔진 — 안정성(S)·난이도(D)와 망각곡선으로 간격을 정합니다(기본)") +
+        chip("sched-set", "data-sched", "sm2", "SM-2", !fsrsOn, "기존 Anki식 SM-2 간격") +
+      '</span>' +
+      '<span class="sb-g"><span class="sb-l">목표 기억률</span>' +
+        [0.85, 0.9, 0.92].map(r => {
+          const on = !fsrsOn ? false : Math.abs(ret - r) < 1e-9;
+          return '<button class="sbc' + (on ? " on" : "") + (fsrsOn ? "" : " dim") + '" type="button" data-act="sched-ret" data-ret="' + r + '" aria-pressed="' + (on ? "true" : "false") + '"' +
+            ' title="원하는 기억률 — 높을수록 간격이 짧아집니다"' + (fsrsOn ? "" : " disabled") + '>' + Math.round(r * 100) + '%</button>';
+        }).join('') +
+      '</span>' +
+      '<span class="sb-max">최대 간격 <b>' + FSRS_MAX_INTERVAL + '일</b></span>' +
+      '<span class="spacer" style="flex:1"></span>' +
+      '<button class="sbc sb-mix' + (schedPref.interleave ? " on" : "") + '" id="interleaveBtn" type="button" data-act="toggle-interleave" aria-pressed="' + (schedPref.interleave ? "true" : "false") + '"' +
+        ' title="같은 설비 카드가 연달아 나오지 않게 섞어 풉니다(' + (interleaveEligible(cardFilter) ? '이 탭 적용' : '단일 설비·숫자 탭에서는 기존 순서 유지') + ')">🔀 섞어 풀기 ' + (schedPref.interleave ? "ON" : "OFF") + '</button>' +
+      '</div>';
+  }
+  function refreshSchedBar() {
+    const el = $("#schedBar");
+    if (el) el.outerHTML = schedBar();
   }
 
   function renderCards() {
@@ -6022,6 +6288,7 @@
       '<button class="btn' + (showFutureCards ? " on" : "") + '" id="futureCardsBtn" type="button" data-act="toggle-future-cards" aria-pressed="' + (showFutureCards ? "true" : "false") + '"' + ((cardFilter === "today" || cardFilter === "today-miss") ? ' style="display:none"' : '') + '>' +
       (showFutureCards ? '대기 카드 숨기기 (' + hid + '장)' : '대기 카드 포함 보기 (' + hid + '장)') + '</button>' +
       '<span class="xs muted kbonly">Space 단계 넘기기 · 1~4 난이도 · ←→ 카드 이동</span></div>';
+    h += schedBar();
     h += '<div class="deckbar"><div class="db-l"><b id="deckCount">–</b><span id="deckSub">–</span></div>' +
       '<div class="db-track"><i id="deckBar"></i></div>' +
       '<div class="db-r" id="deckToday">–</div></div>';
@@ -6957,6 +7224,7 @@
     const plan = planNextReview(st, g);
     st.interval = plan.days;
     st.ease = plan.ease;
+    if (plan.fsrs) st.fsrs = plan.fsrs;   // FSRS-6 상태 { s, d, last } — SM-2 모드에서는 기존 fsrs 상태를 그대로 둔다
     st.reps = (Number(st.reps) || 0) + 1;
     st.last = today();
     st.grade = g;
@@ -10425,7 +10693,7 @@
   const GIST_FILE = "fire-exam-2027-progress.json";
   const GH_API = "https://api.github.com";
   const SYNC_PREFIX = ["nftc_", "fx27_tape_", "fx27_exam_"];
-  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done", "fx27_drill_weak_sentences", "fx27_drill_daily", "fx27_outline", MILESTONE_KEY];
+  const SYNC_EXACT = ["fx27_cards", "fx27_cloze_cards", "fx27_sub", "fx27_study", "fx27_band", "fx27_game_stats", "fx27_drill_done", "fx27_drill_weak_sentences", "fx27_drill_daily", "fx27_outline", "fx27_sched", MILESTONE_KEY];
 
   let sync = loadSync();
   let syncState = "local";   // local | syncing | ok | error
@@ -11806,6 +12074,7 @@
       cardFilter = btn.getAttribute("data-filter");
       cardPos = 0; cardStep = 0;
       if (view !== "cards") { show("cards"); return; }
+      refreshSchedBar();
       syncCardTabs();
       paintStage();
       return;
@@ -11823,6 +12092,37 @@
       cardPos = 0; cardStep = 0;
       syncCardTabs();
       paintStage();
+      return;
+    }
+    if (act === "sched-set") {
+      const s = btn.getAttribute("data-sched") === "sm2" ? "sm2" : "fsrs6";
+      if (schedulerMode() !== s) {
+        saveSchedPref({ scheduler: s });
+        refreshSchedBar();
+        syncCardTabs();
+        paintStage();
+        toast(s === "fsrs6" ? "스케줄러: FSRS-6 — 예상 일수를 다시 계산했습니다" : "스케줄러: SM-2 — 기존 간격으로 되돌렸습니다");
+      }
+      return;
+    }
+    if (act === "sched-ret") {
+      if (schedulerMode() !== "fsrs6") { toast("목표 기억률은 FSRS-6 스케줄러에서 씁니다"); return; }
+      const r = parseFloat(btn.getAttribute("data-ret"));
+      if ((r === 0.85 || r === 0.9 || r === 0.92) && r !== desiredRetention()) {
+        saveSchedPref({ retention: r });
+        refreshSchedBar();
+        paintStage();
+        toast("목표 기억률 " + Math.round(r * 100) + "% — 예상 일수를 다시 계산했습니다");
+      }
+      return;
+    }
+    if (act === "toggle-interleave") {
+      saveSchedPref({ interleave: !schedPref.interleave });
+      refreshSchedBar();
+      cardPos = 0; cardStep = 0;
+      syncCardTabs();
+      paintStage();
+      toast(schedPref.interleave ? "섞어 풀기 ON — 같은 설비가 연달아 나오지 않게 섞습니다" : "섞어 풀기 OFF — 기존 순서대로 풉니다");
       return;
     }
     if (act === "reset-card-due") {

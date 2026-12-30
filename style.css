@@ -700,6 +700,20 @@ html[data-theme="dark"] .mtb.on{color:var(--brand2)}
 .mfc:hover{border-color:var(--line2)}
 .mfc.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 html[data-theme="dark"] .mfc.on{color:#0c0f14}
+/* 2026-12-30f 복습 스케줄러(FSRS-6·목표 기억률·최대 간격) · 섞어 풀기 미니 설정 바 */
+.schedbar{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:7px 11px;box-shadow:var(--shadow-sm);margin:-4px 0 12px}
+.schedbar .sb-g{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.schedbar .sb-l{font-size:10.5px;font-weight:800;color:var(--muted);margin-right:2px;white-space:nowrap}
+.sbc{border:1px solid var(--line);background:var(--bg);color:var(--ink2);border-radius:99px;padding:3px 10px;font:inherit;font-size:11px;font-weight:800;cursor:pointer;transition:.15s;white-space:nowrap;letter-spacing:-.01em}
+.sbc:hover{border-color:var(--line2)}
+.sbc.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.sbc:disabled{opacity:.45;cursor:not-allowed}
+.sbc.dim{opacity:.55}
+.schedbar .sb-max{font-size:11px;color:var(--muted);font-weight:700;white-space:nowrap}
+.schedbar .sb-max b{color:var(--ink2);font-weight:800}
+.sbc.sb-mix.on{background:var(--blue);border-color:var(--blue);color:#fff}
+html[data-theme="dark"] .sbc.on{color:#0c0f14}
+html[data-theme="dark"] .sbc.sb-mix.on{color:#fff}
 
 .sq{font-size:22px;font-weight:800;letter-spacing:-.035em;line-height:1.45;margin:4px 0 16px;min-height:62px;color:var(--ink);white-space:pre-line}
 .shintwrap{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
