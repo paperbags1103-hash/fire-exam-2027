@@ -5570,9 +5570,12 @@
 
   function balancedNextDays(nextIv, baseIso) {
     const base = baseIso || today();
-    if (!(nextIv >= 3)) return nextIv;
+    if (!(nextIv >= 1)) return nextIv;
     let lo, hi;
-    if (nextIv <= 4) { lo = Math.max(2, nextIv - 1); hi = nextIv + 1; }
+    // 2026-12-30: '애매'(1일·2일)도 1~3일·2~4일 안에서 그날 예정 카드가 가장 적은 날로 보낸다(동률이면 1일·2일에 가까운 날).
+    if (nextIv === 1) { lo = 1; hi = 3; }
+    else if (nextIv === 2) { lo = 2; hi = 4; }
+    else if (nextIv <= 4) { lo = Math.max(2, nextIv - 1); hi = nextIv + 1; }
     else if (nextIv <= 14) { lo = nextIv - 1; hi = nextIv + 2; }
     else { const span = Math.max(2, Math.round(nextIv * 0.1)); lo = nextIv - span; hi = nextIv + span; }
     const counts = activeDueCounts();
@@ -5589,7 +5592,10 @@
   function planNextReview(st, g, baseIso) {
     const base = baseIso || today();
     const nx = calcNextAnki(st, g);
-    if (g === 0 || nx.days < 3) return { iso: addDays(base, nx.days), days: nx.days, ease: nx.ease, shifted: false };
+    // '다시'(g=0)는 언제나 오늘 재학습(0일) — 분산하지 않는다.
+    // '애매'(g=1)의 1일·2일(새 카드·curIv<=0 → 1일, curIv=1 → 2일)도 2026-12-30부터는
+    // 1~3일·2~4일 범위에서 가장 한가한 날로 보낸다. 3일 이상은 기존 범위 그대로.
+    if (g === 0 || !(nx.days >= 1)) return { iso: addDays(base, nx.days), days: nx.days, ease: nx.ease, shifted: false };
     const days = balancedNextDays(nx.days, base);
     return { iso: addDays(base, days), days: days, ease: nx.ease, shifted: days !== nx.days };
   }
@@ -5647,6 +5653,65 @@
   function rebalanceText(list, tail) {
     return "토요일(12/12)에 몰린 " + list.map(r => r.deck + " " + r.total + "장").join(" · ") +
       "을 12~14일로 고르게 " + (tail || "나눴습니다");
+  }
+
+  /* ---------- 2026-12-30 향후 2주치 몰림 1회 분산 ----------
+     12-30~1-12 14일 중 한 날에 일반 암기카드가 몰려 있으면(최대-최소 4장 이상, 최대 13장 이상)
+     원래 복습일이 빠른(급한) 카드부터, 그때까지 장수가 가장 적은 날(동률이면 더 빠른 날)에 차례로 꽂아
+     14일을 고르게 나눈다. 미학습(null)과 1-13 이후 카드는 건드리지 않는다.
+     나뉜 기기에는 flag(fx27_rebalance_20261230)를 남겨 다시 돌지 않고,
+     다른 기기에서 이미 나눠 올린 데이터(max-min < 4)도 건드리지 않는다. */
+  const REBALANCE_2W_KEY = "fx27_rebalance_20261230";
+  const REBALANCE_2W_START = "2026-12-30";
+  const REBALANCE_2W_DAYS = 14;
+  const REBALANCE_2W_UNTIL = "2027-01-02";      // 이 날까지만 실행한다
+
+  function rebalanceTwoWeeks1230(opts) {
+    if (today() > REBALANCE_2W_UNTIL) return null;          // 지난 뒤에는 건드리지 않는다
+    if (lsGet(REBALANCE_2W_KEY) && !(opts && opts.ignoreFlag)) return null;   // 이 기기에서는 이미 한 번 나눴다
+    const raw = readJSON("fx27_cards");
+    if (!raw || typeof raw !== "object") return null;
+    const dates = [];
+    for (let i = 0; i < REBALANCE_2W_DAYS; i++) dates.push(addDays(REBALANCE_2W_START, i));
+    const inWin = {};
+    dates.forEach(d => { inWin[d] = 0; });
+    const ids = Object.keys(raw).filter(id => raw[id] && inWin.hasOwnProperty(String(raw[id].nextReview || "")));
+    if (!ids.length) return null;
+    ids.forEach(id => { inWin[raw[id].nextReview]++; });
+    const counts = dates.map(d => inWin[d]);
+    const mx = Math.max.apply(null, counts), mn = Math.min.apply(null, counts);
+    // 이미 고르게 나뉜 상태(다른 기기에서 나눠 pushGist한 데이터를 받아 온 경우 등)는 다시 섞지 않는다.
+    if (mx - mn < 4 || mx < 13) return null;
+
+    // 원래 nextReview가 오름차순, 같으면 id 오름차순 — 급한 카드가 앞쪽 날에 간다.
+    ids.sort((a, b) => {
+      const ra = raw[a].nextReview, rb = raw[b].nextReview;
+      if (ra !== rb) return ra < rb ? -1 : 1;
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+    const load = {}, moved = {};
+    dates.forEach(d => { load[d] = 0; moved[d] = 0; });
+    ids.forEach(id => {
+      let pick = dates[0];
+      for (let i = 1; i < dates.length; i++) if (load[dates[i]] < load[pick]) pick = dates[i];   // 동률이면 더 빠른 날
+      const st = raw[id];
+      const last = /^\d{4}-\d{2}-\d{2}$/.test(String(st.last || "")) ? String(st.last) : today();
+      st.nextReview = pick;
+      st.interval = Math.max(1, diffDays(pick, last));   // 이후 SM-2 계산과 어긋나지 않게
+      load[pick] += 1;
+      moved[pick] += 1;
+      if (S.cards && S.cards[id]) { S.cards[id].nextReview = st.nextReview; S.cards[id].interval = st.interval; }
+    });
+    lsSet("fx27_cards", JSON.stringify(raw));
+    lsSet(REBALANCE_2W_KEY, JSON.stringify({ at: Date.now(), total: ids.length, days: moved }));
+    return { total: ids.length, days: moved };
+  }
+
+  function rebalance2wText(r) {
+    const ns = Object.keys(r.days).map(k => r.days[k]);
+    const mn = Math.min.apply(null, ns), mx = Math.max.apply(null, ns);
+    const per = mn === mx ? (mn + "장") : (mn + "~" + mx + "장");
+    return "2주치 복습 " + r.total + "장을 하루 " + per + "으로 고르게 나눴습니다";
   }
 
   function cardDeckBase(filter) {
@@ -10446,9 +10511,13 @@
         drillWeak = loadDrillWeak();
         drillDaily = loadDrillDaily();
         const reb = rebalancePiles1212();   // 다른 기기 진도를 그대로 받아 와도 12-12 몰림은 다시 나눈다(일반 카드 + 빈칸 퀴즈)
+        // 12-30~1-12 2주치 몰림도 다시 나눈다 — 받아 온 데이터가 아직 쏠려 있을 때만(최대-최소 4장 이상·최대 13장 이상)
+        // 이 기기의 flag와 상관없이 쏠림 조건으로만 판단한다(이미 다른 기기에서 나눈 데이터는 조건에 걸리지 않는다).
+        const reb2w = rebalanceTwoWeeks1230({ ignoreFlag: true });
         renderView();
         toast(n + "개 항목을 다른 기기 진도로 불러왔습니다");
         if (reb) { toast(rebalanceText(reb, "나눠 다시 저장했습니다")); await pushGist(); }
+        if (reb2w) { toast(rebalance2wText(reb2w)); await pushGist(); }
       } else {
         sync.dirty = false;
         syncState = "ok"; syncMsg = "";
@@ -12175,9 +12244,11 @@
   loadAll();
   applyAddedTapes();
   const rebInit = rebalancePiles1212();   // 12-12 몰림이 있으면 앱을 열 때 한 번 나눈다(일반 카드 + 빈칸 퀴즈)
+  const reb2wInit = rebalanceTwoWeeks1230();   // 12-30~1-12 2주치 몰림이 있으면 앱을 열 때 한 번 고르게 나눈다
   renderChrome();
   route();
   if (rebInit) toast(rebalanceText(rebInit));
+  if (reb2wInit) toast(rebalance2wText(reb2wInit));
   notifyTick();
   setInterval(notifyTick, 60000);
   paintSyncBadge();
