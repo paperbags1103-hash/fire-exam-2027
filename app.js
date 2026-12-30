@@ -5655,13 +5655,18 @@
       "을 12~14일로 고르게 " + (tail || "나눴습니다");
   }
 
-  /* ---------- 2026-12-30 향후 2주치 몰림 1회 분산 ----------
+  /* ---------- 2026-12-30 향후 2주치 몰림 1회 분산 (시간 순서 보존 순차 채우기) ----------
      12-30~1-12 14일 중 한 날에 일반 암기카드가 몰려 있으면(최대-최소 4장 이상, 최대 13장 이상)
-     원래 복습일이 빠른(급한) 카드부터, 그때까지 장수가 가장 적은 날(동률이면 더 빠른 날)에 차례로 꽂아
-     14일을 고르게 나눈다. 미학습(null)과 1-13 이후 카드는 건드리지 않는다.
-     나뉜 기기에는 flag(fx27_rebalance_20261230)를 남겨 다시 돌지 않고,
-     다른 기기에서 이미 나눠 올린 데이터(max-min < 4)도 건드리지 않는다. */
-  const REBALANCE_2W_KEY = "fx27_rebalance_20261230";
+     원래 복습일이 빠른(급한) 카드부터 시간 순서를 지켜, 앞 날부터 차례로 채운다.
+     전체 N장을 앞 날부터 base+1장(앞 rem일)·base장(나머지)으로 정원을 정해 ids 앞쪽부터 그대로 꽂으므로
+     카드는 원래 날짜보다 뒤로만 밀리고(앞 날로 당겨지지 않는다), 오늘 몫은 원래 오늘 카드가 먼저 채운다.
+     미학습(null)과 1-13 이후 카드는 건드리지 않는다.
+     나뉜 기기에는 flag(fx27_rebalance_20261230b)를 남겨 다시 돌지 않고,
+     다른 기기에서 이미 나눠 올린 데이터(max-min < 4)도 건드리지 않는다.
+     2026-12-30a 라운드 로빈이 남긴 옛 flag(fx27_rebalance_20261230)는 syncNow()에서
+     Gist 원본을 다시 받아와 이 방식으로 고쳐 올리는 데 쓴다. */
+  const REBALANCE_2W_KEY = "fx27_rebalance_20261230b";
+  const REBALANCE_2W_KEY_OLD = "fx27_rebalance_20261230";   // 12-30a 라운드 로빈 기록(복구 판별용)
   const REBALANCE_2W_START = "2026-12-30";
   const REBALANCE_2W_DAYS = 14;
   const REBALANCE_2W_UNTIL = "2027-01-02";      // 이 날까지만 실행한다
@@ -5689,21 +5694,27 @@
       if (ra !== rb) return ra < rb ? -1 : 1;
       return a < b ? -1 : a > b ? 1 : 0;
     });
-    const load = {}, moved = {};
-    dates.forEach(d => { load[d] = 0; moved[d] = 0; });
-    ids.forEach(id => {
-      let pick = dates[0];
-      for (let i = 1; i < dates.length; i++) if (load[dates[i]] < load[pick]) pick = dates[i];   // 동률이면 더 빠른 날
-      const st = raw[id];
-      const last = /^\d{4}-\d{2}-\d{2}$/.test(String(st.last || "")) ? String(st.last) : today();
-      st.nextReview = pick;
-      st.interval = Math.max(1, diffDays(pick, last));   // 이후 SM-2 계산과 어긋나지 않게
-      load[pick] += 1;
-      moved[pick] += 1;
-      if (S.cards && S.cards[id]) { S.cards[id].nextReview = st.nextReview; S.cards[id].interval = st.interval; }
-    });
+    // 시간 순서 보존 순차 채우기: 앞 날부터 정원(base+1장, 모자란 날은 base장)만큼 ids 앞쪽부터 차례로 꽂는다.
+    const base = Math.floor(ids.length / REBALANCE_2W_DAYS), rem = ids.length % REBALANCE_2W_DAYS;
+    const moved = {};
+    dates.forEach(d => { moved[d] = 0; });
+    let cur = 0;
+    for (let i = 0; i < dates.length && cur < ids.length; i++) {
+      const pick = dates[i];
+      const cap = base + (i < rem ? 1 : 0);
+      for (let k = 0; k < cap && cur < ids.length; k++, cur++) {
+        const id = ids[cur];
+        const st = raw[id];
+        const last = /^\d{4}-\d{2}-\d{2}$/.test(String(st.last || "")) ? String(st.last) : today();
+        st.nextReview = pick;
+        st.interval = Math.max(1, diffDays(pick, last));   // 이후 SM-2 계산과 어긋나지 않게
+        moved[pick] += 1;
+        if (S.cards && S.cards[id]) { S.cards[id].nextReview = st.nextReview; S.cards[id].interval = st.interval; }
+      }
+    }
     lsSet("fx27_cards", JSON.stringify(raw));
     lsSet(REBALANCE_2W_KEY, JSON.stringify({ at: Date.now(), total: ids.length, days: moved }));
+    try { localStorage.removeItem(REBALANCE_2W_KEY_OLD); } catch (e) { }
     return { total: ids.length, days: moved };
   }
 
@@ -10497,10 +10508,13 @@
       if (file && file.content) { try { remote = JSON.parse(file.content); } catch (e) { remote = null; } }
       const remoteAt = remote && remote.savedAt ? Number(remote.savedAt) : 0;
       const localAt = Number(sync.lastPushAt) || 0;
+      // 2026-12-30a 라운드 로빈(옛 flag)이 남아 있고 새 flag(b)가 없는 기기는 로컬 일정이 시간 순서와 어긋났을 수 있다.
+      // Gist 원본을 한 번 더 받아와(시각이 같아도) 시간 순서 보존 분산으로 고친 뒤 올린다.
+      const staleRoundRobin = !!(lsGet(REBALANCE_2W_KEY_OLD) && !lsGet(REBALANCE_2W_KEY));
 
       if (!remote || sync.dirty || localAt > remoteAt) {
         await pushGist();
-      } else if (remoteAt > localAt) {
+      } else if (remoteAt > localAt || staleRoundRobin) {
         const n = applyRemote(remote);
         sync.lastPushAt = remoteAt;
         sync.dirty = false;
@@ -10514,6 +10528,11 @@
         // 12-30~1-12 2주치 몰림도 다시 나눈다 — 받아 온 데이터가 아직 쏠려 있을 때만(최대-최소 4장 이상·최대 13장 이상)
         // 이 기기의 flag와 상관없이 쏠림 조건으로만 판단한다(이미 다른 기기에서 나눈 데이터는 조건에 걸리지 않는다).
         const reb2w = rebalanceTwoWeeks1230({ ignoreFlag: true });
+        // 이미 나뉜(평탄한) 원본을 받아왔으면 옛 라운드 로빈 기록만 정리해 다음에 또 받아오지 않게 한다.
+        if (staleRoundRobin && !reb2w) {
+          lsSet(REBALANCE_2W_KEY, JSON.stringify({ at: Date.now(), total: 0, days: {}, migrated: true }));
+          try { localStorage.removeItem(REBALANCE_2W_KEY_OLD); } catch (e) { }
+        }
         renderView();
         toast(n + "개 항목을 다른 기기 진도로 불러왔습니다");
         if (reb) { toast(rebalanceText(reb, "나눠 다시 저장했습니다")); await pushGist(); }
