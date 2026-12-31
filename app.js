@@ -1358,6 +1358,7 @@
     game: ["🎮 두문자 퍼즐 · 수치·OX 타임어택 · 🚨 현장 점검", "선택한 단원 전체를 한 번씩(📋 순서대로 · 🔀 랜덤) — 두문자 순서 조립 · 제목↔두문자 4쌍씩 연속 · ⚡정답마다 +4초 수치·OX · 🚨현장 점검"],
     drill: ["🦉 소방링고 · 조문 집중 훈련", "조문 1개를 ① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 3단계로 — 조문 전체를 문장별로, 틀린 단계는 레슨 끝에서 다시"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
+    law: ["⚖️ 법령 지도", "소방 관계법령 21개 별표·별지 한눈에 — 4단 계층 · 통암기 6 · 기출 비중 · 보고 흐름 · law.go.kr 원문 링크"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
   };
   let view = "overview";
@@ -2954,6 +2955,7 @@
     else if (view === "game") renderGame();
     else if (view === "drill") renderDrill();
     else if (view === "exam") renderExam();
+    else if (view === "law") { if (window.FX_LAW_MAP) window.FX_LAW_MAP.render(); }
     else if (view === "kit") renderKit();
     paintTimer();
   }
