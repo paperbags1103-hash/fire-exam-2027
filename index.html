@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#f2f4f7">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" crossorigin>
-<link rel="stylesheet" href="style.css?v=20261231a">
+<link rel="stylesheet" href="style.css?v=20270101a">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -40,6 +40,9 @@
     <nav class="nav" id="nav" aria-label="주요 화면">
       <button class="nav-i on" type="button" data-act="view" data-view="overview" aria-current="page">
         <span class="ni" aria-hidden="true">🏠</span><span class="nt">전체 대시보드</span><b class="nb" id="navOv">0</b>
+      </button>
+      <button class="nav-i" type="button" data-act="view" data-view="map">
+        <span class="ni" aria-hidden="true">🧭</span><span class="nt">합격 지도</span><b class="nb" id="navMap">6</b>
       </button>
       <button class="nav-i" type="button" data-act="view" data-view="study">
         <span class="ni" aria-hidden="true">⏱️</span><span class="nt">공부 기록</span><b class="nb" id="navStudy">0분</b>
@@ -93,6 +96,7 @@
     </header>
 
     <section class="view" id="view-overview" aria-labelledby="pageTitle"></section>
+    <section class="view" id="view-map" hidden></section>
     <section class="view" id="view-study" hidden></section>
     <section class="view" id="view-nftc" hidden></section>
     <section class="view" id="view-cards" hidden></section>
@@ -138,12 +142,13 @@
 </div>
 <div class="modalback" id="syncModal" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="cards.js?v=20261231a"></script>
-<script src="clauses.js?v=20261231a"></script>
-<script src="past_exams.js?v=20261231a"></script>
-<script src="band_tests.js?v=20261231a"></script>
-<script src="drills.js?v=20261231a"></script>
-<script src="law_map.js?v=20261231a"></script>
-<script src="app.js?v=20261231a"></script>
+<script src="cards.js?v=20270101a"></script>
+<script src="clauses.js?v=20270101a"></script>
+<script src="past_exams.js?v=20270101a"></script>
+<script src="band_tests.js?v=20270101a"></script>
+<script src="drills.js?v=20270101a"></script>
+<script src="law_map.js?v=20270101a"></script>
+<script src="master_map.js?v=20270101a"></script>
+<script src="app.js?v=20270101a"></script>
 </body>
 </html>

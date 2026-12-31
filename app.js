@@ -1351,6 +1351,7 @@
   /* ================= 4. 화면 상태 ================= */
   const TITLES = {
     overview: ["전체 대시보드", "2027년 제27회 소방시설관리사 — 오늘 할 것부터."],
+    map: ["🧭 합격 지도", "2027 합격 마스터 지도 — 1/1 → 9/4 전략 상황실 · 3단계 로드맵 · 기출 구조 · 1차 4과목 · 6대 덩어리 · 오늘 루틴"],
     study: ["공부 기록", "초시계로 잰 공부시간을 매일 쌓고, 최근 14일·월별·전체·8주 단위로 확인합니다"],
     nftc: ["NFTC 암기 진도", "34개 NFTC · 179개 주제 · 1회독 체크 + 암기카드 복습 연동"],
     cards: ["암기카드", CARDS.length + "장 · 질문 → 두문자 힌트 → 정본 조문 · 1·3·7·14일 망각곡선"],
@@ -2948,6 +2949,7 @@
   function renderView() {
     renderChrome();
     if (view === "overview") renderOverview();
+    else if (view === "map") { if (window.FX_MASTER_MAP) window.FX_MASTER_MAP.render(); }
     else if (view === "study") renderStudy();
     else if (view === "nftc") renderNftc();
     else if (view === "cards") renderCards();
