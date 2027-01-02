@@ -1360,6 +1360,7 @@
     drill: ["🦉 소방링고 · 조문 집중 훈련", "조문 1개를 ① 워밍업 → ② 핵심어 빈칸 → ③ 어구 블록 조립 3단계로 — 조문 전체를 문장별로, 틀린 단계는 레슨 끝에서 다시"],
     exam: ["시험·과목 관리", "2027 개편 기준 1차 4과목 · 2차 2과목 체크리스트"],
     law: ["⚖️ 법령 지도", "소방 관계법령 21개 별표·별지 한눈에 — 4단 계층 · 통암기 6 · 기출 비중 · 보고 흐름 · law.go.kr 원문 링크"],
+    mech: ["💧 소방기계 강의 · Ch01 유체이론", "BURNING UP 1차 2과목 소방기계 점검실무 8~27쪽 — 1타 강사 시점 4단원 웹 강의 + 교재 오타 5곳 + 01~30번 해법 연결표(정답 접힘)"],
     kit: ["암기테이프 · 주의노트 · 백업", "출퇴근 41편 + 자필노트, 정본 함정, JSON 백업"]
   };
   let view = "overview";
@@ -2958,6 +2959,7 @@
     else if (view === "drill") renderDrill();
     else if (view === "exam") renderExam();
     else if (view === "law") { if (window.FX_LAW_MAP) window.FX_LAW_MAP.render(); }
+    else if (view === "mech") { if (window.FX_MECH_GUIDE) window.FX_MECH_GUIDE.render(); }
     else if (view === "kit") renderKit();
     paintTimer();
   }
